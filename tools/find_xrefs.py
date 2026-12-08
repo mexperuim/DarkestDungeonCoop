@@ -20,7 +20,9 @@ import struct
 import sys
 
 import os
-EXE = os.environ.get("DD_EXE", r"C:\Games\steamapps\common\DarkestDungeon\_windows\win64\Darkest.exe")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig  # noqa: E402  (where the game installs are)
+EXE = os.environ.get("DD_EXE", rig.EXE)
 IMAGE_BASE = 0x140000000
 
 # lea/mov forms MSVC emits for "address of a literal"

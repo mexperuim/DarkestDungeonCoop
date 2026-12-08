@@ -18,7 +18,8 @@ Please don't post raw logs anywhere public without checking them first.
 ## Changing the code
 
 1. Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/BUILDING.md`](docs/BUILDING.md).
-2. Build a developer build (`.\Build.ps1 -Config Release -Dev -Install`).
+2. Set up a test rig once ([`docs/DEV-RIG.md`](docs/DEV-RIG.md): `python tools\setup_rig.py`); after
+   that, `.\Build.ps1 -Config Release -Dev -Install` installs each new developer build.
 3. Reproduce the problem with a quick test, fix it, and add a `Test(...)` to `tools/qt.py` that
    proves the fix ([`docs/TESTING.md`](docs/TESTING.md)). Run the tests you touched, and
    `python tools\qt.py --group regress` for anything in the fight or sync code.

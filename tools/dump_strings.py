@@ -11,10 +11,12 @@ writes. No dependencies.
 import os
 import re
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig  # noqa: E402  (where the game installs are)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESEARCH = os.path.join(HERE, "..", "research")
-DEFAULT_EXE = r"C:\Games\steamapps\common\DarkestDungeon\_windows\win64\Darkest.exe"
+DEFAULT_EXE = rig.EXE
 
 
 def main():

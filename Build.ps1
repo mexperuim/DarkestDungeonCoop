@@ -24,15 +24,25 @@ param(
     [switch]$Dev,
     [ValidateSet('Debug', 'Release')]
     [string]$Config = 'Release',
-    [string]$GameDir = 'C:\Games\steamapps\common\DarkestDungeon',
-    [string]$P2Dir = 'C:\Games\steamapps\common\DarkestDungeon2',
-    # The third player's install (Link-P2Install.ps1 -Target ...DarkestDungeon3).
-    [string]$P3Dir = 'C:\Games\steamapps\common\DarkestDungeon3',
-    # The fourth player's (DarkestDungeon4, harness name "guest3").
-    [string]$P4Dir = 'C:\Games\steamapps\common\DarkestDungeon4'
+    # The game install. Default: $env:DD_STEAM_COMMON\DarkestDungeon, else the install this
+    # repository sits in, else C:\Games\steamapps\common\DarkestDungeon (docs\DEV-RIG.md).
+    [string]$GameDir = '',
+    # The test clones default to <GameDir>2 .. <GameDir>8 (tools\Link-P2Install.ps1 makes them).
+    [string]$P2Dir = '',
+    [string]$P3Dir = '',
+    [string]$P4Dir = ''
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $GameDir) {
+    $repoParent = Split-Path -Parent $PSScriptRoot
+    if ($env:DD_STEAM_COMMON) { $GameDir = Join-Path $env:DD_STEAM_COMMON 'DarkestDungeon' }
+    elseif (Test-Path (Join-Path $repoParent '_windows\win64\Darkest.exe')) { $GameDir = $repoParent }
+    else { $GameDir = 'C:\Games\steamapps\common\DarkestDungeon' }
+}
+if (-not $P2Dir) { $P2Dir = $GameDir + '2' }
+if (-not $P3Dir) { $P3Dir = $GameDir + '3' }
+if (-not $P4Dir) { $P4Dir = $GameDir + '4' }
 $root = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $src = Join-Path $root 'DDCoop\src'
 $tp  = Join-Path $root 'third_party'
@@ -163,7 +173,7 @@ if ($Install) {
     if (Test-Path (Join-Path $P4Dir '_windows\win64\Darkest.exe')) { $targets += $P4Dir }
     # Players 5-8 (2026-12-06, the 8-player test bench): DarkestDungeon5..8.
     foreach ($n in 5..8) {
-        $pn = "C:\Games\steamapps\common\DarkestDungeon$n"
+        $pn = "$GameDir$n"
         if (Test-Path (Join-Path $pn '_windows\win64\Darkest.exe')) { $targets += $pn }
     }
 

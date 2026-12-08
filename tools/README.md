@@ -3,6 +3,14 @@
 Python 3 (standard library; `capstone` for the disassembly helpers) and a few PowerShell scripts.
 Run from the repository root, e.g. `python tools\qt.py --list`.
 
+## The rig
+
+| Tool | |
+| --- | --- |
+| `setup_rig.py` | set up or check a developer rig: clones, developer build, seats, save points ([docs/DEV-RIG.md](../docs/DEV-RIG.md)) |
+| `rig.py` | where the game installs are (`DD_STEAM_COMMON`, else Steam's library list); every tool imports it |
+| `Link-P2Install.ps1` | make a test install as a hardlink clone of the game (a few MB instead of 3.6 GB) |
+
 ## Testing
 
 | Tool | |
@@ -18,7 +26,6 @@ Run from the repository root, e.g. `python tools\qt.py --list`.
 | `draw_align.py`, `turn_draws.py` | line up the engine's dice draws of host and guest for one fight / turn |
 | `shot.py` | a picture of a running game's own frame |
 | `ini_set.py` | set one ini key, leaving the rest of the file alone |
-| `Link-P2Install.ps1` | make a test install as a hardlink clone of the game (a few MB instead of 3.6 GB) |
 | `front_window.ps1` | bring a test window to the front |
 | `steam_bridge.py`, `steam_gs.py`, `steam_self.py` | Steam P2P bridge experiments and self-tests |
 

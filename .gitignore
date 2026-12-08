@@ -29,6 +29,11 @@ CLAUDE.md
 !/tools/
 /tools/__pycache__/
 
+# test save points (small; no personal data -- checked 2026-12-08)
+!/testsaves/
+/testsaves/*
+!/testsaves/savepoints/
+
 # what a release ships (the dll itself is built, not committed)
 !/dist/
 /dist/dbghelp.dll

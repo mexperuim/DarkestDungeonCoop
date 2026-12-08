@@ -18,8 +18,9 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coop  # noqa: E402
+import rig  # noqa: E402  (where the game installs are)
 
-ROOT = r"C:\Games\steamapps\common"
+ROOT = rig.COMMON
 INSTALLS = ["DarkestDungeon2", "DarkestDungeon", "DarkestDungeon3", "DarkestDungeon4"]
 
 

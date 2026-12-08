@@ -18,9 +18,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pe_probe import PE  # noqa: E402
+import rig  # noqa: E402  (where the game installs are)
 
-DEFAULT_EXE = r"C:\Games\steamapps\common\DarkestDungeon\_windows\win64\Darkest.exe"
-DEFAULT_MAP = r"C:\Games\steamapps\common\DarkestDungeon\_CoopModDev\research\symbol_map_current.tsv"
+DEFAULT_EXE = rig.EXE
+DEFAULT_MAP = os.path.join(rig.REPO, r"research\symbol_map_current.tsv")
 
 # Opcodes that take a modrm with a disp32, operating on a byte-sized field.
 # Keyed by the opcode byte immediately preceding the modrm.

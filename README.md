@@ -312,10 +312,12 @@ test harness uses. See [`docs/BUILDING.md`](docs/BUILDING.md) and [`docs/RELEASI
 
 ### Testing
 
-Multiplayer is tested on one PC with several game installs playing each other. Short single-goal
-tests run back to back and end the moment they are decided:
+Multiplayer is tested on one PC with several game installs playing each other — one command sets
+that up ([`docs/DEV-RIG.md`](docs/DEV-RIG.md)). Short single-goal tests run back to back and end the
+moment they are decided:
 
 ```powershell
+python tools\setup_rig.py          # once: clones, developer build, seats, save points
 python tools\qt.py --list
 python tools\qt.py inv_host monster_pick
 python tools\qt.py --group regress
@@ -333,12 +335,14 @@ dist/              what a release ships besides the DLL: player guide, changelog
 docs/              developer documentation, and the screenshots on this page
 tools/             Python tools: test harness, log checkers, debugging, porting, release packager
 scripts/ghidra/    Ghidra scripts and their runners, for reverse engineering
+testsaves/         test save points (the starts the tests play from)
 third_party/       Dear ImGui, MinHook, SDL2 headers + import lib, stb_image, vswhere
 .github/           issue and pull-request templates
 ```
 
 ### Developer documentation
 
+- [`docs/DEV-RIG.md`](docs/DEV-RIG.md) — **setting up a developer rig**: test installs, seats, save points (`tools\setup_rig.py`)
 - [`docs/BUILDING.md`](docs/BUILDING.md) — toolchain, developer vs release builds, installing
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — modules, startup order, network protocol, how sync works, adding a message
 - [`docs/TESTING.md`](docs/TESTING.md) — test installs, quick tests, log checkers, hang/crash tools

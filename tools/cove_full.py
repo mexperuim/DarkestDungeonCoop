@@ -21,9 +21,10 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coop  # noqa: E402
+import rig  # noqa: E402  (where the game installs are)
 
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "coop.py")
-GAMES = r"C:\Games\steamapps\common"
+GAMES = rig.COMMON
 HOST_LOG = GAMES + r"\DarkestDungeon2\_windows\win64\ddcoop-host.log"
 GUEST_LOGS = [GAMES + r"\DarkestDungeon\_windows\win64\ddcoop-guest.log",
               GAMES + r"\DarkestDungeon3\_windows\win64\ddcoop-guest.log"]

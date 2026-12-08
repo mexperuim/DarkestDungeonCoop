@@ -21,11 +21,13 @@ import shutil
 import subprocess
 import sys
 import time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig  # noqa: E402  (where the game installs are)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEV = os.path.dirname(HERE)
 PY = sys.executable
-COMMON = r"C:\Games\steamapps\common"
+COMMON = rig.COMMON
 LOGS = {
     "host": COMMON + r"\DarkestDungeon2\_windows\win64\ddcoop-host.log",
     "guest": COMMON + r"\DarkestDungeon\_windows\win64\ddcoop-guest.log",

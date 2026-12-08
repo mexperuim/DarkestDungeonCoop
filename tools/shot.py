@@ -18,17 +18,19 @@ import struct
 import sys
 import time
 import zlib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig  # noqa: E402  (where the game installs are)
 
 INSTALLS = [
-    r"C:\Games\steamapps\common\DarkestDungeon",
-    r"C:\Games\steamapps\common\DarkestDungeon2",
+    os.path.join(rig.COMMON, r"DarkestDungeon"),
+    os.path.join(rig.COMMON, r"DarkestDungeon2"),
 ]
 # THE THIRD PLAYER (2026-10-04): a hardlink clone like DarkestDungeon2
 # (tools\Link-P2Install.ps1 -Target ...DarkestDungeon3). Its ini says [coop] role=guest
 # for the mod and harness_seat=guest2 for these tools, which name it "guest2".
 # THE FOURTH (2026-10-09): DarkestDungeon4, harness_seat=guest3.
 # PLAYERS 5-8 (2026-12-06): DarkestDungeon5..8, harness_seat=guest4..guest7.
-for _extra in [r"C:\Games\steamapps\common\DarkestDungeon%d" % _n for _n in range(3, 9)]:
+for _extra in [os.path.join(rig.COMMON, "DarkestDungeon%d" % _n) for _n in range(3, 9)]:
     if os.path.isfile(os.path.join(_extra, "_windows", "win64", "Darkest.exe")):
         INSTALLS.append(_extra)
 

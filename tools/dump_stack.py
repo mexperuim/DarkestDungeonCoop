@@ -8,7 +8,7 @@ directly: the exception record, the faulting thread's registers, and every
 value on its stack that points into a loaded module's code -- the same
 "probable return addresses" the log prints, but as deep as asked and for every
 module, not just Darkest.exe. Paste a Darkest.exe rva into
-Run-GhidraScript.ps1 DecompileAt.java 140XXXXXX.
+scripts\\ghidra\\Run-GhidraScript.ps1 DecompileAt.java -Args 140XXXXXX.
 """
 import struct
 import sys

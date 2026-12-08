@@ -606,7 +606,7 @@ def main(argv):
             slot = slots[g]
             if g not in by_role():
                 print("%s: no install has [coop] harness_seat=%s -- run "
-                      "Link-P2Install.ps1 -Target <its install> and set it" % (g, g))
+                      "tools\\Link-P2Install.ps1 -Target <its install> and set it" % (g, g))
                 return 1
             # --guest2-flags "k=v,...": that player only (qt.py: the Monsters player's
             # test switches, without touching the first guest's ini).

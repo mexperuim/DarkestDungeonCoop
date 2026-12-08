@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   (Re)builds DarkestDungeon2 as a hardlink clone of the live install.
 
@@ -32,9 +32,16 @@
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [string]$Source = 'C:\Games\steamapps\common\DarkestDungeon',
-    [string]$Target = 'C:\Games\steamapps\common\DarkestDungeon2'
+    # Default: $env:DD_STEAM_COMMON\DarkestDungeon, else C:\Games\steamapps\common\DarkestDungeon.
+    [string]$Source = '',
+    # Default: <Source>2.
+    [string]$Target = ''
 )
+if (-not $Source) {
+    $common = if ($env:DD_STEAM_COMMON) { $env:DD_STEAM_COMMON } else { 'C:\Games\steamapps\common' }
+    $Source = Join-Path $common 'DarkestDungeon'
+}
+if (-not $Target) { $Target = $Source + '2' }
 
 $ErrorActionPreference = 'Stop'
 

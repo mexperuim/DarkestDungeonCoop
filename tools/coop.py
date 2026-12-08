@@ -504,10 +504,15 @@ def main(argv):
         # each heirloom (made 2026-10-22 for the Hamlet mirror tests).
         seed_dir = SEED_DIR
         if "--seed" in argv:
+            name = argv[argv.index("--seed") + 1]
             seed_dir = os.path.join(os.environ["USERPROFILE"], "Documents", "Darkest", "DDCoop",
-                                    "savepoints", argv[argv.index("--seed") + 1])
+                                    "savepoints", name)
+            if not os.path.isdir(seed_dir):   # the repository's copy (tools\setup_rig.py)
+                seed_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                        "testsaves", "savepoints", name)
             if not os.path.isdir(seed_dir):
-                raise SystemExit("no save point at %s" % seed_dir)
+                raise SystemExit("no save point called %s (Documents\\Darkest\\DDCoop\\savepoints "
+                                 "or testsaves\\savepoints)" % name)
         if os.path.isdir(seed_dir) and "--master" not in argv:
             n = copy_save_set(seed_dir, profile_dir(HOST_SLOT))
             print("sandbox: seed -> profile_%d (%d files)" % (HOST_SLOT, n))

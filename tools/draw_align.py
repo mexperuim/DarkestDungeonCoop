@@ -2,9 +2,13 @@
 every draw one side made that the other did not (by value), with call sites.
 Also tallies call sites per side, so a site only one machine ever calls stands out."""
 import re, collections
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig  # noqa: E402  (where the game installs are)
 
-H = r"C:\Games\steamapps\common\DarkestDungeon2\_windows\win64\ddcoop-host.log"
-G = r"C:\Games\steamapps\common\DarkestDungeon\_windows\win64\ddcoop-guest.log"
+H = os.path.join(rig.COMMON, r"DarkestDungeon2\_windows\win64\ddcoop-host.log")
+G = os.path.join(rig.COMMON, r"DarkestDungeon\_windows\win64\ddcoop-guest.log")
 DRAW = re.compile(r"^\[([\d:.]+)\] DRAW Battle ([\d.]+)  from(.*)$")
 
 def fight_draws(path):

@@ -1,6 +1,7 @@
 # Testing
 
-Multiplayer is tested on **one PC**, with several game installs playing each other.
+Multiplayer is tested on **one PC**, with several game installs playing each other. To set up such a
+rig from nothing, see [DEV-RIG.md](DEV-RIG.md) (`python tools\setup_rig.py`).
 
 ## Test installs
 

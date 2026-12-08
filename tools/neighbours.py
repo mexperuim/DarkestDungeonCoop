@@ -10,8 +10,11 @@ Usage:  python neighbours.py <needle> [context_count] [min_len]
 """
 import re
 import sys
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig  # noqa: E402  (where the game installs are)
 
-EXE = r"C:\Games\steamapps\common\DarkestDungeon\_windows\win64\Darkest.exe"
+EXE = rig.EXE
 
 
 def main():

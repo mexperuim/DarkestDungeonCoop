@@ -26,9 +26,13 @@ Usage:
 import argparse
 import bisect
 import struct
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig  # noqa: E402  (where the game installs are)
 
-EXE = r"C:\Games\steamapps\common\DarkestDungeon\_windows\win64\Darkest.exe"
-MAP = r"C:\Games\steamapps\common\DarkestDungeon\_CoopModDev\research\symbol_map_current.tsv"
+EXE = rig.EXE
+MAP = os.path.join(rig.REPO, r"research\symbol_map_current.tsv")
 IMAGE_BASE = 0x140000000
 
 OPS = {

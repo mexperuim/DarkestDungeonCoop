@@ -9,8 +9,10 @@ test session; a FAIL names the time to look at instead of reading 5 MB of log.
 import os
 import re
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig  # noqa: E402  (where the game installs are)
 
-ROOT = r"C:\Games\steamapps\common"
+ROOT = rig.COMMON
 HOST = os.path.join(ROOT, r"DarkestDungeon\_windows\win64\ddcoop-host.log")
 GUEST = os.path.join(ROOT, r"DarkestDungeon2\_windows\win64\ddcoop-guest.log")
 if not os.path.exists(GUEST):   # single-install layout

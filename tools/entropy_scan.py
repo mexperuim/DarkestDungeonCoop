@@ -13,8 +13,10 @@ import math
 import os
 import sys
 from collections import Counter
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig  # noqa: E402  (where the game installs are)
 
-DD = r"C:\Games\steamapps\common\DarkestDungeon"
+DD = os.path.join(rig.COMMON, r"DarkestDungeon")
 DATA_EXT = {".json", ".darkest", ".xml", ".txt", ".csv", ".dm", ".art", ".info"}
 
 

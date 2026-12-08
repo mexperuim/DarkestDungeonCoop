@@ -1,0 +1,61 @@
+# WHITELIST: everything is ignored unless it is named below.
+# This folder also holds gigabytes that must never be committed: the reverse-engineering
+# workspace (research/, decompiled game code), the vendored toolchain (Ghidra, JDK, x64dbg),
+# build output, release zips, test saves and players' logs. Add a path here on purpose.
+/*
+
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/docs/
+
+!/CONTRIBUTING.md
+!/.github/
+
+# the mod
+!/DDCoop/
+/DDCoop/*
+!/DDCoop/src/
+!/DDCoop/ddcoop.ini
+# working notes stay local (STATE.md, NEXT-SESSION.md, handoffs and the like are not published)
+*NEXT-SESSION*.md
+STATE.md
+HANDOFF*.md
+CLAUDE.md
+
+# build; reverse-engineering scripts
+!/Build.ps1
+!/scripts/
+!/tools/
+/tools/__pycache__/
+
+# what a release ships (the dll itself is built, not committed)
+!/dist/
+/dist/dbghelp.dll
+/dist/NEXUS.md
+/dist/Play-Coop.ps1
+
+# vendored libraries the build compiles or links against (their licenses are inside)
+!/third_party/
+/third_party/*
+!/third_party/TOOLS.md
+!/third_party/stb_image.h
+!/third_party/vswhere.exe
+!/third_party/imgui/
+!/third_party/minhook/
+/third_party/minhook/build/
+!/third_party/SDL2/
+/third_party/SDL2/*
+!/third_party/SDL2/include/
+!/third_party/SDL2/COPYING.txt
+!/third_party/SDL2/README-SDL.txt
+!/third_party/SDL2/lib/
+/third_party/SDL2/lib/*
+!/third_party/SDL2/lib/x64/
+/third_party/SDL2/lib/x64/*
+!/third_party/SDL2/lib/x64/SDL2.lib
+
+*.pyc
+*.obj
+*.pdb
+*.ilk

@@ -1,0 +1,48 @@
+name: Bug report
+description: Something went wrong in a co-op or PvP game
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. A sentence is plenty — the logs do most of the work.
+        Please check logs for anything personal before attaching them, or use the panel's one-click
+        bug report, which masks IP addresses, user and PC names, Steam ids and e-mail.
+  - type: input
+    id: version
+    attributes:
+      label: Mod version
+      placeholder: "1.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who saw it?
+      options: [The host, A guest, Everyone, Not sure]
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where?
+      options: [In a fight, Walking in the dungeon / a corridor, Camp, Curio or loot, The Hamlet, Joining / the menu, Other]
+    validations:
+      required: true
+  - type: input
+    id: players
+    attributes:
+      label: Players and teams
+      placeholder: "3 players: host + 1 on Heroes, 1 on Monsters"
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      placeholder: "Bandages used by the host don't show up for the guest."
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Drag in ddcoop-host.log / ddcoop-guest.log from _windows\win64 on every PC (or the bug-report zip).

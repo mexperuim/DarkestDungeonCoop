@@ -3,7 +3,7 @@
 #   python steam_gs.py user <seconds>    (reads gs_id.txt, sends to it)
 # cwd = a DD win64 folder (steam_appid.txt + steam_api64.dll).
 import ctypes, sys, time, os
-from ctypes import c_void_p, c_uint64, c_uint32, c_uint16, c_int, c_bool, c_char_p, c_float
+from ctypes import c_void_p, c_uint64, c_uint32, c_uint16, c_int, c_bool, c_char_p
 
 role = sys.argv[1]
 secs = float(sys.argv[2])

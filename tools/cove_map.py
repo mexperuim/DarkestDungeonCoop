@@ -1,4 +1,4 @@
-"""Print a dungeon's room graph and contents from a save folder's persist.map.json.
+r"""Print a dungeon's room graph and contents from a save folder's persist.map.json.
 
     python tools\cove_map.py [save folder]     default testsaves\seed
 """

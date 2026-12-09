@@ -3,7 +3,6 @@ state change to the next 'bs_after_turn_damage_heal', for host and guest app.log
 side by side as lists (timestamps stripped)."""
 import re, sys
 import os
-import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rig  # noqa: E402  (where the game installs are)
 

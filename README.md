@@ -7,7 +7,7 @@
 <p align="center"><i>Ruin has come to our family... and this time, it brought friends.</i></p>
 
 <p align="center">
-DD Co-op v1.2.0 (beta) — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
+DD Co-op v1.2.1 (beta) — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
 <a href="https://www.nexusmods.com/darkestdungeon/mods/2282">Download on Nexus Mods</a> ·
 <a href="dist/CHANGELOG.md">Changelog</a> ·
 <a href="dist/README.md">Player guide</a> ·
@@ -254,6 +254,11 @@ When they reconnect, every game waits until they are back in, and they get their
 **Can we play with different languages?** Yes, since 1.1.3.
 
 ## Changelog
+
+**v1.2.1 (beta)** — every player needs this version.
+- Safer connections: the host checks what other players send; Steam invites no longer carry your password.
+- Fixed: a hero at Death's Door could live on one screen and die on another at the start of their turn.
+- The host's Hamlet waits while the other players load in, so nothing changes before they arrive.
 
 **v1.2.0 (beta)** — every player needs this version.
 - Join through Steam: no VPN, no port forwarding.

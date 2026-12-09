@@ -1,6 +1,6 @@
 # DD Co-op changelog
 
-## Unreleased
+## 1.2.1 (2026-12-09)
 - **Safer connections.** Every player needs this version -- it will not connect to older ones.
   - The host's game now checks what other players send: a player can only act for the heroes or
     monsters they control, and can't change the party's supplies or the campaign. A modified game
@@ -9,6 +9,12 @@
     code that only works through Steam, so the password you give people for joining by IP stays private.
   - The panel warns when a password is short. Press *New code* for one that can't be guessed.
   - A stranger who keeps trying the wrong password no longer locks everyone else out for a few seconds.
+- **Fixed: a hero at Death's Door could live on one screen and die on another.** At the start of a
+  hero's turn the game rolls bleed, blight and the Death's Door check; each player's game rolled them with
+  its own dice, so a hero could survive for one player and die for another. Every game now uses the host's.
+- **The host's Hamlet waits while the other players load in.** After an expedition, or when a campaign
+  opens in the Hamlet, the host can't buy, recruit or embark until everyone has arrived -- so nobody
+  arrives to a Hamlet that has already changed. (F10 stops waiting.)
 - **Fixed: one game's broken or crafted message could crash the other player's game** (mod lists,
   supplies, fight tiles, a campaign that never ended).
 

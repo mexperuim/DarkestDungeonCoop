@@ -99,7 +99,7 @@ void LoadConnectionSettings() {
     IniPath(ini, sizeof(ini));
     DdcIniStr("net", "host_ip", "127.0.0.1", g_host_ip, sizeof(g_host_ip), ini);
     g_port = static_cast<int>(DdcIniInt("net", "port", 27351, ini));
-    DdcIniStr("net", "password", "", g_password, sizeof(g_password), ini);
+    DdcReadPassword(g_password, sizeof(g_password), ini);
 }
 
 void SaveConnectionSettings() {

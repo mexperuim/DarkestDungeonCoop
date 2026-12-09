@@ -43,6 +43,7 @@
 #include "save_transfer.h"
 #include "resync.h"
 #include "effect_sync.h"
+#include "ini_gate.h"
 #include "seats.h"
 #include "initiative_sync.h"
 #include "resolve_sync.h"
@@ -134,6 +135,7 @@ struct Peer {
     uint8_t key[32] = {};          // the secret's key this link proved (password, or the Steam invite code)
     bool have_salt = false;        // guest: the host's salt arrived ("DDS1")
     uint16_t src_port = 0;         // host: the connection's source port (127.0.0.1 + a Steam link's port = through Steam)
+    int secret = 0;                // host: which secret it proved (kSecretPassword / kSecretInvite)
     AuthCipher cipher;
     char ip[64] = "";
     // Raw bytes off the socket: sealed records, opened one by one into rx.
@@ -240,8 +242,10 @@ bool GuestMayMoveUnit(MsgType t, const char* body, uint32_t len, uint8_t player)
     if (told_guid != guid || told_player != player) {
         told_guid = guid;
         told_player = player;
-        Logf("net: REFUSED a %s from player %u for unit %u -- that unit is %s's, not theirs",
-             t == MsgType::Action ? "move" : "rank move", player, guid,
+        char who[64];
+        strcpy_s(who, PlayerName(player));   // PlayerName may reuse one buffer
+        Logf("net: REFUSED a %s from %s for unit %u -- that unit is %s's, not theirs",
+             t == MsgType::Action ? "move" : "rank move", who, guid,
              seat == kNoSeat ? "nobody" : seat == kGameSeat ? "the game" : PlayerName(seat));
     }
     return false;
@@ -1347,8 +1351,9 @@ void OnAuthed(int slot) {
     Peer& p = g_peers[slot];
     if (CurrentRole() == Role::Host) {
         ++g_connect_count;
-        Logf("net: %s gave the right password -- connected from %s, the link is encrypted",
-             PlayerName(SlotPlayer(slot)), p.ip);
+        Logf("net: %s gave the right %s -- connected from %s, the link is encrypted",
+             PlayerName(SlotPlayer(slot)),
+             p.secret == kSecretInvite ? "Steam invite code" : "password", p.ip);
         SendHello(p);
         SendPlayerAssign(p, SlotPlayer(slot));
         // A guest that arrives after the host is already in a campaign passed no
@@ -1448,6 +1453,7 @@ bool HandleAuth(int slot, const char* body, uint32_t len) {
             if (!AuthKey(which, AuthHostSalt(), p.key)) continue;
             AuthProof(p.key, "proof|2|", nhost, nguest, expected);
             proved = AuthSame(expected, m.proof, sizeof(expected));
+            if (proved) p.secret = which;
         }
     } else {
         AuthProof(p.key, "proof|1|", nhost, nguest, expected);
@@ -1736,6 +1742,26 @@ void SendAction(const ActionMsg& in) {
         Logf("net: sent ACTION seq=%u kind=%u guid=%u skillId=%d move=%d targets=%d rank=%u",
              a.seq, a.kind, a.actor_guid, a.skill_id, static_cast<int>(a.move_ranks),
              count, a.target_rank);
+    }
+    // DEVELOPER TEST ([diag] test_foreign_move=1, a guest): once per run, the same move again for a
+    // unit nobody owns. The host must refuse it -- "net: REFUSED a move" in its log (qt.py
+    // foreign_move) -- proving the ownership check fires (security review 2026-12-09).
+    static int foreign = -1;
+    if (foreign < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        foreign = DdcIniInt("diag", "test_foreign_move", 0, ini) > 0 ? 1 : 0;
+    }
+    if (foreign == 1 && CurrentRole() == Role::Guest) {
+        foreign = 2;
+        ActionMsg f = a;
+        f.actor_guid = 0x7FFFFFF0u;
+        memcpy(buf + sizeof(h), &f, bytes);
+        SendRaw(buf, static_cast<int>(sizeof(h) + bytes));
+        Logf("net: DEVELOPER TEST -- sent a move for unit %u, which nobody owns (the host must refuse it)",
+             f.actor_guid);
     }
 }
 

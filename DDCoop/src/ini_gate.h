@@ -25,6 +25,9 @@
 
 UINT DdcIniInt(LPCSTR section, LPCSTR key, INT fallback, LPCSTR file);
 DWORD DdcIniStr(LPCSTR section, LPCSTR key, LPCSTR fallback, LPSTR out, DWORD cap, LPCSTR file);
+// The session password: [net] password -- or, in a developer build only, [diag] test_password when
+// set (the security tests give one player a different secret, e.g. the host's Steam invite code).
+void DdcReadPassword(LPSTR out, DWORD cap, LPCSTR file);
 
 // True in a developer build only.
 bool DdcDevBuild();

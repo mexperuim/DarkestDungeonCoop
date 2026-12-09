@@ -364,6 +364,10 @@ const char* InviteCode() {
         char ini[MAX_PATH] = {};
         IniFile(ini, sizeof(ini));
         DdcIniStr("net", "steam_invite_code", "", code, sizeof(code), ini);
+        char test[32] = {};
+        if (DdcIniStr("diag", "steam_test_invite_code", "", test, sizeof(test), ini) && test[0]) {
+            strcpy_s(code, test);   // DEVELOPER TEST: a known code ([diag], never in a release)
+        }
         if (!code[0]) {
             AuthNewCode(code, sizeof(code));
             WritePrivateProfileStringA("net", "steam_invite_code", code, ini);
@@ -754,11 +758,11 @@ void InstallSteamLink() {
     } else {
         char v[32] = {};
         if (GetEnvironmentVariableA("DD_COOP_STEAM_HOST", v, sizeof(v)) && v[0]) {
-            DdcIniStr("net", "password", "", pw, sizeof(pw), ini);
+            DdcReadPassword(pw, sizeof(pw), ini);
             QueueJoin(_strtoui64(v, nullptr, 10), pw, "the game restarted to load the campaign");
             g_startup_join = true;
         } else if (g_self_test && DdcIniInt("diag", "steam_test_join", 0, ini)) {
-            DdcIniStr("net", "password", "", pw, sizeof(pw), ini);
+            DdcReadPassword(pw, sizeof(pw), ini);
             QueueJoin(0, pw, "DEVELOPER TEST");
             g_startup_join = true;
         }

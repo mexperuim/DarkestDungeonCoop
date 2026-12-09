@@ -734,13 +734,6 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         OnPeerPartySupplies(m);
         break;
     }
-    case MsgType::PartyLayout: {
-        if (payload_len < static_cast<int>(sizeof(PartyLayoutMsg))) break;
-        PartyLayoutMsg m{};
-        memcpy(&m, payload, sizeof(m));
-        OnPeerPartyLayout(m);
-        break;
-    }
     case MsgType::CampSkill: {
         if (payload_len < static_cast<int>(sizeof(CampSkillMsg))) break;
         CampSkillMsg m{};
@@ -1882,10 +1875,6 @@ void SendAreaKnowledge(const AreaKnowledgeMsg& m) {
 
 void SendPartySupplies(const PartySuppliesMsg& m) {
     SendMsg(MsgType::PartySupplies, m);
-}
-
-void SendPartyLayout(const PartyLayoutMsg& m) {
-    SendMsg(MsgType::PartyLayout, m);
 }
 
 void SendPartyRetreat(const PartyRetreatMsg& m) {

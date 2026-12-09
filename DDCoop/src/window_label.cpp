@@ -71,11 +71,8 @@ SwapWindowFn g_swap_original = nullptr;
 // Remembered so a blocked wait can present frames of its own.
 void* g_sdl_window = nullptr;
 
-void KeepInBackground();
-
 void HookSwapWindow(void* window) {
     g_sdl_window = window;
-    KeepInBackground();
     CrashInfoOnGameThread();
     CrashTestFrame();
     CrashStep("mod: drawing its panels");
@@ -108,45 +105,6 @@ BOOL CALLBACK FindOurWindow(HWND h, LPARAM) {
         return FALSE;
     }
     return TRUE;
-}
-
-// DEVELOPER TEST ONLY ([diag] background_window=1, set by the test harness): keep this
-// game's windows out of the way of the person at the PC -- the game window BEHIND every
-// other window, never activated; the log console minimized.
-// NOT minimized and NOT off-screen (2026-12-08): a game whose window is not on any
-// screen -- minimized, or moved past the screen's edge -- blocks inside the graphics
-// driver once the fight UI draws (glMapBufferRange under 0x72DAA1) and its turn never
-// comes; every game froze at the fight's first turn both ways. A window that is merely
-// covered keeps drawing. So a minimized test window is restored, at the bottom.
-void KeepInBackground() {
-    static int on = -1;
-    static DWORD last = 0;
-    if (on < 0) {
-        char ini[MAX_PATH] = {};
-        GetModuleFileNameA(nullptr, ini, sizeof(ini));
-        char* slash = strrchr(ini, '\\');
-        if (slash) slash[1] = 0;
-        strcat_s(ini, "ddcoop.ini");
-        on = GetPrivateProfileIntA("diag", "background_window", 0, ini) > 0 ? 1 : 0;
-        if (on) Logf("window: DEVELOPER TEST -- this game runs behind every other window, without focus");
-    }
-    const DWORD now = GetTickCount();
-    if (!on || now - last < 1000) return;
-    last = now;
-    if (!g_hwnd) EnumWindows(&FindOurWindow, 0);
-    if (!g_hwnd) return;
-    if (IsIconic(g_hwnd)) ShowWindow(g_hwnd, SW_SHOWNOACTIVATE);
-    RECT r{};
-    GetWindowRect(g_hwnd, &r);
-    const int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
-    if (r.right <= vx) {   // left off-screen by an older build: back on the screen
-        SetWindowPos(g_hwnd, HWND_BOTTOM, vx + 40, 40, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
-    } else {
-        SetWindowPos(g_hwnd, HWND_BOTTOM, 0, 0, 0, 0,
-                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-    }
-    const HWND con = GetConsoleWindow();
-    if (con && IsWindowVisible(con) && !IsIconic(con)) ShowWindow(con, SW_SHOWMINNOACTIVE);
 }
 
 } // namespace

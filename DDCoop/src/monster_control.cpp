@@ -287,32 +287,12 @@ bool TestPickAnswer(unsigned guid, int skill_count, unsigned legal_mask) {
     const MonsterViewData& v = CurrentMonsterViewData();
     const ViewMonster* me = nullptr;
     for (int i = 0; i < v.monster_count; ++i) if (v.monsters[i].guid == guid) me = &v.monsters[i];
+    if (!me) return true;
     int legal[32] = {}, nl = 0;
-    for (int i = 0; me && i < me->skill_count && i < 32; ++i) {
+    for (int i = 0; i < me->skill_count && i < 32; ++i) {
         if (me->skills[i].legal && (!legal_mask || (legal_mask & (1u << i)))) legal[nl++] = i;
     }
-    if (!me || !nl) {
-        // Never leave the turn unanswered (2026-12-08: the first turn of a fight found
-        // no view of this monster yet, returned here, and the fight waited forever).
-        // Say why once, then answer with the first legal skill and let the game aim.
-        static unsigned said = 0;
-        if (said != guid) {
-            said = guid;
-            char seen[160] = {};
-            for (int i = 0; i < v.monster_count && strlen(seen) < 140; ++i)
-                snprintf(seen + strlen(seen), sizeof(seen) - strlen(seen), " %u", v.monsters[i].guid);
-            Logf("MONSTER CONTROL: DEVELOPER TEST -- no pick from the view for guid=%u (%s; view has %d "
-                 "monster(s):%s; legal mask 0x%X) -- the first legal skill, the game aims",
-                 guid, !me ? "not in the view" : "no legal skill in the view", v.monster_count, seen,
-                 legal_mask);
-        }
-        int first = -1;
-        for (int i = 0; i < skill_count && i < 32 && first < 0; ++i)
-            if (!legal_mask || (legal_mask & (1u << i))) first = i;
-        if (first < 0) return false;
-        StoreQueued(guid, first, -1, false);
-        return true;
-    }
+    if (!nl) return true;
     const int skill = legal[g_test_turns++ % nl];
     const ViewSkill& sk = me->skills[skill];
     SkillInfo info;

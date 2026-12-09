@@ -758,7 +758,9 @@ void InstallSteamLink() {
     } else {
         char v[32] = {};
         if (GetEnvironmentVariableA("DD_COOP_STEAM_HOST", v, sizeof(v)) && v[0]) {
-            DdcReadPassword(pw, sizeof(pw), ini);
+            // The code this game joined with (overlay.cpp JoinThroughBridge), not its password.
+            DdcIniStr("net", "steam_join_code", "", pw, sizeof(pw), ini);
+            if (!pw[0]) DdcReadPassword(pw, sizeof(pw), ini);
             QueueJoin(_strtoui64(v, nullptr, 10), pw, "the game restarted to load the campaign");
             g_startup_join = true;
         } else if (g_self_test && DdcIniInt("diag", "steam_test_join", 0, ini)) {

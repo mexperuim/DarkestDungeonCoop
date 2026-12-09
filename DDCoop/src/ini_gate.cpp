@@ -16,7 +16,7 @@ bool Listened(const char* section, const char* key) {
     if (!section || !key) return true;
     if (Is(section, "diag") || Is(section, "experiment") || Is(section, "probe")) return false;
     if (Is(section, "net")) return Is(key, "port") || Is(key, "host_ip") || Is(key, "password") ||
-                                         Is(key, "steam_invite_code");
+                                         Is(key, "steam_invite_code") || Is(key, "steam_join_code");
     if (Is(section, "coop")) {
         return Is(key, "teams") || Is(key, "width") || Is(key, "height") ||
                Is(key, "player_name");

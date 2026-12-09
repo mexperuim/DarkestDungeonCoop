@@ -83,9 +83,10 @@ SCENARIOS = [
                        "--host-flags", AI + ",test_embark_warning=1",
                        "--guest-flags", AI + ",test_embark_warning=1"], 2, 0,
      "Hamlet: embark with a warning dialog; guests follow the host's answer"),
-    ("deathsdoor", FULL + ["--teams", "HHM", "--host-args", "-startatbeforedeathsdoor",
+    ("deathsdoor", FULL + ["--teams", "HHM", "--setup", "deathsdoor",
                            "--route", "coNO:rooN,coMN:rooM"], 2, 0,
-     "heroes at 1 HP (host only) walk onto the coNO Lurker trap: Death's Door outside a fight"),
+     "the party at 1 HP (tools/setups.py, every game) walks onto the coNO Lurker trap: Death's Door "
+     "outside a fight"),
     ("collector", FULL + ["--teams", "HHM", "--host-extra", "test_force_conditional=1"], 2, 0,
      "conditional encounters forced on the host (The Collector once the bag is full)"),
     ("cove_full", FULL + ["--teams", "HHM"], 2, 0,

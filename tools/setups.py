@@ -89,12 +89,51 @@ def stress95(point):
     set_party(point, "m_Stress", 99.0, "f", "at 99 stress")
 
 
+def swap_party_member(point, old_id, new_id):
+    """The party's hero old_id replaced by roster hero new_id, in the same slot (raid party/heroes)."""
+    raid = Save(os.path.join(point, "persist.raid.json"))
+    f = dsave.find(raid.tree, "heroes")[0]
+    at, _ = dsave.number_at(f)                      # the count; the ids follow it
+    n = struct.unpack_from("<i", raid.buf, at)[0]
+    for i in range(n):
+        if struct.unpack_from("<i", raid.buf, at + 4 + 4 * i)[0] == old_id:
+            struct.pack_into("<i", raid.buf, at + 4 + 4 * i, new_id)
+            raid.save()
+            return
+    raise SystemExit("setup: hero %d is not in the party" % old_id)
+
+
+def rename_item(point, old, new):
+    """A party-inventory stack of item old becomes item new (ids of the same length, in place)."""
+    if len(old) != len(new):
+        raise SystemExit("setup: %s -> %s changes the save's size" % (old, new))
+    raid = Save(os.path.join(point, "persist.raid.json"))
+    for f in dsave.find(raid.tree, "id"):
+        if dsave.value(f) == old:
+            at = f["abs"] + (-f["vstart"]) % 4 + 4      # past the string's length
+            raid.buf[at:at + len(new)] = new.encode("latin-1")
+            raid.save()
+            return
+    raise SystemExit("setup: no %s in the party's inventory" % old)
+
+
+def hound(point):
+    """The Cove party with Buci the Houndmaster in Painel's place, and Dog Treats for the holy
+    water: Houndmaster skills and Dog Treats outside fights. Replaces the hand-made
+    testsaves/savepoints/hound (byte for byte)."""
+    swap_party_member(point, 7, 220)
+    rename_item(point, "holy_water", "dog_treats")
+    print("setup: Buci in Painel's place, Dog Treats for the holy water")
+
+
 SETUPS = {
     # name: (base save point, edit, what it is for)
     "deathsdoor": ("beginning_dungeon", deathsdoor,
                    "the Cove party at 1 HP: Death's Door on the first hit, in or out of a fight"),
     "stress95": ("beginning_dungeon", stress95,
                  "the Cove party at 99 stress: resolve checks (affliction or virtue) in the first fight"),
+    "hound": ("beginning_dungeon", hound,
+              "Buci the Houndmaster in the Cove party, with Dog Treats"),
 }
 
 

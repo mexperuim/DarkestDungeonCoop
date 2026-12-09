@@ -25,6 +25,7 @@
 
 #include "append.h"
 #include "battle_probe.h"
+#include "turn_dice_sync.h"
 #include "ini_gate.h"
 #include "seats.h"
 #include "initiative_sync.h"
@@ -2038,6 +2039,7 @@ void PollBattleState() {
             SeatsBattleOver();
             InitiativeSyncBattleOver();
             ResolveSyncBattleOver();
+            TurnDiceBattleOver();
             g_answered_guid = 0;
             g_fight_item_used = false;
             // The next fight numbers its monsters afresh, so a mapping from
@@ -2530,6 +2532,9 @@ void PollBattleState() {
         }
     }
 
+    // A turn's start, before the engine ticks it: bleed, blight and Death's Door from the host's
+    // dice (turn_dice_sync.cpp).
+    if (strcmp(name, "bs_before_turn_DOT") == 0) TurnDiceOnTurnStart(turn_index);
     LogV("state -> %-38s (%2d)  turnIdx=%u override=%d sideA=%d sideB=%d  rng=%d",
          name, state, turn_index, static_cast<int>(over),
          static_cast<int>(side_a), static_cast<int>(side_b), BattleStreamState());

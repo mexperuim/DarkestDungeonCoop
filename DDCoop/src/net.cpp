@@ -74,6 +74,7 @@
 #include "dlc_check.h"
 #include "coop_slots.h"
 #include "steam_link.h"
+#include "turn_dice_sync.h"
 
 #pragma comment(lib, "ws2_32.lib")
 
@@ -743,6 +744,13 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         RoundRngMsg m{};
         memcpy(&m, payload, sizeof(m));
         OnPeerRoundRng(m);
+        break;
+    }
+    case MsgType::TurnDice: {
+        if (payload_len < static_cast<int>(sizeof(TurnDiceMsg))) break;
+        TurnDiceMsg m{};
+        memcpy(&m, payload, sizeof(m));
+        OnPeerTurnDice(m);
         break;
     }
     case MsgType::ResolveRng: {
@@ -1917,6 +1925,10 @@ void SendRoundRng(const RoundRngMsg& m) {
     memcpy(buf, &h, sizeof(h));
     memcpy(buf + sizeof(h), &m, sizeof(m));
     SendRaw(buf, static_cast<int>(sizeof(buf)));
+}
+
+void SendTurnDice(const TurnDiceMsg& m) {
+    SendMsg(MsgType::TurnDice, m);
 }
 
 void SendSeats(const SeatsMsg& m) {

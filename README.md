@@ -370,5 +370,5 @@ Uses [Dear ImGui](https://github.com/ocornut/imgui) (MIT), [MinHook](https://git
 ## Licence
 
 Free to download, build and play. **Modifying or redistributing it (including re-uploading the mod)
-needs permission from mexperuim and OGSR GA** — see [`LICENSE`](LICENSE); ask by opening an issue.
+needs permission from the owner, mexperuim** — see [`LICENSE`](LICENSE); ask by opening an issue.
 Security problems: [`SECURITY.md`](SECURITY.md).

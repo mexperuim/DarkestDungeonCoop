@@ -1,0 +1,48 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Release build
+        shell: pwsh
+        run: ./Build.ps1 -Config Release
+
+      - name: Keep the release dll
+        shell: pwsh
+        run: Copy-Item build/dbghelp.dll dbghelp-release.dll
+
+      - name: Developer build
+        shell: pwsh
+        run: ./Build.ps1 -Config Release -Dev
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Tools compile
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem tools -Filter *.py | ForEach-Object {
+            python -W ignore -m py_compile $_.FullName
+            if ($LASTEXITCODE -ne 0) { $bad++ }
+          }
+          if ($bad) { throw "$bad tool(s) do not compile" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dbghelp-release
+          path: dbghelp-release.dll
+          retention-days: 14

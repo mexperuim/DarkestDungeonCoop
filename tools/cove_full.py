@@ -123,7 +123,7 @@ def main(argv):
     rc = 0 if first else subprocess.call([sys.executable, TOOLS, "session", "--three", "--teams", teams,
                           "--host-flags", "hero_ai=2,test_take_loot=1,test_walk_speed=600" + hx,
                           "--guest-flags", "hero_ai=2,test_walk_speed=600"]
-                          + ([a for k in ("--game-args", "--host-args") if k in argv for a in (k, argv[argv.index(k) + 1])]))
+                          + ([a for k in ("--game-args", "--host-args", "--seed", "--setup") if k in argv for a in (k, argv[argv.index(k) + 1])]))
     if rc != 0:
         return "session failed"
     since = time.strftime("%H:%M:%S")

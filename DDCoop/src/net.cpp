@@ -43,6 +43,7 @@
 #include "save_transfer.h"
 #include "resync.h"
 #include "effect_sync.h"
+#include "ini_gate.h"
 #include "seats.h"
 #include "initiative_sync.h"
 #include "resolve_sync.h"
@@ -131,6 +132,10 @@ struct Peer {
     int auth = 0;
     uint8_t my_nonce[32] = {};
     uint8_t their_nonce[32] = {};
+    uint8_t key[32] = {};          // the secret's key this link proved (password, or the Steam invite code)
+    bool have_salt = false;        // guest: the host's salt arrived ("DDS1")
+    uint16_t src_port = 0;         // host: the connection's source port (127.0.0.1 + a Steam link's port = through Steam)
+    int secret = 0;                // host: which secret it proved (kSecretPassword / kSecretInvite)
     AuthCipher cipher;
     char ip[64] = "";
     // Raw bytes off the socket: sealed records, opened one by one into rx.
@@ -154,6 +159,13 @@ struct AuthProofMsg {
     char    magic[4];        // "DDA2"
     uint8_t proof[32];
 };
+// Host -> guest, right after the host's hello: the salt the keys are derived with (random per host
+// run; it was one fixed string until 2026-12-09). Same size as a proof, inside the handshake's limits.
+struct AuthSaltMsg {
+    char    magic[4];        // "DDS1"
+    uint8_t salt[32];
+};
+static_assert(sizeof(AuthSaltMsg) == sizeof(AuthProofMsg), "the handshake's record size limits");
 constexpr size_t kTxLimit = static_cast<size_t>(64) << 20;
 
 // Which peers a send goes to: one bit per slot. Everything is for everyone
@@ -175,7 +187,24 @@ bool g_manual_off = false;       // Disconnect pressed: no automatic retry
 char g_mismatch[240] = "";       // why the two sides cannot play together
 char g_host_error[240] = "";     // why this host cannot listen, for the panel
 char g_auth_error[240] = "";     // why the password handshake failed, for the panel
-DWORD g_reject_until = 0;        // host: turn a mismatched guest away quietly
+// Host: turn a mismatched guest away quietly for a few seconds -- per address. It was one global
+// lock (security review 2026-12-09): a stranger sending 4 bytes every 5 s kept everybody out.
+struct RejectEntry { char ip[64]; DWORD until; };
+RejectEntry g_reject[8] = {};
+void RejectIp(const char* ip, DWORD ms) {
+    int slot = 0;
+    for (int i = 0; i < 8; ++i) {
+        if (!strcmp(g_reject[i].ip, ip)) { slot = i; break; }
+        if (g_reject[i].until < g_reject[slot].until) slot = i;    // else the oldest
+    }
+    strcpy_s(g_reject[slot].ip, ip);
+    g_reject[slot].until = GetTickCount() + ms;
+}
+bool IpRejected(const char* ip) {
+    for (const auto& r : g_reject)
+        if (r.ip[0] && !strcmp(r.ip, ip) && GetTickCount() < r.until) return true;
+    return false;
+}
 char g_target_ip[64] = "127.0.0.1";
 int g_target_port = 27351;
 
@@ -190,6 +219,36 @@ bool AnyConnected() {
 
 uint8_t SlotPlayer(int slot) {
     return CurrentRole() == Role::Host ? static_cast<uint8_t>(slot + 1) : 0;
+}
+
+// Security review 2026-12-09: the host relayed and played a guest's Action / RankMove for ANY unit -- one guest could
+// play another player's hero or monster, and the other games played it too. The host owns the seat table: a guest's
+// move is taken only for a unit whose recorded seat is that guest's player. Each refusal is logged (once per unit).
+bool GuestMayMoveUnit(MsgType t, const char* body, uint32_t len, uint8_t player) {
+    unsigned guid = 0;
+    if (t == MsgType::Action) {
+        if (len < offsetof(ActionMsg, actor_guid) + sizeof(uint32_t)) return true;   // Handle rejects it
+        memcpy(&guid, body + offsetof(ActionMsg, actor_guid), sizeof(guid));
+    } else if (t == MsgType::RankMove) {
+        if (len < sizeof(RankMoveMsg)) return true;                                    // Handle rejects it
+        memcpy(&guid, body + offsetof(RankMoveMsg, guid), sizeof(guid));
+    } else {
+        return true;
+    }
+    const uint8_t seat = SeatOfWireGuid(guid);
+    if (seat == player) return true;
+    static unsigned told_guid = 0;
+    static uint8_t told_player = 0xFF;
+    if (told_guid != guid || told_player != player) {
+        told_guid = guid;
+        told_player = player;
+        char who[64];
+        strcpy_s(who, PlayerName(player));   // PlayerName may reuse one buffer
+        Logf("net: REFUSED a %s from %s for unit %u -- that unit is %s's, not theirs",
+             t == MsgType::Action ? "move" : "rank move", who, guid,
+             seat == kNoSeat ? "nobody" : seat == kGameSeat ? "the game" : PlayerName(seat));
+    }
+    return false;
 }
 
 // THE SEND QUEUE IS SHARED BY TWO THREADS. Messages are queued from wherever the
@@ -489,7 +548,7 @@ bool HandleHello(Peer& p, const MsgHeader& h, const char* payload, int len) {
         // Retrying cannot fix it: the guest stops dialling, the host turns the
         // same guest away quietly for a few seconds rather than logging a loop.
         if (CurrentRole() == Role::Guest) g_manual_off = true;
-        else g_reject_until = GetTickCount() + 5000;
+        else RejectIp(p.ip, 5000);
         return false;
     }
     g_mismatch[0] = 0;
@@ -549,6 +608,9 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         break;
 
     case MsgType::GuidMap: {
+        // Host -> guest only (security review 2026-12-09: on the host a guest's map started
+        // translating the host's own unit numbers -- hits landed on the wrong units for everyone).
+        if (CurrentRole() != Role::Guest) break;
         if (payload_len < static_cast<int>(sizeof(GuidMapMsg))) break;
         GuidMapMsg m{};
         memcpy(&m, payload, sizeof(m));
@@ -842,6 +904,19 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         // arrays on the way back out.
         if (m.count < 0) m.count = 0;
         if (m.count > kMaxMods) m.count = kMaxMods;
+        // Security review 2026-12-09: the strings came unterminated off the wire and went into
+        // sprintf_s (mod_check.cpp), which ends the process on overflow -- either side could crash
+        // the other. Terminate them, and drop ids that are not a mod folder name.
+        for (int i = 0; i < m.count; ++i) {
+            m.id[i][kModIdLen - 1] = 0;
+            m.name[i][kModNameLen - 1] = 0;
+            for (char* q = m.id[i]; *q; ++q) {
+                const char ch = *q;
+                const bool ok = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') ||
+                                (ch >= 'a' && ch <= 'z') || ch == '_' || ch == '-' || ch == '.' || ch == ' ';
+                if (!ok || (ch == '.' && q[1] == '.')) { m.id[i][0] = 0; break; }
+            }
+        }
         OnPeerModList(m);
         break;
     }
@@ -985,12 +1060,19 @@ void DrainBuffer(int slot) {
         } else {
             ++g_received;
             const MsgType t = static_cast<MsgType>(h.type);
+            constexpr size_t kHeaderBytes = sizeof(MsgHeader);   // a byte offset: rx is char
+            const char* body = p.rx + off + kHeaderBytes;
+            if (CurrentRole() == Role::Host &&
+                !GuestMayMoveUnit(t, body, h.length, SlotPlayer(slot))) {
+                off += total;                    // not this player's unit: not relayed, not played
+                continue;
+            }
             if (CurrentRole() == Role::Host &&
                 (t == MsgType::Action || t == MsgType::RankMove || t == MsgType::Cursor)) {
                 Relay(slot, p.rx + off, total);
             }
             g_cur_peer = slot;
-            Handle(h, p.rx + off + sizeof(MsgHeader), h.length);
+            Handle(h, body, h.length);
             g_cur_peer = -1;
             if (!p.connected) return;            // a handler may have dropped it
         }
@@ -1126,7 +1208,7 @@ bool NetConnect(const char* host_ip, uint16_t port) {
     g_manual_off = false;
     g_mismatch[0] = 0;
     g_auth_error[0] = 0;
-    g_reject_until = 0;
+    memset(g_reject, 0, sizeof(g_reject));
     Logf("net: %s from the panel (%s:%u)",
          CurrentRole() == Role::Host ? "hosting" : "connecting",
          host_ip ? host_ip : "-", port);
@@ -1217,12 +1299,20 @@ void SendAuthHello(Peer& p) {
     m.role = CurrentRole() == Role::Host ? 1 : 2;
     memcpy(m.nonce, p.my_nonce, sizeof(m.nonce));
     SendAuthRecord(p, &m, sizeof(m));
+    p.have_salt = false;
+    SecureZeroMemory(p.key, sizeof(p.key));
+    if (CurrentRole() == Role::Host) {
+        AuthSaltMsg sm{};
+        memcpy(sm.magic, "DDS1", 4);
+        memcpy(sm.salt, AuthHostSalt(), sizeof(sm.salt));
+        SendAuthRecord(p, &sm, sizeof(sm));
+    }
 }
 
 void SendAuthProof(Peer& p, const char* label, const uint8_t nhost[32], const uint8_t nguest[32]) {
     AuthProofMsg m{};
     memcpy(m.magic, "DDA2", 4);
-    AuthProof(label, nhost, nguest, m.proof);
+    AuthProof(p.key, label, nhost, nguest, m.proof);
     SendAuthRecord(p, &m, sizeof(m));
 }
 
@@ -1238,7 +1328,7 @@ void NotOurHandshake(Peer& p) {
     strcpy_s(g_mismatch, text);
     DropPeer(p, "not the same version of the mod");
     if (CurrentRole() == Role::Guest) g_manual_off = true;
-    else g_reject_until = GetTickCount() + 5000;
+    else RejectIp(p.ip, 5000);
 }
 
 // The password did not match. A guest stops dialling (another try cannot fix
@@ -1247,7 +1337,7 @@ void NotOurHandshake(Peer& p) {
 void WrongPassword(Peer& p, const char* text) {
     if (CurrentRole() == Role::Host) {
         Logf("net: a connection from %s gave the wrong password -- turned away", p.ip);
-        g_reject_until = GetTickCount() + 3000;
+        RejectIp(p.ip, 3000);
         DropPeer(p, "wrong password");
         return;
     }
@@ -1262,8 +1352,9 @@ void OnAuthed(int slot) {
     Peer& p = g_peers[slot];
     if (CurrentRole() == Role::Host) {
         ++g_connect_count;
-        Logf("net: %s gave the right password -- connected from %s, the link is encrypted",
-             PlayerName(SlotPlayer(slot)), p.ip);
+        Logf("net: %s gave the right %s -- connected from %s, the link is encrypted",
+             PlayerName(SlotPlayer(slot)),
+             p.secret == kSecretInvite ? "Steam invite code" : "password", p.ip);
         SendHello(p);
         SendPlayerAssign(p, SlotPlayer(slot));
         // A guest that arrives after the host is already in a campaign passed no
@@ -1314,7 +1405,7 @@ bool HandleAuth(int slot, const char* body, uint32_t len) {
             strcpy_s(g_mismatch, text);
             DropPeer(p, "version mismatch");
             if (!host) g_manual_off = true;
-            else g_reject_until = GetTickCount() + 5000;
+            else RejectIp(p.ip, 5000);
             return false;
         }
         if (m.role == (host ? 1 : 2)) {
@@ -1324,9 +1415,24 @@ bool HandleAuth(int slot, const char* body, uint32_t len) {
             return false;
         }
         memcpy(p.their_nonce, m.nonce, sizeof(p.their_nonce));
-        // The guest proves itself first; the host answers only once it has.
-        if (!host) SendAuthProof(p, "proof|2|", p.their_nonce, p.my_nonce);
+        // The guest proves itself first, once the host's salt has come; the host answers only
+        // once it has.
         p.auth = 1;
+        return p.connected;
+    }
+    if (!host && !p.have_salt) {
+        AuthSaltMsg sm{};
+        if (len != sizeof(sm) || memcmp(body, "DDS1", 4) != 0) {
+            NotOurHandshake(p);
+            return false;
+        }
+        memcpy(&sm, body, sizeof(sm));
+        if (!AuthKey(kSecretPassword, sm.salt, p.key)) {
+            DropPeer(p, "could not derive the key");
+            return false;
+        }
+        p.have_salt = true;
+        SendAuthProof(p, "proof|2|", p.their_nonce, p.my_nonce);
         return p.connected;
     }
     AuthProofMsg m{};
@@ -1338,14 +1444,29 @@ bool HandleAuth(int slot, const char* body, uint32_t len) {
     const uint8_t* nhost = host ? p.my_nonce : p.their_nonce;
     const uint8_t* nguest = host ? p.their_nonce : p.my_nonce;
     uint8_t expected[32];
-    AuthProof(host ? "proof|2|" : "proof|1|", nhost, nguest, expected);
-    if (!AuthSame(expected, m.proof, sizeof(expected))) {
+    bool proved = false;
+    if (host) {
+        // The password; or, on a connection that came through this host's own Steam link, the
+        // invite code Steam shows to friends (it is useless for a direct-IP join).
+        const bool via_steam = !strcmp(p.ip, "127.0.0.1") && SteamLinkOwnsLocalPort(p.src_port);
+        for (int which = kSecretPassword; which <= kSecretInvite && !proved; ++which) {
+            if (which == kSecretInvite && !via_steam) break;
+            if (!AuthKey(which, AuthHostSalt(), p.key)) continue;
+            AuthProof(p.key, "proof|2|", nhost, nguest, expected);
+            proved = AuthSame(expected, m.proof, sizeof(expected));
+            if (proved) p.secret = which;
+        }
+    } else {
+        AuthProof(p.key, "proof|1|", nhost, nguest, expected);
+        proved = AuthSame(expected, m.proof, sizeof(expected));
+    }
+    if (!proved) {
         WrongPassword(p, "The host's password is not the one you typed. Check it with the host, "
                          "then press Join again.");
         return false;
     }
     if (host) SendAuthProof(p, "proof|1|", nhost, nguest);
-    if (!AuthCipherStart(&p.cipher, host, nhost, nguest)) {
+    if (!AuthCipherStart(&p.cipher, p.key, host, nhost, nguest)) {
         DropPeer(p, "could not start the encryption");
         return false;
     }
@@ -1412,7 +1533,9 @@ void AcceptGuests() {
         int flen = sizeof(from);
         const SOCKET s = accept(g_listen, reinterpret_cast<sockaddr*>(&from), &flen);
         if (s == INVALID_SOCKET) return;          // WSAEWOULDBLOCK: nobody yet
-        if (g_reject_until && GetTickCount() < g_reject_until) {
+        char ip[64] = {};
+        inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
+        if (IpRejected(ip)) {                     // before a seat is freed for it below
             closesocket(s);                       // a guest we just turned away
             continue;
         }
@@ -1428,8 +1551,6 @@ void AcceptGuests() {
                 slot = i;
             }
         }
-        char ip[64] = {};
-        inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
         if (slot < 0) {
             Logf("net: a ninth player tried to join from %s -- the game is full (8 players)", ip);
             closesocket(s);
@@ -1444,6 +1565,7 @@ void AcceptGuests() {
         p.have_state = false;
         p.version[0] = 0;
         strcpy_s(p.ip, ip);
+        p.src_port = ntohs(from.sin_port);
         Logf("net: a connection from %s:%u -- checking the password", ip, ntohs(from.sin_port));
         SendAuthHello(p);
     }
@@ -1621,6 +1743,27 @@ void SendAction(const ActionMsg& in) {
         Logf("net: sent ACTION seq=%u kind=%u guid=%u skillId=%d move=%d targets=%d rank=%u",
              a.seq, a.kind, a.actor_guid, a.skill_id, static_cast<int>(a.move_ranks),
              count, a.target_rank);
+    }
+    // DEVELOPER TEST ([diag] test_foreign_move=1, a guest): once per run, the same move again for a
+    // unit nobody owns. The host must refuse it -- "net: REFUSED a move" in its log (qt.py
+    // foreign_move) -- proving the ownership check fires (security review 2026-12-09).
+    static int foreign = -1;
+    if (foreign < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        foreign = DdcIniInt("diag", "test_foreign_move", 0, ini) > 0 ? 1 : 0;
+    }
+    if (foreign == 1 && CurrentRole() == Role::Guest) {
+        foreign = 2;
+        ActionMsg f = a;
+        f.actor_guid = 0x7FFFFFF0u;
+        char* body = &buf[sizeof(h)];
+        memcpy(body, &f, bytes);
+        SendRaw(buf, static_cast<int>(sizeof(h) + bytes));
+        Logf("net: DEVELOPER TEST -- sent a move for unit %u, which nobody owns (the host must refuse it)",
+             f.actor_guid);
     }
 }
 

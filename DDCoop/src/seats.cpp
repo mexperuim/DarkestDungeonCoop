@@ -351,6 +351,11 @@ bool IControlMonsters() {
     return CurrentRole() == Role::Guest && g_team[MyPlayer()] == Team::Monsters;
 }
 
+uint8_t SeatOfWireGuid(unsigned wire_guid) {
+    const Entry* e = wire_guid ? Find(wire_guid) : nullptr;
+    return e ? e->seat : kNoSeat;
+}
+
 uint8_t ActorSeat(const ActorSlot& slot) {
     const unsigned wire = WireGuid(slot);
     if (CurrentRole() == Role::Guest && Released(wire)) return 0;

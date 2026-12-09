@@ -661,9 +661,12 @@ void ApplyPendingTileFight() {
     uintptr_t b = 0, e = 0;
     Read(area, &b, 8);
     Read(area + 8, &e, 8);
-    const uintptr_t tile = b + static_cast<size_t>(g_msg.tile_index) * kTile_Stride;
+    // A negative index wrapped below the array and passed `tile >= e` (security review 2026-12-09:
+    // a host could make a guest write 5 values anywhere below the tile vector).
+    const uintptr_t tile = g_msg.tile_index >= 0 ? b + static_cast<size_t>(g_msg.tile_index) * kTile_Stride : 0;
     int type = -1;
-    if (!b || tile >= e || !Read(tile + kTile_Type, &type, sizeof(type))) {
+    if (!b || g_msg.tile_index < 0 || tile < b || tile + kTile_Stride > e ||
+        !Read(tile + kTile_Type, &type, sizeof(type))) {
         Logf("tile fight: REFUSING -- tile %d of \"%s\" does not exist here",
              g_msg.tile_index, nm);
         g_pending = false;

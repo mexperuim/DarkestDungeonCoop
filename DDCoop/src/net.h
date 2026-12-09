@@ -400,7 +400,8 @@ struct SnapshotMsg {
 //      (also) ResolveRng -- a resolve check in a fight is rolled from the host's dice.
 // v56: TileFight carries the host's conditional encounter pick (cond_known, cond_index).
 // v57: ActionMsg carries the acting monster's brain cooldowns (cd_count/keys/vals).
-constexpr uint8_t kProtocolVersion = 58;   // 58: the party inventory's slot layout follows the host
+constexpr uint8_t kProtocolVersion = 59;   // 59: the host's random salt ("DDS1") + Steam invite codes in the handshake
+// 58: the party inventory's slot layout follows the host
 // 57: decisions carry monster-brain cooldowns (Farmstead Foreman)
 
 struct PlayerAssignMsg { uint8_t player; uint8_t pad[3]; };

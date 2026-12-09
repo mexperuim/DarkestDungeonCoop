@@ -186,7 +186,7 @@ DWORD WINAPI InitThread(LPVOID) {
         DdcIniStr("net", "host_ip", "127.0.0.1", ip, sizeof(ip), ini);
         {
             char pw[64] = {};
-            DdcIniStr("net", "password", "", pw, sizeof(pw), ini);
+            DdcReadPassword(pw, sizeof(pw), ini);
             ddc::AuthSetPassword(pw);
             SecureZeroMemory(pw, sizeof(pw));
         }

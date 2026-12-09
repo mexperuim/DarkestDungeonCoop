@@ -26,6 +26,7 @@
 //   P2PSessionState_t          u8 active, u8 connecting, u8 error, u8 relay, ...
 
 #include "steam_link.h"
+#include "net_auth.h"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -133,6 +134,7 @@ bool Interfaces() {
 // ---- state -----------------------------------------------------------------
 
 CRITICAL_SECTION g_lock;
+bool g_installed = false;   // InstallSteamLink ran (g_lock initialised)
 bool g_self_test = false;        // [diag] steam_self_test: both ends are this account
 char g_status[256] = "";
 char g_refusal[160] = "";
@@ -351,16 +353,34 @@ bool ProcessAlive(uint32_t pid) {
 
 // ---- host ------------------------------------------------------------------
 
+// THE INVITE CARRIES AN INVITE CODE, NOT THE PASSWORD (2026-12-09, security review; user: "separate
+// invite code"). Steam shows the rich-presence "connect" string to every friend, and the password in
+// it also opened direct-IP joins. The code is its own generated secret, kept in this host's ini
+// ([net] steam_invite_code, so guests rejoining after a restart still have it) and accepted only on
+// connections that come through this host's own Steam link (net.cpp HandleAuth).
+const char* InviteCode() {
+    static char code[32] = {};
+    if (!code[0]) {
+        char ini[MAX_PATH] = {};
+        IniFile(ini, sizeof(ini));
+        DdcIniStr("net", "steam_invite_code", "", code, sizeof(code), ini);
+        char test[32] = {};
+        if (DdcIniStr("diag", "steam_test_invite_code", "", test, sizeof(test), ini) && test[0]) {
+            strcpy_s(code, test);   // DEVELOPER TEST: a known code ([diag], never in a release)
+        }
+        if (!code[0]) {
+            AuthNewCode(code, sizeof(code));
+            WritePrivateProfileStringA("net", "steam_invite_code", code, ini);
+        }
+        AuthSetInvite(code);
+    }
+    return code;
+}
+
 std::string InviteString() {
-    char ini[MAX_PATH] = {};
-    IniFile(ini, sizeof(ini));
-    char pw[64] = {};
-    DdcIniStr("net", "password", "", pw, sizeof(pw), ini);
     char head[64];
     sprintf_s(head, "+ddcoop_join %llu ", static_cast<unsigned long long>(g_me));
-    std::string s = std::string(head) + Hex(pw);
-    SecureZeroMemory(pw, sizeof(pw));
-    return s;
+    return std::string(head) + Hex(InviteCode());
 }
 
 void UpdateRichPresence() {
@@ -723,6 +743,7 @@ void UpdateStatus() {
 
 void InstallSteamLink() {
     InitializeCriticalSection(&g_lock);
+    g_installed = true;
     char ini[MAX_PATH] = {};
     IniFile(ini, sizeof(ini));
     g_self_test = DdcIniInt("diag", "steam_self_test", 0, ini) != 0;
@@ -737,11 +758,11 @@ void InstallSteamLink() {
     } else {
         char v[32] = {};
         if (GetEnvironmentVariableA("DD_COOP_STEAM_HOST", v, sizeof(v)) && v[0]) {
-            DdcIniStr("net", "password", "", pw, sizeof(pw), ini);
+            DdcReadPassword(pw, sizeof(pw), ini);
             QueueJoin(_strtoui64(v, nullptr, 10), pw, "the game restarted to load the campaign");
             g_startup_join = true;
         } else if (g_self_test && DdcIniInt("diag", "steam_test_join", 0, ini)) {
-            DdcIniStr("net", "password", "", pw, sizeof(pw), ini);
+            DdcReadPassword(pw, sizeof(pw), ini);
             QueueJoin(0, pw, "DEVELOPER TEST");
             g_startup_join = true;
         }
@@ -789,6 +810,24 @@ void SteamSetFriendsCanJoin(bool on) {
 }
 
 bool SteamFriendsCanJoin() { return g_friends_can_join; }
+
+bool SteamLinkOwnsLocalPort(uint16_t port) {
+    if (!port || !g_installed) return false;
+    InviteCode();   // the host's invite secret, loaded even before the first invite this run
+    bool mine = false;
+    EnterCriticalSection(&g_lock);
+    for (const Link& l : g_links) {
+        if (!l.used || l.tcp == INVALID_SOCKET) continue;
+        sockaddr_in a{};
+        int len = sizeof(a);
+        if (getsockname(l.tcp, reinterpret_cast<sockaddr*>(&a), &len) == 0 && ntohs(a.sin_port) == port) {
+            mine = true;
+            break;
+        }
+    }
+    LeaveCriticalSection(&g_lock);
+    return mine;
+}
 
 bool SteamJoinFromText(const char* text) {
     uint64_t host = 0;

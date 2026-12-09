@@ -15,7 +15,8 @@ bool Is(const char* a, const char* b) { return _stricmp(a, b) == 0; }
 bool Listened(const char* section, const char* key) {
     if (!section || !key) return true;
     if (Is(section, "diag") || Is(section, "experiment") || Is(section, "probe")) return false;
-    if (Is(section, "net")) return Is(key, "port") || Is(key, "host_ip") || Is(key, "password");
+    if (Is(section, "net")) return Is(key, "port") || Is(key, "host_ip") || Is(key, "password") ||
+                                         Is(key, "steam_invite_code");
     if (Is(section, "coop")) {
         return Is(key, "teams") || Is(key, "width") || Is(key, "height") ||
                Is(key, "player_name");
@@ -51,3 +52,14 @@ DWORD DdcIniStr(LPCSTR section, LPCSTR key, LPCSTR fallback, LPSTR out, DWORD ca
 #endif
     return GetPrivateProfileStringA(section, key, fallback, out, cap, file);
 }
+
+void DdcReadPassword(LPSTR out, DWORD cap, LPCSTR file) {
+    if (!out || !cap) return;
+    DdcIniStr("net", "password", "", out, cap, file);
+    char test[64] = {};
+    if (DdcIniStr("diag", "test_password", "", test, sizeof(test), file) && test[0]) {
+        strncpy_s(out, cap, test, _TRUNCATE);   // [diag]: never read by a release build
+    }
+    SecureZeroMemory(test, sizeof(test));
+}
+

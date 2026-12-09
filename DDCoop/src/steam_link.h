@@ -41,6 +41,9 @@ bool SteamInviteText(char* out, size_t cap);
 // host turns it on, because every friend can read it.
 void SteamSetFriendsCanJoin(bool on);
 bool SteamFriendsCanJoin();
+// Host: the connection from 127.0.0.1:<port> is one of this host's own Steam links (net.cpp then
+// also accepts the Steam invite code as its password -- never for a direct-IP join).
+bool SteamLinkOwnsLocalPort(uint16_t port);
 
 // Guest: join from an invite text ("+ddcoop_join ..."). False if it is not one.
 bool SteamJoinFromText(const char* text);

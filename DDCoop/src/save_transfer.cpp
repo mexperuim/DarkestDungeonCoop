@@ -272,6 +272,18 @@ void OnSaveChunk(const SaveChunkHeader& h, const char* data, int len) {
         g_rx_bad = true;
         return;
     }
+    // Memory: each new name allocated `total` (up to 64 MB) and the file count was only checked
+    // at SaveEnd -- 100 names could take 6 GB (security review 2026-12-09). New names only up to
+    // the announced count, and all files together within 64 MB.
+    if (g_rx_files.find(name) == g_rx_files.end()) {
+        size_t sum = 0;
+        for (const auto& f : g_rx_files) sum += f.second.size();
+        if (g_rx_files.size() >= g_rx_expected || sum + h.total > (64u << 20)) {
+            Logf("save transfer: rejected %s -- more files or bytes than the host announced", name);
+            g_rx_bad = true;
+            return;
+        }
+    }
     std::vector<char>& buf = g_rx_files[name];
     if (buf.size() != h.total) buf.assign(h.total, 0);
     if (len) memcpy(buf.data() + h.offset, data, static_cast<size_t>(len));

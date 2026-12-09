@@ -2476,27 +2476,8 @@ void PollBattleState() {
         RestoreAutobattle();
     }
 
-    // A BREADCRUMB FOR THE DEATH STATES.
-    //
-    // The guest died with its log ending exactly on
-    // "state -> bs_after_turn_check_for_death", no exception reaching the
-    // handler and no crash dump. That leaves two possibilities that need
-    // different fixes: the mod's own per-frame battle work faulted while an
-    // actor was being freed, or the engine did and we merely stopped logging.
-    //
-    // This line separates them. It is written AFTER the mod has finished its
-    // work for the frame, and only in the states around a death, so it costs
-    // nothing in normal play:
-    //
-    //   ...check_for_death  then  "poll survived"   -> the mod finished; engine
-    //   ...check_for_death  and nothing after       -> the mod died in here
-    //
-    // Narrow on purpose. A breadcrumb printed every frame of every battle would
-    // bury the log it is meant to make readable.
-    if (state >= 39 && state <= 42) {
-        LogV("   battle poll survived state %d (actors in table: %d)", state,
-             g_controllers.count());
-    }
+    // (The "battle poll survived state N" breadcrumb for the fight-end crash lived here until
+    // 2026-12-09; that crash was fixed 10-24 and CrashStep now records the same.)
 
     if (state == g_last_state) return;
 

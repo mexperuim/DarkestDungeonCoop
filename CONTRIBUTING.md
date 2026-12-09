@@ -23,7 +23,10 @@ Please don't post raw logs anywhere public without checking them first.
 3. Reproduce the problem with a quick test, fix it, and add a `Test(...)` to `tools/qt.py` that
    proves the fix ([`docs/TESTING.md`](docs/TESTING.md)). Run the tests you touched, and
    `python tools\qt.py --group regress` for anything in the fight or sync code.
-4. Open a pull request using the template.
+4. Work on a branch (`fix/...`, `feature/...`, `docs/...`), never on `main`, and open a pull request
+   using the template. The `build` check must pass; pull requests are squash-merged.
+
+By contributing you agree your change is used under the terms in [`LICENSE`](LICENSE).
 
 ### Rules for engine-facing code
 

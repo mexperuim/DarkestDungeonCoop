@@ -12,7 +12,6 @@ real edits show; immediates and struct field offsets are NOT masked here, becaus
 a moved field offset is exactly what we are looking for.
 """
 import argparse
-import bisect
 import difflib
 import os
 import sys
@@ -56,7 +55,7 @@ def diff_pair(old, new, ob, oe, nb, ne, ctx=3, out=sys.stdout):
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
         if tag == "equal":
             continue
-        lo_a, lo_b = max(0, i1 - ctx), max(0, j1 - ctx)
+        lo_a = max(0, i1 - ctx)
         print("  @@ old #%d  new #%d  (%s)" % (i1, j1, tag), file=out)
         for k in range(lo_a, i1):
             print("       %8X  %s" % (a[k][0], a[k][1]), file=out)

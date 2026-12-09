@@ -2,7 +2,6 @@ r"""Where did this instruction go?  python tools\pair_insn.py <old.exe> <new.exe
 Pairs the enclosing function across builds (same .pdata hash alignment as func_diff.py --all, then
 nearest size inside a changed block), aligns the instructions with addresses/offsets masked, and
 prints the new rva of each given instruction with both instructions and the rip targets."""
-import bisect
 import difflib
 import hashlib
 import os

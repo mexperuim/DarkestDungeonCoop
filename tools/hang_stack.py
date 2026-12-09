@@ -9,7 +9,6 @@ Then: map Darkest.exe rvas with tools\\disasm.py; mod rvas with the build's .map
 """
 import ctypes
 import ctypes.wintypes as wt
-import os
 import struct
 import subprocess
 import sys

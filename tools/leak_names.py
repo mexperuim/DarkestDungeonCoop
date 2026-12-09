@@ -10,7 +10,7 @@ Darkest.exe has no PDB and no exports, but three things leak identifiers:
      -> Network::PlayFabAndSteam::PlayFabAndSteamP2PManagement::Initialize
   2. Assert / log format strings, which the shipped build kept, e.g.
         "Network::MultiplayerAPI::AddGameCommandHandler: Game Message: %d"
-  3. Embedded source paths (source_code\game\state.raid\battle.cpp).
+  3. Embedded source paths (source_code\\game\\state.raid\battle.cpp).
 
 Together these give a large, high-confidence symbol set to anchor hooks
 against, without a disassembler.

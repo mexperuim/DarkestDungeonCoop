@@ -1,0 +1,7 @@
+# Secret scan settings (CI runs gitleaks on the whole history).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "vendored third-party code: its 'key' hits are keyboard keys, not secrets"
+paths = ['''^third_party/''']

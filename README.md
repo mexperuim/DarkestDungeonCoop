@@ -2,6 +2,8 @@
 
 <h1 align="center">Darkest Dungeon Together</h1>
 
+<p align="center"><a href="https://github.com/mexperuim/DarkestDungeonCoop/actions/workflows/build.yml"><img src="https://github.com/mexperuim/DarkestDungeonCoop/actions/workflows/build.yml/badge.svg" alt="build"></a> <a href="https://github.com/mexperuim/DarkestDungeonCoop/releases/latest"><img src="https://img.shields.io/github/v/release/mexperuim/DarkestDungeonCoop" alt="release"></a></p>
+
 <p align="center"><i>Ruin has come to our family... and this time, it brought friends.</i></p>
 
 <p align="center">
@@ -363,6 +365,10 @@ this repository contains no game files or game code.
 
 Uses [Dear ImGui](https://github.com/ocornut/imgui) (MIT), [MinHook](https://github.com/TsudaKageyu/minhook)
 (BSD-2-Clause), [SDL2](https://www.libsdl.org/) headers (zlib) and
-[stb_image](https://github.com/nothings/stb) (public domain).
+[stb_image](https://github.com/nothings/stb) (public domain) — see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
-Please ask before re-uploading this mod.
+## Licence
+
+Free to download, build and play. **Modifying or redistributing it (including re-uploading the mod)
+needs permission from mexperuim and OGSR GA** — see [`LICENSE`](LICENSE); ask by opening an issue.
+Security problems: [`SECURITY.md`](SECURITY.md).

@@ -68,6 +68,8 @@ def main(argv):
     # "stress95": every hero at 95 stress, for resolve checks in the rooP fight).
     if "--seed" in argv:
         extra += ["--seed", argv[argv.index("--seed") + 1]]
+    if "--setup" in argv:   # tools\setups.py, built by coop.py
+        extra += ["--setup", argv[argv.index("--setup") + 1]]
     if "--no-shot" in argv:
         extra.append("--no-shot")
     if "--guest2-flags" in argv:

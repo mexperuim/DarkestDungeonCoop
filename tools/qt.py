@@ -52,11 +52,12 @@ FAIL = {
 class Test:
     def __init__(self, name, note, start="session", teams="HHM", host="", guests="",
                  first_guest="", only_guest2="", seed=None, passes=(), allow=(), budget=240,
-                 post=None):
+                 post=None, setup=None):
         self.name, self.note, self.start, self.teams = name, note, start, teams
         self.host, self.guests, self.first_guest, self.only_guest2 = host, guests, first_guest, only_guest2
         self.seed, self.passes, self.allow, self.budget, self.post = seed, passes, allow, budget, post
         self.players = len(teams)
+        self.setup = setup   # tools\setups.py: an exact starting save, built per run
 
     def roles(self):
         return ["host", "guest", "guest2", "guest3"][:self.players]
@@ -68,6 +69,8 @@ class Test:
         cmd += ["--teams", self.teams, "--no-shot"]
         if self.seed:
             cmd += ["--seed", self.seed]
+        if self.setup:
+            cmd += ["--setup", self.setup]
         host = ",".join(x for x in (AI, self.host) if x)
         guests = ",".join(x for x in (AI, self.guests) if x)
         cmd += ["--host-flags", host, "--guest-flags", guests]
@@ -159,6 +162,11 @@ TESTS = [
          passes=[("guest", r"inventory layout: TEST -- moved"), ("guest", INV_MATCH, 0)], budget=180),
     Test("fight", "3 players HHM, the first Cove fight played by the hero AI, same on every game",
          start="fight", passes=[("host", r"battle over")], budget=420, post=check_fight_logs),
+    Test("deathsdoor", "setup deathsdoor (the Cove party at 1 HP, tools/setups.py): every game starts the "
+         "first fight with the edited save; heroes at Death's Door, same on every game",
+         start="fight", setup="deathsdoor",
+         passes=[("host", r"HERO AI: \w+ \(1 hp\)"), ("guest", r"HERO AI: \w+ \(1 hp\)"),
+                 ("host", r"battle over")], budget=420, post=check_fight_logs),
     Test("monster_pick", "the Monsters player picks targets like a player (incl. guards); every "
          "game hits the unit picked", start="fight", only_guest2="test_monster_pick=1,auto_monsters=0",
          passes=[("host", r"battle over")], budget=420, post=check_monster_picks),
@@ -191,6 +199,7 @@ GROUPS = {
     "smoke": ["inv_host", "fight"],
     "inventory": ["inv_host", "inv_guest", "item_outside"],
     "security": ["foreign_move", "steam_invite", "invite_direct"],
+    "setups": ["deathsdoor"],
     "regress": [t.name for t in TESTS],
 }
 

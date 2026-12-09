@@ -69,6 +69,7 @@ enum class MsgType : uint8_t {
     RetreatFailed = 80,  // host -> guests: the host's retreat roll failed on this hero's turn
     ResolveRng = 81,     // host -> guests: the dice a hero's resolve check is rolled from
     PartyLayout = 82,    // host -> guests: which party-inventory slot holds what (item_sync.cpp)
+    TurnDice = 83,       // host -> guests: the dice a turn's start rolls from (turn_dice_sync.cpp)
 };
 
 // The encounter the host has just entered, named the way the engine names it.
@@ -400,7 +401,8 @@ struct SnapshotMsg {
 //      (also) ResolveRng -- a resolve check in a fight is rolled from the host's dice.
 // v56: TileFight carries the host's conditional encounter pick (cond_known, cond_index).
 // v57: ActionMsg carries the acting monster's brain cooldowns (cd_count/keys/vals).
-constexpr uint8_t kProtocolVersion = 59;   // 59: the host's random salt ("DDS1") + Steam invite codes in the handshake
+constexpr uint8_t kProtocolVersion = 60;   // 60: a turn's start (bleed, blight, Death's Door) from the host's dice
+// 59: the host's random salt ("DDS1") + Steam invite codes in the handshake
 // 58: the party inventory's slot layout follows the host
 // 57: decisions carry monster-brain cooldowns (Farmstead Foreman)
 
@@ -896,6 +898,17 @@ struct RoundRngMsg {
     int32_t  battle_state;
 };
 void SendRoundRng(const RoundRngMsg& m);
+
+// The host's dice (both streams) as a turn's start begins: bleed, blight and the death roll of a hero
+// at Death's Door (turn_dice_sync.cpp), keyed by (decision clock, turn starts since that decision).
+struct TurnDiceMsg {
+    uint32_t clock;
+    uint32_t sub;
+    uint32_t turn_index;     // the battle's current actor index, as a check
+    int32_t  battle_state;
+    int32_t  rules_state;
+};
+void SendTurnDice(const TurnDiceMsg& m);
 
 // The host's dice just before a hero's resolve check in a fight
 // (resolve_sync.cpp), keyed by (decision clock, checks since that decision).

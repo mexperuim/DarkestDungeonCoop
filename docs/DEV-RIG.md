@@ -112,13 +112,15 @@ into slot 5 first.
 | `hamlet` | the Hamlet, 50,000 gold and 300 of each heirloom |
 | `farmstead` | the Farmstead (waves) |
 | `necromancer` | mid-boss: the Necromancer Apprentice |
-| `hound` | a party with the Houndmaster (Dog Treats) |
-| `stress95` | every hero at 95 stress (resolve checks) |
 | `before_campfire` | a room where the party can camp |
 
 The repository ships them in `testsaves\savepoints`; `setup_rig.py` copies them to
 `Documents\Darkest\DDCoop\savepoints` and makes `beginning_dungeon` the default start
 (`testsaves\seed`). `coop.py session --seed <name>` and `qt.py` tests start from them.
+
+Test **setups** are generated instead of stored: `coop.py session --setup <name>` (or `qt.py` tests with
+`setup=`) builds an exact save from a save point by editing values in place -- `tools\setups.py --list`:
+`deathsdoor` (the party at 1 HP), `stress95` (at 99 stress), `hound` (Buci and Dog Treats).
 
 They were made with a few Workshop mods enabled. Without those, the game may mention missing mods
 when one loads; the tests still run. To make your own: play a co-op campaign to the moment you want,

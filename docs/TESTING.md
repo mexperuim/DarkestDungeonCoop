@@ -12,7 +12,8 @@ first guest `DarkestDungeon`, the second `DarkestDungeon3` (the "Monsters" playe
 
 Co-op campaigns live in `Documents\Darkest\DDCoop`, never in the game's own save slots. Test starting
 points ("save points") live in `Documents\Darkest\DDCoop\savepoints\<name>` (`beginning_dungeon` —
-the Cove, the default; `hamlet`, `farmstead`, `necromancer`, `hound`, `stress95` ...).
+the Cove, the default; `hamlet`, `farmstead`, `necromancer` ...). Exact cases are generated from them:
+`--setup deathsdoor|stress95|hound` (`tools\setups.py`).
 
 Test games run **behind every other window and never take focus** (`[diag] background_window=1`, set
 by the harness), so the PC stays usable. Do not minimize them by hand.

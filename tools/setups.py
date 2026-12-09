@@ -66,22 +66,35 @@ def set_hero_number(roster, hero_tree, field, value, kind):
 
 # --- the setups ----------------------------------------------------------------------------------
 
-def deathsdoor(point):
-    """The Cove party at 1 HP: the first hit (a fight, or the coNO Lurker trap) puts a hero at
-    Death's Door -- on every game, since the guests load the host's campaign."""
+def set_party(point, field, value, kind, what):
+    """Every hero in the expedition's party: field = value (a 4-byte float or int, in place)."""
     roster = Save(os.path.join(point, "persist.roster.json"))
     by_id = heroes(roster)
     for hid in party_ids(point):
         name, tree = by_id[hid]
-        set_hero_number(roster, tree, "current_hp", 1.0, "f")
-        print("setup deathsdoor: %s at 1 HP" % name)
+        set_hero_number(roster, tree, field, value, kind)
+        print("setup: %s %s" % (name, what))
     roster.save()
+
+
+def deathsdoor(point):
+    """The Cove party at 1 HP: the first hit (a fight, or the coNO Lurker trap) puts a hero at
+    Death's Door -- on every game, since the guests load the host's campaign."""
+    set_party(point, "current_hp", 1.0, "f", "at 1 HP")
+
+
+def stress95(point):
+    """The Cove party at 99 stress: the first stress in a fight makes a resolve check (affliction
+    or virtue). Replaces the hand-made testsaves/savepoints/stress95."""
+    set_party(point, "m_Stress", 99.0, "f", "at 99 stress")
 
 
 SETUPS = {
     # name: (base save point, edit, what it is for)
     "deathsdoor": ("beginning_dungeon", deathsdoor,
                    "the Cove party at 1 HP: Death's Door on the first hit, in or out of a fight"),
+    "stress95": ("beginning_dungeon", stress95,
+                 "the Cove party at 99 stress: resolve checks (affliction or virtue) in the first fight"),
 }
 
 

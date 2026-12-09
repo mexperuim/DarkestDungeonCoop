@@ -167,6 +167,9 @@ TESTS = [
          start="fight", setup="deathsdoor",
          passes=[("host", r"HERO AI: \w+ \(1 hp\)"), ("guest", r"HERO AI: \w+ \(1 hp\)"),
                  ("host", r"battle over")], budget=420, post=check_fight_logs),
+    Test("stress95", "setup stress95 (the Cove party at 99 stress): the first fight's stress makes "
+         "resolve checks, rolled from the host's dice on every game", start="fight", setup="stress95",
+         passes=[("host", r"battle over")], budget=420, post=check_fight_logs),
     Test("monster_pick", "the Monsters player picks targets like a player (incl. guards); every "
          "game hits the unit picked", start="fight", only_guest2="test_monster_pick=1,auto_monsters=0",
          passes=[("host", r"battle over")], budget=420, post=check_monster_picks),
@@ -199,7 +202,7 @@ GROUPS = {
     "smoke": ["inv_host", "fight"],
     "inventory": ["inv_host", "inv_guest", "item_outside"],
     "security": ["foreign_move", "steam_invite", "invite_direct"],
-    "setups": ["deathsdoor"],
+    "setups": ["deathsdoor", "stress95"],
     "regress": [t.name for t in TESTS],
 }
 

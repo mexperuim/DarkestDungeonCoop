@@ -1,5 +1,6 @@
 // monster_control.cpp -- player 2 chooses what the monsters do.
 
+#include "append.h"
 #include "monster_control.h"
 #include "monster_view.h"
 #include "skill_info.h"
@@ -139,7 +140,7 @@ void PublishAsking() {
     int ow = 0;
     for (int i = 0; i < g_asking_count; ++i) {
         const bool legal = (g_asking_legal == 0) || (g_asking_legal & (1u << i));
-        ow += snprintf(opts + ow, sizeof(opts) - static_cast<size_t>(ow), "%s%d%s",
+        ow = AppendF(opts, sizeof(opts), ow, "%s%d%s",
                        i ? " " : "", i + 1, legal ? "" : "(x)");
     }
     char prompt[192];

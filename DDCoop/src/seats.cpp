@@ -14,6 +14,7 @@
 //
 // A guest giving away its own unit is the same release, sent unasked.
 
+#include "append.h"
 #include "seats.h"
 #include "ini_gate.h"
 
@@ -486,7 +487,7 @@ void LoadSeatSettings(const char* teams, const char* monsters_setting) {
     char line[512];
     int n = snprintf(line, sizeof line, "seats: teams --");
     for (int p = 0; p < kMaxPlayers && n > 0 && n < (int)sizeof line; ++p)
-        n += snprintf(line + n, sizeof line - n, "%s %s %s", p ? "," : "",
+        n = AppendF(line, sizeof(line), n, "%s %s %s", p ? "," : "",
                       PlayerName((uint8_t)p), TeamName(g_team[p]));
     Logf("%s", line);
 }

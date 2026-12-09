@@ -20,6 +20,7 @@
 // was not about to ask itself. The addresses are checked against the call
 // instructions in this build's code before any of them is used.
 
+#include "append.h"
 #include "hero_ai.h"
 
 #include <windows.h>
@@ -328,7 +329,7 @@ void ProbeSkillOnce(uintptr_t skill, const char* name) {
     for (ptrdiff_t o = 0x370; o < 0x3A4; o += 4) {
         float f = 0.0f;
         SafeRead(skill + o, &f);
-        w += snprintf(line + w, sizeof(line) - static_cast<size_t>(w), " +%X=%.3g",
+        w = AppendF(line, sizeof(line), w, " +%X=%.3g",
                       static_cast<unsigned>(o), f);
         if (w >= static_cast<int>(sizeof(line))) break;
     }
@@ -837,7 +838,7 @@ uintptr_t HeroAiChoose(uintptr_t battle, uintptr_t actor, bool allow_move) {
                 snprintf(why, sizeof(why), "attack %s", t_label);
             }
 
-            ow += snprintf(options + ow, sizeof(options) - static_cast<size_t>(ow),
+            ow = AppendF(options, sizeof(options), ow,
                            "%s%s=%d", ow ? ", " : "", name[0] ? name : "?", score);
             if (ow >= static_cast<int>(sizeof(options))) ow = sizeof(options) - 1;
             if (score > best_score) {

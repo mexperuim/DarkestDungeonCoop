@@ -23,6 +23,7 @@
 // skill id override for monster: %s\n", which is referenced only from this
 // function.
 
+#include "append.h"
 #include "battle_probe.h"
 #include "ini_gate.h"
 #include "seats.h"
@@ -421,7 +422,7 @@ SkillList DumpActorSkills(uintptr_t actor) {
         for (int b = 0x398; b <= 0x3BC && w < 130; b += 4) {
             unsigned v = 0;
             SafeRead(skill + b, &v);
-            w += snprintf(line + w, sizeof(line) - w, "%03X=%08X ", b, v);
+            w = AppendF(line, sizeof(line), w, "%03X=%08X ", b, v);
         }
         Logf("             %s", line);
     }
@@ -889,7 +890,7 @@ void LogDecision(uintptr_t battle, const char* kind, uintptr_t actor, uintptr_t 
                 char rankbuf[24] = {};
                 if (!ts) snprintf(rankbuf, sizeof(rankbuf), " rankMask=0x%X", rm);
 
-                w += snprintf(names + w, sizeof(names) - static_cast<size_t>(w),
+                w = AppendF(names, sizeof(names), w,
                               "%s%s(guid=%u%s)%s", k ? ", " : "",
                               ts ? (ts->name[0] ? ts->name : "?") : (tn[0] ? tn : "unknown"),
                               g, ts ? "" : rankbuf, ts ? "" : "*");
@@ -2615,7 +2616,7 @@ void PollBattleState() {
             const ActorSlot& c = g_controllers.slots()[i];
             float v = 0.0f;
             SafeRead(c.actor + off::kActor_CurrentHp, &v);
-            w += snprintf(hp + w, sizeof(hp) - w, " %u=%.0f", c.guid, v);
+            w = AppendF(hp, sizeof(hp), w, " %u=%.0f", c.guid, v);
         }
         char when[48] = "";
         if (CurrentRole() == Role::Host) {
@@ -2753,7 +2754,7 @@ void PollBattleState() {
                     SafeRead(c.actor + 0x1090, &stun);    // "stunned", see NEXT-SESSION
                     float init = 0.0f;
                     if (arr) SafeRead(arr + static_cast<uintptr_t>(c.index) * off::kBattleActorEntryStride + 8, &init);
-                    w += snprintf(order + w, sizeof(order) - static_cast<size_t>(w),
+                    w = AppendF(order, sizeof(order), w,
                                   "%s[%d]%s(%u)=%.3f%s", i ? " " : "", c.index,
                                   c.name[0] ? c.name : "?", c.guid, init,
                                   stun != 0.0f ? "*stun" : "");

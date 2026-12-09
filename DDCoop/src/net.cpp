@@ -1060,7 +1060,8 @@ void DrainBuffer(int slot) {
         } else {
             ++g_received;
             const MsgType t = static_cast<MsgType>(h.type);
-            const char* body = p.rx + off + sizeof(MsgHeader);
+            constexpr size_t kHeaderBytes = sizeof(MsgHeader);   // a byte offset: rx is char
+            const char* body = p.rx + off + kHeaderBytes;
             if (CurrentRole() == Role::Host &&
                 !GuestMayMoveUnit(t, body, h.length, SlotPlayer(slot))) {
                 off += total;                    // not this player's unit: not relayed, not played
@@ -1758,7 +1759,8 @@ void SendAction(const ActionMsg& in) {
         foreign = 2;
         ActionMsg f = a;
         f.actor_guid = 0x7FFFFFF0u;
-        memcpy(buf + sizeof(h), &f, bytes);
+        char* body = &buf[sizeof(h)];
+        memcpy(body, &f, bytes);
         SendRaw(buf, static_cast<int>(sizeof(h) + bytes));
         Logf("net: DEVELOPER TEST -- sent a move for unit %u, which nobody owns (the host must refuse it)",
              f.actor_guid);

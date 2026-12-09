@@ -9,7 +9,7 @@
 #
 #   python steam_bridge.py <user steamid64> <host tcp port> <b listen port> <seconds>
 # cwd = a DD win64 folder (steam_appid.txt + steam_api64.dll).
-import ctypes, os, select, socket, struct, sys, time
+import ctypes, os, socket, struct, sys, time
 from ctypes import c_void_p, c_uint64, c_uint32, c_uint16, c_int, c_bool, c_char_p
 
 USER = int(sys.argv[1]); HOST_PORT = int(sys.argv[2]); B_PORT = int(sys.argv[3]); SECS = float(sys.argv[4])

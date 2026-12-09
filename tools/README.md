@@ -29,6 +29,13 @@ Run from the repository root, e.g. `python tools\qt.py --list`.
 | `front_window.ps1` | bring a test window to the front |
 | `steam_bridge.py`, `steam_gs.py`, `steam_self.py` | Steam P2P bridge experiments and self-tests |
 
+## CI checks
+
+| Tool | |
+| --- | --- |
+| `check_release_files.py` | no developer setting can reach a release (shipped ini, its template, the release DLL) |
+| `check_hardening.py` | the built DLL has ASLR, DEP and stack cookies (Control Flow Guard reported) |
+
 ## Debugging
 
 | Tool | |

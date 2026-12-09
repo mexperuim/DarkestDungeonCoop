@@ -1,0 +1,7 @@
+# Python lint for tools/ (CI runs it). Real-bug rules only: syntax errors, undefined or
+# unused names, and invalid escapes like "\v" in a Windows path (they broke Build.ps1 once).
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = ["E9", "F", "W605"]

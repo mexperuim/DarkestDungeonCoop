@@ -31,7 +31,7 @@ def load_mapping(path):
         t = line.split()
         if len(t) < 3:
             continue
-        old, new, kind = t[0].upper(), t[1].upper(), t[2]
+        old, new = t[0].upper(), t[1].upper()
         notes[old].append(" ".join(t[2:]))
         if new != "?":
             seen[old].add(new)

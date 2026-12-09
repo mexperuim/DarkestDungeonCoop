@@ -65,7 +65,7 @@ def main(argv):
     if "--first-guest-flags" in argv:
         extra += ["--first-guest-flags", argv[argv.index("--first-guest-flags") + 1]]
     # --seed <save point>: the same route from a variant of the Cove seed (e.g.
-    # "stress95": every hero at 95 stress, for resolve checks in the rooP fight).
+    # "hamlet"); --setup <name> for a generated one (tools/setups.py: stress95, deathsdoor, hound).
     if "--seed" in argv:
         extra += ["--seed", argv[argv.index("--seed") + 1]]
     if "--setup" in argv:   # tools\setups.py, built by coop.py

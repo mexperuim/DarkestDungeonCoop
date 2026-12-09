@@ -224,6 +224,23 @@ uint8_t SlotPlayer(int slot) {
 // Security review 2026-12-09: the host relayed and played a guest's Action / RankMove for ANY unit -- one guest could
 // play another player's hero or monster, and the other games played it too. The host owns the seat table: a guest's
 // move is taken only for a unit whose recorded seat is that guest's player. Each refusal is logged (once per unit).
+// WHAT A GUEST MAY SEND THE HOST (security review 2026-12-09). Most messages only ever travel host ->
+// guests (the campaign, positions, camp, rolls, supplies...); the host used to take every type from a
+// guest too, so a modified guest could feed the host a campaign, rolls or party state. Anything not
+// listed here is refused on the host and logged once per type. A developer build also checks the
+// other end: a guest that SENDS a type not listed says so in its log (the tests would show a miss).
+bool GuestMaySend(MsgType t) {
+    switch (t) {
+    case MsgType::Hello: case MsgType::Action: case MsgType::RankMove: case MsgType::GameState:
+    case MsgType::ModList: case MsgType::ItemUse: case MsgType::ResyncRequest:
+    case MsgType::DlcMissing: case MsgType::SeatRequest: case MsgType::Ping: case MsgType::Pong:
+    case MsgType::Cursor: case MsgType::PlayerName: case MsgType::HamletScreen:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool GuestMayMoveUnit(MsgType t, const char* body, uint32_t len, uint8_t player) {
     unsigned guid = 0;
     if (t == MsgType::Action) {
@@ -401,6 +418,17 @@ uint32_t g_tx_count[256] = {};
 uint32_t g_tx_bytes[256] = {};
 
 bool SendRawTo(Peer& p, const void* data, int len) {
+#ifdef DDCOOP_DEV
+    if (CurrentRole() == Role::Guest && len >= static_cast<int>(sizeof(MsgHeader))) {
+        const uint8_t type = static_cast<const MsgHeader*>(data)->type;
+        static uint8_t told[256] = {};
+        if (!GuestMaySend(static_cast<MsgType>(type)) && !told[type]) {
+            told[type] = 1;
+            Logf("net: DEVELOPER CHECK -- this guest sent a message of type %u, which the host "
+                 "refuses (add it to GuestMaySend if guests really need it)", type);
+        }
+    }
+#endif
     TxGuard guard;
     {
         // Said once, so the log shows whether the second thread is real here.
@@ -582,6 +610,12 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
             ? sizeof(a) : static_cast<size_t>(payload_len);
         memcpy(&a, payload, n);
         if (a.target_count > kMaxTargets) a.target_count = kMaxTargets;
+        // Four ranks a side: no move is longer than 3 (the engine's move takes whatever it is given).
+        if (a.move_ranks > 3 || a.move_ranks < -3) {
+            Logf("net: ACTION with a move of %d ranks -- refused (a side has four ranks)",
+                 static_cast<int>(a.move_ranks));
+            break;
+        }
 
         // KEPT IN THE SENDER'S NUMBERING until the decision is played (action.cpp
         // translates then). Translated here, an action that arrived before this
@@ -627,12 +661,20 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         if (payload_len < static_cast<int>(sizeof(RankMoveMsg))) break;
         RankMoveMsg m{};
         memcpy(&m, payload, sizeof(m));
+        if (m.amount > 3 || m.amount < -3) {
+            Logf("net: a rank move of %d ranks -- refused (a side has four ranks)", m.amount);
+            break;
+        }
         // The sender's numbering, translated when the move is used (TakeRemoteRankMove)
         // -- translated here, a move that came before a new monster was paired named
         // another creature (the Action bug of 2026-10-23).
-        for (auto& p : g_moves) {
-            if (!p.used && p.guid == m.guid) break;   // already queued
+        // Already queued: one move per unit until it is played (this check was a `break` that only
+        // left its own loop, so repeats filled the queue -- security review 2026-12-09).
+        bool queued = false;
+        for (const auto& p : g_moves) {
+            if (!p.used && p.guid == m.guid) queued = true;
         }
+        if (queued) break;
         for (auto& p : g_moves) {
             if (p.used || p.guid == 0) {
                 p.guid = m.guid;
@@ -1062,10 +1104,24 @@ void DrainBuffer(int slot) {
             const MsgType t = static_cast<MsgType>(h.type);
             constexpr size_t kHeaderBytes = sizeof(MsgHeader);   // a byte offset: rx is char
             const char* body = p.rx + off + kHeaderBytes;
+            if (CurrentRole() == Role::Host && !GuestMaySend(t)) {
+                static uint8_t told[256] = {};
+                if (!told[h.type]) {
+                    told[h.type] = 1;
+                    Logf("net: REFUSED a message of type %u from %s -- only the host sends those",
+                         h.type, PlayerName(SlotPlayer(slot)));
+                }
+                off += total;
+                continue;
+            }
             if (CurrentRole() == Role::Host &&
                 !GuestMayMoveUnit(t, body, h.length, SlotPlayer(slot))) {
                 off += total;                    // not this player's unit: not relayed, not played
                 continue;
+            }
+            if (CurrentRole() == Role::Host && t == MsgType::Cursor && h.length >= sizeof(CursorMsg)) {
+                // The cursor's owner is the connection it came on, not what the message says.
+                p.rx[off + kHeaderBytes + offsetof(CursorMsg, player)] = static_cast<char>(SlotPlayer(slot));
             }
             if (CurrentRole() == Role::Host &&
                 (t == MsgType::Action || t == MsgType::RankMove || t == MsgType::Cursor)) {

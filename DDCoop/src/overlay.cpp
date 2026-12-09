@@ -153,9 +153,16 @@ void StartJoining() {
 } // namespace
 
 void JoinThroughBridge(uint16_t local_port, const char* password) {
+    // THE STEAM CODE IS NOT THE PLAYER'S PASSWORD (2026-12-09). It was saved over [net] password,
+    // and since the invite carries the host's Steam invite code -- which opens only Steam joins --
+    // the player's next join by IP failed with "wrong password". It is kept apart now
+    // ([net] steam_join_code, read back when the game restarts to load the campaign) and used for
+    // this connection only; the password the player typed stays as it was.
     LoadConnectionSettings();
-    strncpy_s(g_password, password ? password : "", _TRUNCATE);
-    SaveConnectionSettings();
+    char ini[MAX_PATH] = {};
+    IniPath(ini, sizeof(ini));
+    WritePrivateProfileStringA("net", "steam_join_code", password ? password : "", ini);
+    AuthSetPassword(password ? password : "");
     SetRole(Role::Guest);
     JoinSetMode(1);
     NetConnect("127.0.0.1", local_port);

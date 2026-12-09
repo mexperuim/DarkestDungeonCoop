@@ -60,7 +60,7 @@ SCENARIOS = [
      "guests use an item in the fight through the item grid"),
     ("stress95", WALK + ["--three", "--teams", "HHM", "--setup", "stress95", "--host-flags", AI,
                          "--guest-flags", AI], 2, 1, "every hero at 95 stress: resolve checks"),
-    ("hound", WALK + ["--three", "--teams", "HHM", "--seed", "hound", "--host-flags", AI,
+    ("hound", WALK + ["--three", "--teams", "HHM", "--setup", "hound", "--host-flags", AI,
                       "--guest-flags", AI + ",test_item_outside=dog_treats,fight_item_hero=Buci"], 2, 1,
      "a guest uses Dog Treats outside the fight (host does it for everyone)"),
     ("tile_mismatch", WALK + ["--three", "--teams", "HHM", "--host-flags", AI,

@@ -174,7 +174,7 @@ TESTS = [
          "game hits the unit picked", start="fight", only_guest2="test_monster_pick=1,auto_monsters=0",
          passes=[("host", r"battle over")], budget=420, post=check_monster_picks),
     Test("item_outside", "a guest uses Dog Treats outside a fight; the host does it for everyone",
-         seed="hound", first_guest="test_item_outside=dog_treats,fight_item_hero=Buci",
+         setup="hound", first_guest="test_item_outside=dog_treats,fight_item_hero=Buci",
          passes=[("guest", r"item sync: TEST -- tried dog_treats"), ("guest2", r"item sync: used dog_treats")],
          budget=180),
     Test("foreign_move", "a guest sends one move for a unit it does not own; the host refuses it "

@@ -66,13 +66,13 @@ $vcvars = @(
 # Anywhere else (another edition, a newer Visual Studio, a CI runner): ask vswhere.
 if (-not $vcvars) {
     $vswhere = @(
-        (Join-Path $PSScriptRoot 'third_partyswhere.exe')
-        "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installerswhere.exe"
+        (Join-Path $PSScriptRoot 'third_party\vswhere.exe')
+        "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
     if ($vswhere) {
         $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
         if ($vsPath) {
-            $candidate = Join-Path ($vsPath | Select-Object -First 1) 'VC\Auxiliary\Buildcvars64.bat'
+            $candidate = Join-Path ($vsPath | Select-Object -First 1) 'VC\Auxiliary\Build\vcvars64.bat'
             if (Test-Path $candidate) { $vcvars = $candidate }
         }
     }

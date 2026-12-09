@@ -32,6 +32,7 @@
 // struct straight out of whatever recv happened to return would work in testing
 // on loopback and fail on a real network.
 
+#include "append.h"
 #include "net.h"
 
 #include <vector>
@@ -532,7 +533,7 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         char tg[128] = {};
         int w = 0;
         for (int k = 0; k < a.target_count; ++k) {
-            w += snprintf(tg + w, sizeof(tg) - static_cast<size_t>(w), "%s%u",
+            w = AppendF(tg, sizeof(tg), w, "%s%u",
                           k ? "," : "", a.targets[k]);
         }
         Logf("net: ACTION seq=%u kind=%u guid=%u skillId=%d move=%d targets=[%s] rank=%u "

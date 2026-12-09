@@ -29,6 +29,7 @@
 // elements against the controller table, to confirm the element type is Actor*
 // before anything writes.
 
+#include "append.h"
 #include "target_probe.h"
 
 #include <windows.h>
@@ -133,7 +134,7 @@ uintptr_t* Detour(uintptr_t* p1, uintptr_t* p2, uintptr_t* p3, uintptr_t* p4, fl
                 if (c.rank_mask & (1u << idx)) { by_rank = &c; break; }
             }
         }
-        w += snprintf(vals + w, sizeof(vals) - static_cast<size_t>(w),
+        w = AppendF(vals, sizeof(vals), w,
                       "[%d array=%s rank=%s] ", idx,
                       by_array ? (by_array->name[0] ? by_array->name : "hero") : "?",
                       by_rank ? (by_rank->name[0] ? by_rank->name : "hero") : "?");

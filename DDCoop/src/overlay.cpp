@@ -7,6 +7,7 @@
 // proving the overlay renders at all. Anything not yet functional says so on the
 // button rather than pretending.
 
+#include "append.h"
 #include "overlay.h"
 #include "ini_gate.h"
 #include "resync.h"
@@ -654,7 +655,7 @@ void RankList(unsigned mask, char* out, size_t n) {
     int w = 0;
     for (int b = 0; b < 4; ++b) {
         if (!(mask & (1u << b))) continue;
-        w += snprintf(out + w, n - static_cast<size_t>(w), "%s%d", w ? "," : "", b + 1);
+        w = AppendF(out, n, w, "%s%d", w ? "," : "", b + 1);
     }
     if (!w) snprintf(out, n, "-");
 }

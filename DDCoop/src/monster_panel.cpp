@@ -12,6 +12,7 @@
 // guest needs it. Measured by screenshot: the guest was being asked to command a
 // Carrion Eater and the bottom of the screen was empty.
 
+#include "append.h"
 #include "monster_panel.h"
 #include "ini_gate.h"
 #include "seats.h"
@@ -195,7 +196,7 @@ void RankText(unsigned mask, char* out, size_t cap) {
     int w = 0;
     for (int b = 0; b < 4; ++b) {
         if (!(mask & (1u << b))) continue;
-        w += snprintf(out + w, cap - static_cast<size_t>(w), "%s%d", w ? " " : "", b + 1);
+        w = AppendF(out, cap, w, "%s%d", w ? " " : "", b + 1);
     }
     if (!w) snprintf(out, cap, "-");
 }

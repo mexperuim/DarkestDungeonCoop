@@ -79,7 +79,9 @@ def main():
     with open(DLL, "rb") as a, open(os.path.join(DIST, "dbghelp.dll"), "wb") as b:
         b.write(a.read())
 
-    out = os.path.join(ROOT, "DarkestDungeonCoop-v%s.zip" % ver)
+    # Every release zip lives in releases\ (local, not in git), one per version.
+    os.makedirs(os.path.join(ROOT, "releases"), exist_ok=True)
+    out = os.path.join(ROOT, "releases", "DarkestDungeonCoop-v%s.zip" % ver)
     names = ["dbghelp.dll", "ddcoop.ini", "README.md"]
     if os.path.exists(os.path.join(DIST, "CHANGELOG.md")):
         names.append("CHANGELOG.md")

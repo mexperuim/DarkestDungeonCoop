@@ -5,7 +5,7 @@
 2. If any network message changed, bump `kProtocolVersion` in `DDCoop/src/net.h` — players on
    different protocols refuse to connect, with a message saying so.
 3. Build a **release** build (no `-Dev`): `.\Build.ps1 -Config Release`.
-4. Package: `python tools\make_release.py` → `DarkestDungeonCoop-v<version>.zip`.
+4. Package: `python tools\make_release.py` → `releases\DarkestDungeonCoop-v<version>.zip`.
    It is the only way to package. It refuses a stale DLL, a version mismatch, or a developer build,
    and writes the shipped `ddcoop.ini` itself from its own template — so no developer setting in a
    local ini can ever reach players.

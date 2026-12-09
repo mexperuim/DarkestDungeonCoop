@@ -13,6 +13,7 @@
 !/LICENSE
 !/SECURITY.md
 !/THIRD_PARTY_NOTICES.md
+!/.gitleaks.toml
 !/.github/
 
 # the mod

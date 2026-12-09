@@ -14,6 +14,25 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the secret scan reads the whole history
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Secret scan (gitleaks)
+        shell: pwsh
+        run: |
+          $v = '8.30.1'
+          $base = "https://github.com/gitleaks/gitleaks/releases/download/v$v"
+          Invoke-WebRequest "$base/gitleaks_${v}_windows_x64.zip" -OutFile gl.zip
+          Invoke-WebRequest "$base/gitleaks_${v}_checksums.txt" -OutFile gl.txt
+          $want = (Select-String "gitleaks_${v}_windows_x64.zip" gl.txt).Line.Split(' ')[0]
+          if ((Get-FileHash gl.zip -Algorithm SHA256).Hash -ne $want.ToUpper()) { throw 'gitleaks checksum mismatch' }
+          Expand-Archive gl.zip -DestinationPath "$env:RUNNER_TEMP\gl"
+          & "$env:RUNNER_TEMP\gl\gitleaks.exe" git . --config .gitleaks.toml --redact --no-banner
+          if ($LASTEXITCODE -ne 0) { throw 'gitleaks found a possible secret' }
 
       - name: Release build
         shell: pwsh
@@ -23,13 +42,24 @@ jobs:
         shell: pwsh
         run: Copy-Item build/dbghelp.dll dbghelp-release.dll
 
+      - name: Release files carry no developer settings
+        run: python tools/check_release_files.py dbghelp-release.dll
+
+      - name: Malware scan (Microsoft Defender)
+        shell: pwsh
+        run: |
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue |
+                Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $mp -SignatureUpdate | Out-Host
+          & $mp -Scan -ScanType 3 -File "$PWD\dbghelp-release.dll" -DisableRemediation | Out-Host
+          if ($LASTEXITCODE -eq 2) { throw 'Defender flagged the release dll' }
+          if ($LASTEXITCODE -ne 0) { throw "Defender scan did not run (exit $LASTEXITCODE)" }
+          "sha256 $((Get-FileHash dbghelp-release.dll).Hash)"
+
       - name: Developer build
         shell: pwsh
         run: ./Build.ps1 -Config Release -Dev
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
 
       - name: Tools compile
         shell: pwsh

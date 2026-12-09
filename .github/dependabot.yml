@@ -1,0 +1,7 @@
+# Keeps the CI's GitHub Actions up to date (security fixes included).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

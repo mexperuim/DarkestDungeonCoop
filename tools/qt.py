@@ -170,6 +170,11 @@ TESTS = [
     Test("stress95", "setup stress95 (the Cove party at 99 stress): the first fight's stress makes "
          "resolve checks, rolled from the host's dice on every game", start="fight", setup="stress95",
          passes=[("host", r"battle over")], budget=420, post=check_fight_logs),
+    Test("monster_ally", "the Monsters player's panel prefers skills aimed at its own allies (the "
+         "Pelagic Guardian's guard); they land on monsters, the same on every game",
+         start="fight", only_guest2="auto_monsters=0,panel_autoplay=1,panel_autoplay_ally=1",
+         passes=[("guest2", r"panel autoplay: .* picking ally skill"), ("host", r"battle over")],
+         budget=420, post=check_fight_logs),
     Test("monster_pick", "the Monsters player picks targets like a player (incl. guards); every "
          "game hits the unit picked", start="fight", only_guest2="test_monster_pick=1,auto_monsters=0",
          passes=[("host", r"battle over")], budget=420, post=check_monster_picks),

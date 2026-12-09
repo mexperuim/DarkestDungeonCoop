@@ -532,6 +532,15 @@ bool InstallItemSync(const Resolver& res, int enabled) {
 
 void OnPeerItemUse(const ItemUseMsg& m) {
     if (CurrentRole() == Role::None || g_queued >= kQueue) return;
+    // THE COUNT IS ALWAYS ONE. HeroUseItem's last argument is subtracted from the stack (decomp
+    // 0x140423530: count -= param_5); the game's own clicks pass 1 (measured 2026-12-09, every item
+    // test). A guest's other value would have added or removed any number of items on the host
+    // (security review 2026-12-09).
+    if (CurrentRole() == Role::Host && m.mode != 1) {
+        Logf("item sync: %s sent an item use with count %d -- refused (the game uses one at a time)",
+             PlayerName(NetCurrentPlayer()), m.mode);
+        return;
+    }
     if (CurrentRole() == Role::Host && m.turn_guid == 0 && !BattleIsLive()) {
         // A guest's request outside a fight (AskHostToUse): done in the next frame.
         if (g_requested < 8) {

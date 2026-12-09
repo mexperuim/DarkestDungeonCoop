@@ -166,6 +166,21 @@ TESTS = [
          seed="hound", first_guest="test_item_outside=dog_treats,fight_item_hero=Buci",
          passes=[("guest", r"item sync: TEST -- tried dog_treats"), ("guest2", r"item sync: used dog_treats")],
          budget=180),
+    Test("foreign_move", "a guest sends one move for a unit it does not own; the host refuses it "
+         "(security: the ownership check fires) and the fight goes on", start="fight",
+         first_guest="test_foreign_move=1",
+         passes=[("guest", r"DEVELOPER TEST -- sent a move for unit"),
+                 ("host", r"net: REFUSED a move from Player \d+ for unit 2147483632"),
+                 ("host", r"battle over")], budget=420),
+    Test("steam_invite", "guests join through Steam with the host's invite code (not its password); "
+         "one Steam account, the Steam bridge self-test", host="steam_self_test=1,steam_test_invite_code=INVT-TEST-0001",
+         guests="steam_self_test=1,steam_test_join=1,test_password=INVT-TEST-0001",
+         passes=[("host", r"gave the right Steam invite code"),
+                 ("guest", r"the host accepted the password")], budget=240),
+    Test("invite_direct", "the Steam invite code does NOT open a direct-IP join: the host turns that "
+         "guest away", host="steam_test_invite_code=INVT-TEST-0001", first_guest="test_password=INVT-TEST-0001",
+         passes=[("host", r"gave the wrong password -- turned away"),
+                 ("guest", r"WRONG PASSWORD")], allow=("never-started",), budget=180),
     Test("embark", "Hamlet: embark with a warning; guests follow the host's answer", seed="hamlet",
          host="test_embark_warning=1", guests="test_embark_warning=1",
          passes=[("guest", r"hamlet: the host's Embark gave this game a warning|Embark warning .* was not shown"),
@@ -175,6 +190,7 @@ TESTS = [
 GROUPS = {
     "smoke": ["inv_host", "fight"],
     "inventory": ["inv_host", "inv_guest", "item_outside"],
+    "security": ["foreign_move", "steam_invite", "invite_direct"],
     "regress": [t.name for t in TESTS],
 }
 
@@ -212,6 +228,14 @@ def lines_since(path, since):
 
 
 def run(t, summary):
+    if "steam_self_test=1" in t.host and not any(
+            "steam.exe" in x.lower() for x in os.popen('tasklist /FI "IMAGENAME eq steam.exe" /NH')):
+        # The Steam link needs the Steam client; without it the test can only time out.
+        line = "%-13s %s %4ds  %s" % (t.name, "SKIP", 0, "Steam is not running (start Steam, signed in)")
+        print("   " + line, flush=True)
+        summary.write(time.strftime("%H:%M ") + line + "\n")
+        summary.flush()
+        return "SKIP"
     stamp = time.strftime("%H%M%S")
     d = os.path.join(OUT, "%s_%s" % (stamp, t.name))
     os.makedirs(d, exist_ok=True)
@@ -326,8 +350,10 @@ def main(argv):
     clean_inis()
     for p in glob.glob(os.path.join(os.environ.get("TEMP", ""), "ddcoop-shots")):
         shutil.rmtree(p, ignore_errors=True)
-    print("%d of %d PASS -- %s" % (res.count("PASS"), len(res), OUT), flush=True)
-    return 0 if res.count("PASS") == len(res) else 1
+    skipped = res.count("SKIP")
+    print("%d of %d PASS%s -- %s" % (res.count("PASS"), len(res) - skipped,
+                                     " (%d skipped)" % skipped if skipped else "", OUT), flush=True)
+    return 0 if res.count("PASS") == len(res) - skipped else 1
 
 
 if __name__ == "__main__":

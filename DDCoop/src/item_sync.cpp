@@ -1260,6 +1260,12 @@ void OnPeerPartyLayout(const PartyLayoutMsg& m) {
 void OnPeerPartySupplies(const PartySuppliesMsg& m) {
     if (CurrentRole() != Role::Guest) return;
     g_supplies_in = m;
+    // count indexes kinds[kMaxSupplyKinds] (security review 2026-12-09: unclamped, it read MBs past it)
+    if (g_supplies_in.count > kMaxSupplyKinds) g_supplies_in.count = kMaxSupplyKinds;
+    for (int i = 0; i < g_supplies_in.count; ++i) {
+        g_supplies_in.kinds[i].type[sizeof(g_supplies_in.kinds[i].type) - 1] = 0;
+        g_supplies_in.kinds[i].name[sizeof(g_supplies_in.kinds[i].name) - 1] = 0;
+    }
     g_supplies_pending = true;
 }
 

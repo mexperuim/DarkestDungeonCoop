@@ -175,7 +175,24 @@ bool g_manual_off = false;       // Disconnect pressed: no automatic retry
 char g_mismatch[240] = "";       // why the two sides cannot play together
 char g_host_error[240] = "";     // why this host cannot listen, for the panel
 char g_auth_error[240] = "";     // why the password handshake failed, for the panel
-DWORD g_reject_until = 0;        // host: turn a mismatched guest away quietly
+// Host: turn a mismatched guest away quietly for a few seconds -- per address. It was one global
+// lock (security review 2026-12-09): a stranger sending 4 bytes every 5 s kept everybody out.
+struct RejectEntry { char ip[64]; DWORD until; };
+RejectEntry g_reject[8] = {};
+void RejectIp(const char* ip, DWORD ms) {
+    int slot = 0;
+    for (int i = 0; i < 8; ++i) {
+        if (!strcmp(g_reject[i].ip, ip)) { slot = i; break; }
+        if (g_reject[i].until < g_reject[slot].until) slot = i;    // else the oldest
+    }
+    strcpy_s(g_reject[slot].ip, ip);
+    g_reject[slot].until = GetTickCount() + ms;
+}
+bool IpRejected(const char* ip) {
+    for (const auto& r : g_reject)
+        if (r.ip[0] && !strcmp(r.ip, ip) && GetTickCount() < r.until) return true;
+    return false;
+}
 char g_target_ip[64] = "127.0.0.1";
 int g_target_port = 27351;
 
@@ -190,6 +207,34 @@ bool AnyConnected() {
 
 uint8_t SlotPlayer(int slot) {
     return CurrentRole() == Role::Host ? static_cast<uint8_t>(slot + 1) : 0;
+}
+
+// Security review 2026-12-09: the host relayed and played a guest's Action / RankMove for ANY unit -- one guest could
+// play another player's hero or monster, and the other games played it too. The host owns the seat table: a guest's
+// move is taken only for a unit whose recorded seat is that guest's player. Each refusal is logged (once per unit).
+bool GuestMayMoveUnit(MsgType t, const char* body, uint32_t len, uint8_t player) {
+    unsigned guid = 0;
+    if (t == MsgType::Action) {
+        if (len < offsetof(ActionMsg, actor_guid) + sizeof(uint32_t)) return true;   // Handle rejects it
+        memcpy(&guid, body + offsetof(ActionMsg, actor_guid), sizeof(guid));
+    } else if (t == MsgType::RankMove) {
+        if (len < sizeof(RankMoveMsg)) return true;                                    // Handle rejects it
+        memcpy(&guid, body + offsetof(RankMoveMsg, guid), sizeof(guid));
+    } else {
+        return true;
+    }
+    const uint8_t seat = SeatOfWireGuid(guid);
+    if (seat == player) return true;
+    static unsigned told_guid = 0;
+    static uint8_t told_player = 0xFF;
+    if (told_guid != guid || told_player != player) {
+        told_guid = guid;
+        told_player = player;
+        Logf("net: REFUSED a %s from player %u for unit %u -- that unit is %s's, not theirs",
+             t == MsgType::Action ? "move" : "rank move", player, guid,
+             seat == kNoSeat ? "nobody" : seat == kGameSeat ? "the game" : PlayerName(seat));
+    }
+    return false;
 }
 
 // THE SEND QUEUE IS SHARED BY TWO THREADS. Messages are queued from wherever the
@@ -489,7 +534,7 @@ bool HandleHello(Peer& p, const MsgHeader& h, const char* payload, int len) {
         // Retrying cannot fix it: the guest stops dialling, the host turns the
         // same guest away quietly for a few seconds rather than logging a loop.
         if (CurrentRole() == Role::Guest) g_manual_off = true;
-        else g_reject_until = GetTickCount() + 5000;
+        else RejectIp(p.ip, 5000);
         return false;
     }
     g_mismatch[0] = 0;
@@ -549,6 +594,9 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         break;
 
     case MsgType::GuidMap: {
+        // Host -> guest only (security review 2026-12-09: on the host a guest's map started
+        // translating the host's own unit numbers -- hits landed on the wrong units for everyone).
+        if (CurrentRole() != Role::Guest) break;
         if (payload_len < static_cast<int>(sizeof(GuidMapMsg))) break;
         GuidMapMsg m{};
         memcpy(&m, payload, sizeof(m));
@@ -842,6 +890,19 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         // arrays on the way back out.
         if (m.count < 0) m.count = 0;
         if (m.count > kMaxMods) m.count = kMaxMods;
+        // Security review 2026-12-09: the strings came unterminated off the wire and went into
+        // sprintf_s (mod_check.cpp), which ends the process on overflow -- either side could crash
+        // the other. Terminate them, and drop ids that are not a mod folder name.
+        for (int i = 0; i < m.count; ++i) {
+            m.id[i][kModIdLen - 1] = 0;
+            m.name[i][kModNameLen - 1] = 0;
+            for (char* q = m.id[i]; *q; ++q) {
+                const char ch = *q;
+                const bool ok = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') ||
+                                (ch >= 'a' && ch <= 'z') || ch == '_' || ch == '-' || ch == '.' || ch == ' ';
+                if (!ok || (ch == '.' && q[1] == '.')) { m.id[i][0] = 0; break; }
+            }
+        }
         OnPeerModList(m);
         break;
     }
@@ -985,12 +1046,18 @@ void DrainBuffer(int slot) {
         } else {
             ++g_received;
             const MsgType t = static_cast<MsgType>(h.type);
+            const char* body = p.rx + off + sizeof(MsgHeader);
+            if (CurrentRole() == Role::Host &&
+                !GuestMayMoveUnit(t, body, h.length, SlotPlayer(slot))) {
+                off += total;                    // not this player's unit: not relayed, not played
+                continue;
+            }
             if (CurrentRole() == Role::Host &&
                 (t == MsgType::Action || t == MsgType::RankMove || t == MsgType::Cursor)) {
                 Relay(slot, p.rx + off, total);
             }
             g_cur_peer = slot;
-            Handle(h, p.rx + off + sizeof(MsgHeader), h.length);
+            Handle(h, body, h.length);
             g_cur_peer = -1;
             if (!p.connected) return;            // a handler may have dropped it
         }
@@ -1126,7 +1193,7 @@ bool NetConnect(const char* host_ip, uint16_t port) {
     g_manual_off = false;
     g_mismatch[0] = 0;
     g_auth_error[0] = 0;
-    g_reject_until = 0;
+    memset(g_reject, 0, sizeof(g_reject));
     Logf("net: %s from the panel (%s:%u)",
          CurrentRole() == Role::Host ? "hosting" : "connecting",
          host_ip ? host_ip : "-", port);
@@ -1238,7 +1305,7 @@ void NotOurHandshake(Peer& p) {
     strcpy_s(g_mismatch, text);
     DropPeer(p, "not the same version of the mod");
     if (CurrentRole() == Role::Guest) g_manual_off = true;
-    else g_reject_until = GetTickCount() + 5000;
+    else RejectIp(p.ip, 5000);
 }
 
 // The password did not match. A guest stops dialling (another try cannot fix
@@ -1247,7 +1314,7 @@ void NotOurHandshake(Peer& p) {
 void WrongPassword(Peer& p, const char* text) {
     if (CurrentRole() == Role::Host) {
         Logf("net: a connection from %s gave the wrong password -- turned away", p.ip);
-        g_reject_until = GetTickCount() + 3000;
+        RejectIp(p.ip, 3000);
         DropPeer(p, "wrong password");
         return;
     }
@@ -1314,7 +1381,7 @@ bool HandleAuth(int slot, const char* body, uint32_t len) {
             strcpy_s(g_mismatch, text);
             DropPeer(p, "version mismatch");
             if (!host) g_manual_off = true;
-            else g_reject_until = GetTickCount() + 5000;
+            else RejectIp(p.ip, 5000);
             return false;
         }
         if (m.role == (host ? 1 : 2)) {
@@ -1412,7 +1479,9 @@ void AcceptGuests() {
         int flen = sizeof(from);
         const SOCKET s = accept(g_listen, reinterpret_cast<sockaddr*>(&from), &flen);
         if (s == INVALID_SOCKET) return;          // WSAEWOULDBLOCK: nobody yet
-        if (g_reject_until && GetTickCount() < g_reject_until) {
+        char ip[64] = {};
+        inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
+        if (IpRejected(ip)) {                     // before a seat is freed for it below
             closesocket(s);                       // a guest we just turned away
             continue;
         }
@@ -1428,8 +1497,6 @@ void AcceptGuests() {
                 slot = i;
             }
         }
-        char ip[64] = {};
-        inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
         if (slot < 0) {
             Logf("net: a ninth player tried to join from %s -- the game is full (8 players)", ip);
             closesocket(s);

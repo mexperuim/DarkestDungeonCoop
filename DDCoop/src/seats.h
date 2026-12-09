@@ -66,6 +66,9 @@ bool IControlMonsters();            // this player is on Monsters (its UI is liv
 // The player who commands this actor -- a player number, or kGameSeat for a
 // monster the game plays. Never kNoSeat: unknown is the host's.
 uint8_t ActorSeat(const ActorSlot& slot);
+// The seat recorded for a unit by its wire guid; kNoSeat when none is recorded (host: the
+// authority -- a guest may only send moves for units whose seat is its own player).
+uint8_t SeatOfWireGuid(unsigned wire_guid);
 // Can this actor's OWNER answer for it right now? The host asks that guest's own
 // connection and position; a guest only hears the host, so it asks about the host
 // (who relays every other guest's decisions). With several guests, "any guest is

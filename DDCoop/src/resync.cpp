@@ -538,6 +538,14 @@ void PollResync() {
     // seconds after the fight had started.
     if (reason == 1) {
         BarrierEngage("the guest is loading into the dungeon");
+    } else {
+        // THE HAMLET TOO (2026-12-09, user: "pause the host's hamlet when the guests are loading in
+        // ... that way, the host doesnt make big changes"). Back in town after an expedition
+        // (reason 2) or a campaign loaded into the Hamlet (reason 0), every guest leaves to load the
+        // host's save -- ~16 s in which the host could buy, recruit or embark, and the guests
+        // arrived to an estate that was already different. Held as for a reload: released once the
+        // guests have left and are back (F10 ends it; a guest that disconnects is not waited for).
+        BarrierEngageForReload("the other players are loading the Hamlet");
     }
     Logf("resync: armed by state %d -> %d (%s); waiting for the save to be "
          "written before copying",

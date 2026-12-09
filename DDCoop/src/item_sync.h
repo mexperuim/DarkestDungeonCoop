@@ -39,7 +39,5 @@ struct AreaKnowledgeMsg;
 struct PartySuppliesMsg;
 void OnPeerAreaKnowledge(const AreaKnowledgeMsg& m);
 void OnPeerPartySupplies(const PartySuppliesMsg& m);
-struct PartyLayoutMsg;
-void OnPeerPartyLayout(const PartyLayoutMsg& m);
 
 } // namespace ddc

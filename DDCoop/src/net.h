@@ -68,7 +68,6 @@ enum class MsgType : uint8_t {
     WaveStep = 79,       // host -> guests: a Farmstead wave roll, with its dice (wave_sync.cpp)
     RetreatFailed = 80,  // host -> guests: the host's retreat roll failed on this hero's turn
     ResolveRng = 81,     // host -> guests: the dice a hero's resolve check is rolled from
-    PartyLayout = 82,    // host -> guests: which party-inventory slot holds what (item_sync.cpp)
 };
 
 // The encounter the host has just entered, named the way the engine names it.
@@ -400,8 +399,7 @@ struct SnapshotMsg {
 //      (also) ResolveRng -- a resolve check in a fight is rolled from the host's dice.
 // v56: TileFight carries the host's conditional encounter pick (cond_known, cond_index).
 // v57: ActionMsg carries the acting monster's brain cooldowns (cd_count/keys/vals).
-constexpr uint8_t kProtocolVersion = 58;   // 58: the party inventory's slot layout follows the host
-// 57: decisions carry monster-brain cooldowns (Farmstead Foreman)
+constexpr uint8_t kProtocolVersion = 57;   // 57: decisions carry monster-brain cooldowns (Farmstead Foreman)
 
 struct PlayerAssignMsg { uint8_t player; uint8_t pad[3]; };
 
@@ -704,21 +702,6 @@ struct PartySuppliesMsg {
     } kinds[kMaxSupplyKinds];
 };
 void SendPartySupplies(const PartySuppliesMsg& m);
-
-// Host -> guest: the party inventory slot by slot -- what each slot holds and how
-// many. The totals above keep the counts right; this keeps them in the same places,
-// so moving an item on the host's screen moves it on every guest's.
-constexpr int kMaxLayoutSlots = 32;
-struct PartyLayoutMsg {
-    uint16_t count;          // slots in the inventory
-    uint16_t pad;
-    struct Slot {
-        int32_t type_hash;   // Item+0x44 (0 with amount 0: an empty slot)
-        int32_t id;          // Item+0x88
-        int32_t amount;      // Item+0x00
-    } slots[kMaxLayoutSlots];
-};
-void SendPartyLayout(const PartyLayoutMsg& m);
 
 // Host -> guest: the area the party just entered.
 //

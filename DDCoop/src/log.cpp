@@ -17,18 +17,6 @@ FILE* g_file = nullptr;
 FILE* g_con = nullptr;        // [log] window: the same lines, live, in a window
 HANDLE g_con_handle = INVALID_HANDLE_VALUE;   // ...for its colours
 char g_path[MAX_PATH] = {};
-
-// ddcoop.ini beside the game (the log opens before the mod reads its settings).
-const char* IniPathForLog() {
-    static char ini[MAX_PATH] = {};
-    if (!ini[0]) {
-        GetModuleFileNameA(nullptr, ini, sizeof(ini));
-        char* slash = strrchr(ini, '\\');
-        if (slash) slash[1] = 0;
-        strcat_s(ini, "ddcoop.ini");
-    }
-    return ini;
-}
 CRITICAL_SECTION g_lock;
 bool g_lock_ready = false;
 bool g_verbose = false;
@@ -276,8 +264,7 @@ void OpenConsoleNow() {
     g_con = con;
     g_con_handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(con)));
     LeaveCriticalSection(&g_lock);
-    // the game keeps the front -- except a test game running in the background
-    if (front && !GetPrivateProfileIntA("diag", "background_window", 0, IniPathForLog())) SetForegroundWindow(front);
+    if (front) SetForegroundWindow(front);    // the game keeps the front
     Logf("console: this window shows the co-op log live (also saved to %s). It closes "
          "with the game. To stop it opening, set window=0 under [log] in ddcoop.ini", g_path);
 }

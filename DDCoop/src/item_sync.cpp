@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <utility>
 
 #include "MinHook.h"
 #include "battle_probe.h"
@@ -54,14 +53,6 @@ constexpr ptrdiff_t kItemConstruct     = 0x5DD530;
 constexpr ptrdiff_t kInventoryAdd      = 0x5DFB00;
 constexpr ptrdiff_t kItemDestroy       = 0x3CE100;
 constexpr ptrdiff_t kVectorDestroy     = 0x243C40;
-// MOVING AN ITEM BETWEEN SLOTS THE WAY THE INVENTORY'S DRAG AND DROP DOES (2026-12-08).
-// 0x5DF8F0 Inventory::SetItemAtSlotIndex(inventory, slot, Item* io): the slot takes *io
-// and *io gets the slot's old item back; it keeps the filled-slot count (inventory+0x24)
-// right and fires the inventory event. The drop handler 0x7ED600 calls it with a copy of
-// the dragged item made by 0x3CDF60 (Item copy constructor, onto a zeroed 0x5A8 block).
-// (Old build: FUN_1405d1610, same place before the add at +0x210.)
-constexpr ptrdiff_t kInvSetSlot        = 0x5DF8F0;
-constexpr ptrdiff_t kItemCopy          = 0x3CDF60;
 
 using UseFn = uint64_t (*)(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot, int mode);
 using UpdFn = void (*)(uintptr_t ctrl, float dt);
@@ -890,223 +881,6 @@ void ApplySupplies() {
     }
 }
 
-// ---- party inventory layout ------------------------------------------------
-PartyLayoutMsg g_layout_in{};
-bool g_layout_have = false;
-int g_layout_moves_logged = -1;
-
-bool ReadLayout(PartyLayoutMsg* out) {
-    const uintptr_t raid = Raid();
-    const uintptr_t inv = raid ? raid + kRaid_Inventory : 0;
-    uintptr_t b = 0, e = 0;
-    *out = PartyLayoutMsg{};
-    if (!inv || !Read(inv + kInv_ItemsBegin, &b, 8) || !Read(inv + kInv_ItemsEnd, &e, 8) ||
-        !b || e < b || (e - b) / kItem_Stride > kMaxLayoutSlots) return false;
-    out->count = static_cast<uint16_t>((e - b) / kItem_Stride);
-    for (int i = 0; i < out->count; ++i) {
-        const uintptr_t it = b + static_cast<size_t>(i) * kItem_Stride;
-        int32_t amount = 0, th = 0, id = 0;
-        Read(it + kItem_Count, &amount, 4);
-        if (amount <= 0) continue;   // empty: all zero, whatever stale fields it keeps
-        Read(it + kItem_TypeHash, &th, 4);
-        Read(it + kItem_Id, &id, 4);
-        out->slots[i] = {th, id, amount};
-    }
-    return true;
-}
-
-bool SameKind(const PartyLayoutMsg::Slot& a, const PartyLayoutMsg::Slot& b) {
-    if (a.amount <= 0 || b.amount <= 0) return a.amount <= 0 && b.amount <= 0;
-    return a.type_hash == b.type_hash && a.id == b.id;
-}
-
-// Put a copy of `src` (an item record of this inventory, or any valid Item) into slot i,
-// as the drag and drop does; what slot i held comes back into the copy and is destroyed
-// with it -- so the caller only ever passes a copy of something it keeps elsewhere.
-bool PutCopyInSlot(uintptr_t inv, int i, uintptr_t src, int32_t amount_override) {
-    using CopyFn = void (*)(uintptr_t dst, uintptr_t src);
-    using SetFn = void (*)(uintptr_t inv, uint32_t slot, uintptr_t io);
-    using DestroyFn = void (*)(uintptr_t);
-    const uintptr_t tmp = reinterpret_cast<uintptr_t>(calloc(1, kItem_Stride));
-    if (!tmp) return false;
-    bool ok = false;
-    __try {
-        reinterpret_cast<CopyFn>(g_base + kItemCopy)(tmp, src);
-        if (amount_override >= 0) *reinterpret_cast<int32_t*>(tmp + kItem_Count) = amount_override;
-        reinterpret_cast<SetFn>(g_base + kInvSetSlot)(inv, static_cast<uint32_t>(i), tmp);
-        reinterpret_cast<DestroyFn>(g_base + kItemDestroy)(tmp);
-        ok = true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        ok = false;
-    }
-    free(reinterpret_cast<void*>(tmp));
-    return ok;
-}
-
-// Swap slots i and j: a copy of j goes into i (i's old item comes back into the copy),
-// then that goes into j. Two engine calls, each keeping the filled-slot count.
-bool SwapSlots(uintptr_t inv, int i, int j) {
-    using CopyFn = void (*)(uintptr_t dst, uintptr_t src);
-    using SetFn = void (*)(uintptr_t inv, uint32_t slot, uintptr_t io);
-    using DestroyFn = void (*)(uintptr_t);
-    uintptr_t b = 0;
-    if (!Read(inv + kInv_ItemsBegin, &b, 8) || !b) return false;
-    const uintptr_t tmp = reinterpret_cast<uintptr_t>(calloc(1, kItem_Stride));
-    if (!tmp) return false;
-    bool ok = false;
-    __try {
-        reinterpret_cast<CopyFn>(g_base + kItemCopy)(tmp, b + static_cast<size_t>(j) * kItem_Stride);
-        reinterpret_cast<SetFn>(g_base + kInvSetSlot)(inv, static_cast<uint32_t>(i), tmp);
-        reinterpret_cast<SetFn>(g_base + kInvSetSlot)(inv, static_cast<uint32_t>(j), tmp);
-        reinterpret_cast<DestroyFn>(g_base + kItemDestroy)(tmp);
-        ok = true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        ok = false;
-    }
-    free(reinterpret_cast<void*>(tmp));
-    return ok;
-}
-
-// Guest: arrange this side's party inventory slot for slot like the host's. State
-// based -- compares what is here with the host's last layout, whatever moved it (the
-// host's drag, this player's drag, loot added in another order). Returns the moves.
-int ApplyLayout() {
-    const uintptr_t raid = Raid();
-    const uintptr_t inv = raid ? raid + kRaid_Inventory : 0;
-    PartyLayoutMsg mine{};
-    if (!inv || !g_layout_have || !ReadLayout(&mine)) return -1;
-    const PartyLayoutMsg& want = g_layout_in;
-    if (mine.count != want.count) {
-        static int said = 0;
-        if (said != mine.count * 100 + want.count) {
-            said = mine.count * 100 + want.count;
-            Logf("inventory layout: this side has %d slots, the host %d -- not arranged",
-                 mine.count, want.count);
-        }
-        return -1;
-    }
-    uintptr_t b = 0;
-    Read(inv + kInv_ItemsBegin, &b, 8);
-    auto rec = [&](int i) { return b + static_cast<size_t>(i) * kItem_Stride; };
-    int moves = 0;
-    // 1. the right KIND of item in every slot, by swaps first
-    for (int i = 0; i < want.count; ++i) {
-        if (SameKind(mine.slots[i], want.slots[i])) continue;
-        int j = -1;
-        for (int k = i + 1; k < want.count && j < 0; ++k)
-            if (SameKind(mine.slots[k], want.slots[i]) && !SameKind(mine.slots[k], want.slots[k])) j = k;
-        for (int k = i + 1; k < want.count && j < 0; ++k)
-            if (SameKind(mine.slots[k], want.slots[i])) j = k;
-        if (j >= 0) {
-            if (!SwapSlots(inv, i, j)) { Logf("inventory layout: a slot swap FAULTED"); return -1; }
-            std::swap(mine.slots[i], mine.slots[j]);
-            ++moves;
-            continue;
-        }
-        // Nothing of that kind left to swap in. Only one case is fixed here: this
-        // slot is empty and this side holds the kind in fewer, bigger stacks than the
-        // host -- split one (the copy takes the host's amount, the source gives it up),
-        // so the totals never change. Anything else waits for the totals to settle.
-        if (want.slots[i].amount <= 0 || mine.slots[i].amount > 0) continue;
-        int src = -1;
-        for (int k = 0; k < want.count && src < 0; ++k)
-            if (k != i && SameKind(mine.slots[k], want.slots[i]) &&
-                mine.slots[k].amount > want.slots[i].amount) src = k;
-        if (src < 0 || !PutCopyInSlot(inv, i, rec(src), want.slots[i].amount)) continue;
-        const int32_t left = mine.slots[src].amount - want.slots[i].amount;
-        __try {
-            *reinterpret_cast<int32_t*>(rec(src) + kItem_Count) = left;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            return -1;
-        }
-        mine.slots[src].amount = left;
-        mine.slots[i] = want.slots[i];
-        ++moves;
-    }
-    for (int i = 0; i < want.count; ++i) {
-        if (!SameKind(mine.slots[i], want.slots[i])) {
-            if (moves > 0) Logf("inventory layout: %d move(s), slot %d still holds something else than the host's", moves, i + 1);
-            return moves;   // amounts only once every slot holds the right kind
-        }
-    }
-    // 2. the right AMOUNT in every slot (stacks split differently); the totals match
-    // already, so this only moves counts between stacks of one kind.
-    for (int i = 0; i < want.count; ++i) {
-        if (want.slots[i].amount <= 0 || !SameKind(mine.slots[i], want.slots[i])) continue;
-        int32_t now = 0;
-        Read(rec(i) + kItem_Count, &now, 4);
-        if (now == want.slots[i].amount || now <= 0) continue;
-        __try {
-            *reinterpret_cast<int32_t*>(rec(i) + kItem_Count) = want.slots[i].amount;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            return -1;
-        }
-        ++moves;
-    }
-    if (moves > 0) {
-        PartyLayoutMsg after{};
-        ReadLayout(&after);
-        const bool same = memcmp(after.slots, want.slots, sizeof(want.slots)) == 0;
-        Logf("inventory layout: %d move(s) to arrange the party inventory like the host's -- %s",
-             moves, same ? "matches the host's now" : "STILL DIFFERS");
-    }
-    return moves;
-}
-
-// [diag] test_inventory_shuffle=1 (testing only): once, a few seconds into the raid
-// with no fight running, swap the first and the last filled party-inventory slots the
-// way a drag would. On the host every guest must follow; on a guest it must snap back.
-void TestInventoryShuffle() {
-    static int on = -1;
-    static int frames = 0;
-    if (on < 0) {
-        char ini[MAX_PATH] = {};
-        GetModuleFileNameA(nullptr, ini, sizeof(ini));
-        char* slash = strrchr(ini, '\\');
-        if (slash) slash[1] = 0;
-        strcat_s(ini, "ddcoop.ini");
-        on = GetPrivateProfileIntA("diag", "test_inventory_shuffle", 0, ini);
-        if (on > 0) Logf("inventory layout: TEST -- this player will move items in the party inventory");
-    }
-    if (on <= 0 || !NetPeerConnected() || CurrentGameState() != 8 || BattleIsLive()) { frames = 0; return; }
-    if (++frames < 600) return;
-    on = 0;
-    const uintptr_t raid = Raid();
-    const uintptr_t inv = raid ? raid + kRaid_Inventory : 0;
-    PartyLayoutMsg l{};
-    if (!inv || !ReadLayout(&l)) return;
-    int first = -1, last = -1, empty = -1;
-    for (int i = 0; i < l.count; ++i) {
-        if (l.slots[i].amount > 0) { if (first < 0) first = i; last = i; }
-        else if (empty < 0) empty = i;
-    }
-    // a different-kind pair if there is one, else into an empty slot
-    int other = -1;
-    for (int i = l.count - 1; i > first && other < 0; --i)
-        if (l.slots[i].amount > 0 && !SameKind(l.slots[i], l.slots[first])) other = i;
-    if (other < 0) other = empty >= 0 ? empty : last;
-    if (first < 0 || other < 0 || other == first) { Logf("inventory layout: TEST -- nothing to move"); return; }
-    const bool ok = SwapSlots(inv, first, other);
-    Logf("inventory layout: TEST -- moved slot %d <-> slot %d (%s)", first + 1, other + 1,
-         ok ? "done" : "FAULTED");
-}
-
-// The totals here equal the host's last ones, kind by kind in any order (the kinds are
-// listed in slot order, so a moved item reorders the list without changing a total).
-bool SuppliesMatchHost() {
-    PartySuppliesMsg mine{};
-    if (ReadSupplies(&mine) < 0 || mine.count != g_supplies_in.count) return false;
-    for (int k = 0; k < mine.count; ++k) {
-        bool found = false;
-        for (int h = 0; h < g_supplies_in.count && !found; ++h)
-            found = g_supplies_in.kinds[h].type_hash == mine.kinds[k].type_hash &&
-                    g_supplies_in.kinds[h].id == mine.kinds[k].id &&
-                    g_supplies_in.kinds[h].amount == mine.kinds[k].amount;
-        if (!found) return false;
-    }
-    return true;
-}
-
 void PollMapAndSupplies() {
     const int state = CurrentGameState();
     if (state != 8 || BattleIsLive() || !NetPeerConnected()) return;   // in the raid, no fight
@@ -1122,39 +896,16 @@ void PollMapAndSupplies() {
             SendAreaKnowledge(k);
         }
         static PartySuppliesMsg sent_s{};
-        static DWORD sent_s_at = 0;
         PartySuppliesMsg s{};
-        // On change, and every 10 s: a guest that joined or reloaded since has to get
-        // the state too -- it is the state, not an event (2026-12-08: a third player
-        // that loaded after the last change never received the totals at all).
-        if (ReadSupplies(&s) >= 0 && (memcmp(&s, &sent_s, sizeof(s)) != 0 || now - sent_s_at > 10000)) {
+        if (ReadSupplies(&s) >= 0 && memcmp(&s, &sent_s, sizeof(s)) != 0) {
             sent_s = s;
-            sent_s_at = now;
             SendPartySupplies(s);
-        }
-        static PartyLayoutMsg sent_l{};
-        static DWORD sent_l_at = 0;
-        PartyLayoutMsg l{};
-        // Sent on change, and again every 10 s so a guest that joined or loaded since
-        // still gets it (the message is the state, not an event).
-        if (ReadLayout(&l) && (memcmp(&l, &sent_l, sizeof(l)) != 0 || now - sent_l_at > 10000)) {
-            sent_l = l;
-            sent_l_at = now;
-            SendPartyLayout(l);
         }
         return;
     }
     if (CurrentRole() == Role::Guest) {
         if (g_knowledge_pending) { g_knowledge_pending = false; ApplyKnowledge(); }
         if (g_supplies_pending) { g_supplies_pending = false; ApplySupplies(); }
-        // The layout only once the totals agree, and never while this player holds the
-        // mouse button (a drag in progress holds an item outside its slot).
-        static DWORD last_l = 0;
-        const DWORD now = GetTickCount();
-        if (g_layout_have && now - last_l > 500 && !(GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
-            last_l = now;
-            if (SuppliesMatchHost()) ApplyLayout();
-        }
     }
 }
 
@@ -1232,7 +983,6 @@ void TestGuestUseOutsideFight() {
 void PollItemSync() {
     if (!g_enabled) return;
     TestGuestUseOutsideFight();
-    TestInventoryShuffle();
     RunRequests();
     // THE USES BEFORE THE SUPPLIES (2026-12-06). A use is the cause, the supplies
     // count only its result: applied the other way round, a use that waited while
@@ -1249,12 +999,6 @@ void OnPeerAreaKnowledge(const AreaKnowledgeMsg& m) {
     if (CurrentRole() != Role::Guest) return;
     g_knowledge_in = m;
     g_knowledge_pending = true;
-}
-
-void OnPeerPartyLayout(const PartyLayoutMsg& m) {
-    if (CurrentRole() != Role::Guest) return;
-    g_layout_in = m;
-    g_layout_have = true;
 }
 
 void OnPeerPartySupplies(const PartySuppliesMsg& m) {

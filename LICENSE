@@ -1,16 +1,16 @@
 Darkest Dungeon Together (DD Co-op)
-Copyright (c) 2026 mexperuim and OGSR GA. All rights reserved.
+Copyright (c) 2026 mexperuim. All rights reserved.
 
 Permission is granted to download, read and build this source code, and to use the
 resulting mod for personal, non-commercial play.
 
 Modifying this software, distributing it (in source or built form, modified or not,
 including re-uploading the mod to any site), or using any part of it in another
-project requires prior written permission from both copyright holders: mexperuim
-and OGSR GA. To ask, open an issue on this repository.
+project requires prior written permission from the copyright holder, mexperuim. To ask,
+open an issue on this repository.
 
 Contributions submitted to this repository (pull requests, patches) are accepted
-under these same terms, and the contributor grants the copyright holders the right
+under these same terms, and the contributor grants the copyright holder the right
 to use, modify and distribute them as part of this software.
 
 Third-party components in third_party/ keep their own licences; see
@@ -19,6 +19,6 @@ repository contains no game files or game code.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
 INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR ITS USE.

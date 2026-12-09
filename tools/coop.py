@@ -503,6 +503,11 @@ def main(argv):
         # of the Cove seed -- "hamlet" stands in the Hamlet with 50000 gold and 300 of
         # each heirloom (made 2026-10-22 for the Hamlet mirror tests).
         seed_dir = SEED_DIR
+        # --setup <name>: build that test setup (tools\setups.py: a save point with values edited
+        # in place, e.g. deathsdoor = the Cove party at 1 HP) and start from it like --seed.
+        if "--setup" in argv:
+            import setups
+            argv = argv + ["--seed", setups.build(argv[argv.index("--setup") + 1])]
         if "--seed" in argv:
             name = argv[argv.index("--seed") + 1]
             seed_dir = os.path.join(os.environ["USERPROFILE"], "Documents", "Darkest", "DDCoop",

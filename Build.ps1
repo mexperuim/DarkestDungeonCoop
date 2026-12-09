@@ -63,6 +63,21 @@ $vcvars = @(
     'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat'
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
+# Anywhere else (another edition, a newer Visual Studio, a CI runner): ask vswhere.
+if (-not $vcvars) {
+    $vswhere = @(
+        (Join-Path $PSScriptRoot 'third_partyswhere.exe')
+        "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installerswhere.exe"
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($vswhere) {
+        $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if ($vsPath) {
+            $candidate = Join-Path ($vsPath | Select-Object -First 1) 'VC\Auxiliary\Buildcvars64.bat'
+            if (Test-Path $candidate) { $vcvars = $candidate }
+        }
+    }
+}
+
 if (-not $vcvars) {
     throw 'vcvars64.bat not found. Install the VS 2022 Build Tools with the C++ x64 workload.'
 }

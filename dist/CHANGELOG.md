@@ -1,5 +1,17 @@
 # DD Co-op changelog
 
+## Unreleased
+- **Safer connections.** Every player needs this version -- it will not connect to older ones.
+  - The host's game now checks what other players send: a player can only act for the heroes or
+    monsters they control, and can't change the party's supplies or the campaign. A modified game
+    could do both before.
+  - Steam invites no longer carry your password. Friends who join through Steam use a separate invite
+    code that only works through Steam, so the password you give people for joining by IP stays private.
+  - The panel warns when a password is short. Press *New code* for one that can't be guessed.
+  - A stranger who keeps trying the wrong password no longer locks everyone else out for a few seconds.
+- **Fixed: one game's broken or crafted message could crash the other player's game** (mod lists,
+  supplies, fight tiles, a campaign that never ended).
+
 ## 1.2.0 (2026-12-06)
 - **Fixed: a guest stuck on the embark screens behind a warning it could not close.** When the
   host pressed Embark before a guest's party had caught up (for example the guest still showed

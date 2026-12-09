@@ -364,6 +364,18 @@ void ConnectionPanel(bool connected) {
         ImGui::TextColored(red, "A password is needed to host or join. Host: press New code "
                                 "(or type your own -- not one you use anywhere else). Guest: "
                                 "type the host's.");
+    } else {
+        // A short password someone chose can be guessed offline from a recorded handshake; a
+        // generated code cannot (net_auth.h). Counted the way the key sees it.
+        int n = 0;
+        for (const char* c = g_password; *c; ++c) {
+            if (*c != ' ' && *c != '-' && *c != '	') ++n;
+        }
+        if (n < 12) {
+            ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f),
+                               "This password is short -- someone could guess it. Press New code "
+                               "for a safe one.");
+        }
     }
 
     const bool hosting = role == Role::Host && !off;

@@ -12,12 +12,14 @@
 namespace ddc {
 namespace {
 
-const char kSalt[] = "DDCoop/direct-ip/v1";
 constexpr ULONGLONG kRounds = 100000;
 
-std::string g_password;     // normalised
-uint8_t g_key[32] = {};
-bool g_have_key = false;
+// The secrets, normalised (AuthSetPassword). The salt is the host's, random per run (2026-12-09
+// security review: it was one fixed string, so one table of PBKDF2 guesses worked against every
+// player); keys are derived per (secret, salt) and the last one of each is kept.
+std::string g_secret[2];    // kSecretPassword, kSecretInvite
+struct KeyCache { uint8_t salt[32]; uint8_t key[32]; bool valid; };
+KeyCache g_cache[2] = {};
 
 BCRYPT_ALG_HANDLE HmacAlg() {
     static BCRYPT_ALG_HANDLE h = nullptr;
@@ -66,27 +68,55 @@ void NonceFor(uint64_t ctr, uint8_t nonce[12]) {
 
 } // namespace
 
-void AuthSetPassword(const char* typed) {
+namespace {
+std::string Normalise(const char* typed) {
     std::string norm;
     for (const char* c = typed ? typed : ""; *c; ++c) {
         if (*c == ' ' || *c == '\t' || *c == '-') continue;
         norm += (*c >= 'a' && *c <= 'z') ? static_cast<char>(*c - 'a' + 'A') : *c;
     }
-    if (g_have_key && norm == g_password) return;
-    g_password = norm;
-    g_have_key = false;
-    if (norm.empty()) return;
-    // Once per password, not per connection: a flood of dials costs the host an
-    // HMAC each, not 100,000 rounds.
-    if (BCRYPT_SUCCESS(BCryptDeriveKeyPBKDF2(
-            HmacAlg(), reinterpret_cast<PUCHAR>(const_cast<char*>(norm.data())),
-            static_cast<ULONG>(norm.size()), reinterpret_cast<PUCHAR>(const_cast<char*>(kSalt)),
-            static_cast<ULONG>(sizeof(kSalt) - 1), kRounds, g_key, sizeof(g_key), 0))) {
-        g_have_key = true;
-    }
+    return norm;
+}
+void SetSecret(int which, const char* typed) {
+    const std::string norm = Normalise(typed);
+    if (norm == g_secret[which]) return;
+    g_secret[which] = norm;
+    SecureZeroMemory(&g_cache[which], sizeof(g_cache[which]));
+}
+} // namespace
+
+void AuthSetPassword(const char* typed) { SetSecret(kSecretPassword, typed); }
+bool AuthHavePassword() { return !g_secret[kSecretPassword].empty(); }
+void AuthSetInvite(const char* code) { SetSecret(kSecretInvite, code); }
+bool AuthHaveInvite() { return !g_secret[kSecretInvite].empty(); }
+
+const uint8_t* AuthHostSalt() {
+    static uint8_t salt[32];
+    static bool made = false;
+    if (!made) { AuthRandom(salt, sizeof(salt)); made = true; }
+    return salt;
 }
 
-bool AuthHavePassword() { return g_have_key; }
+// Once per (secret, salt), not per connection: a flood of dials costs the host an HMAC each,
+// not 100,000 rounds.
+bool AuthKey(int which, const uint8_t salt[32], uint8_t key[32]) {
+    if (which < 0 || which > 1 || g_secret[which].empty()) return false;
+    KeyCache& k = g_cache[which];
+    if (!k.valid || memcmp(k.salt, salt, 32) != 0) {
+        k.valid = false;
+        const std::string& sec = g_secret[which];
+        if (!BCRYPT_SUCCESS(BCryptDeriveKeyPBKDF2(
+                HmacAlg(), reinterpret_cast<PUCHAR>(const_cast<char*>(sec.data())),
+                static_cast<ULONG>(sec.size()), const_cast<PUCHAR>(salt), 32, kRounds,
+                k.key, sizeof(k.key), 0))) {
+            return false;
+        }
+        memcpy(k.salt, salt, 32);
+        k.valid = true;
+    }
+    memcpy(key, k.key, 32);
+    return true;
+}
 
 void AuthRandom(uint8_t* out, size_t n) {
     BCryptGenRandom(nullptr, out, static_cast<ULONG>(n), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
@@ -106,11 +136,12 @@ void AuthNewCode(char* out, size_t cap) {
     strncpy_s(out, cap, code.c_str(), _TRUNCATE);
 }
 
-void AuthProof(const char* label, const uint8_t a[32], const uint8_t b[32], uint8_t out[32]) {
+void AuthProof(const uint8_t key[32], const char* label, const uint8_t a[32], const uint8_t b[32],
+               uint8_t out[32]) {
     std::string buf(label);
     buf.append(reinterpret_cast<const char*>(a), 32);
     buf.append(reinterpret_cast<const char*>(b), 32);
-    Hmac(g_key, sizeof(g_key), buf.data(), buf.size(), out);
+    Hmac(key, 32, buf.data(), buf.size(), out);
 }
 
 bool AuthSame(const uint8_t* a, const uint8_t* b, size_t n) {
@@ -119,11 +150,12 @@ bool AuthSame(const uint8_t* a, const uint8_t* b, size_t n) {
     return d == 0;
 }
 
-bool AuthCipherStart(AuthCipher* c, bool host, const uint8_t nhost[32], const uint8_t nguest[32]) {
+bool AuthCipherStart(AuthCipher* c, const uint8_t key[32], bool host, const uint8_t nhost[32],
+                     const uint8_t nguest[32]) {
     AuthCipherStop(c);
     uint8_t h2g[32], g2h[32];
-    AuthProof("key|h2g|", nhost, nguest, h2g);
-    AuthProof("key|g2h|", nhost, nguest, g2h);
+    AuthProof(key, "key|h2g|", nhost, nguest, h2g);
+    AuthProof(key, "key|g2h|", nhost, nguest, g2h);
     c->send = MakeKey(host ? h2g : g2h);
     c->recv = MakeKey(host ? g2h : h2g);
     SecureZeroMemory(h2g, sizeof(h2g));

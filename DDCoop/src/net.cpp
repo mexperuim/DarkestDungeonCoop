@@ -131,6 +131,9 @@ struct Peer {
     int auth = 0;
     uint8_t my_nonce[32] = {};
     uint8_t their_nonce[32] = {};
+    uint8_t key[32] = {};          // the secret's key this link proved (password, or the Steam invite code)
+    bool have_salt = false;        // guest: the host's salt arrived ("DDS1")
+    uint16_t src_port = 0;         // host: the connection's source port (127.0.0.1 + a Steam link's port = through Steam)
     AuthCipher cipher;
     char ip[64] = "";
     // Raw bytes off the socket: sealed records, opened one by one into rx.
@@ -154,6 +157,13 @@ struct AuthProofMsg {
     char    magic[4];        // "DDA2"
     uint8_t proof[32];
 };
+// Host -> guest, right after the host's hello: the salt the keys are derived with (random per host
+// run; it was one fixed string until 2026-12-09). Same size as a proof, inside the handshake's limits.
+struct AuthSaltMsg {
+    char    magic[4];        // "DDS1"
+    uint8_t salt[32];
+};
+static_assert(sizeof(AuthSaltMsg) == sizeof(AuthProofMsg), "the handshake's record size limits");
 constexpr size_t kTxLimit = static_cast<size_t>(64) << 20;
 
 // Which peers a send goes to: one bit per slot. Everything is for everyone
@@ -1284,12 +1294,20 @@ void SendAuthHello(Peer& p) {
     m.role = CurrentRole() == Role::Host ? 1 : 2;
     memcpy(m.nonce, p.my_nonce, sizeof(m.nonce));
     SendAuthRecord(p, &m, sizeof(m));
+    p.have_salt = false;
+    SecureZeroMemory(p.key, sizeof(p.key));
+    if (CurrentRole() == Role::Host) {
+        AuthSaltMsg sm{};
+        memcpy(sm.magic, "DDS1", 4);
+        memcpy(sm.salt, AuthHostSalt(), sizeof(sm.salt));
+        SendAuthRecord(p, &sm, sizeof(sm));
+    }
 }
 
 void SendAuthProof(Peer& p, const char* label, const uint8_t nhost[32], const uint8_t nguest[32]) {
     AuthProofMsg m{};
     memcpy(m.magic, "DDA2", 4);
-    AuthProof(label, nhost, nguest, m.proof);
+    AuthProof(p.key, label, nhost, nguest, m.proof);
     SendAuthRecord(p, &m, sizeof(m));
 }
 
@@ -1391,9 +1409,24 @@ bool HandleAuth(int slot, const char* body, uint32_t len) {
             return false;
         }
         memcpy(p.their_nonce, m.nonce, sizeof(p.their_nonce));
-        // The guest proves itself first; the host answers only once it has.
-        if (!host) SendAuthProof(p, "proof|2|", p.their_nonce, p.my_nonce);
+        // The guest proves itself first, once the host's salt has come; the host answers only
+        // once it has.
         p.auth = 1;
+        return p.connected;
+    }
+    if (!host && !p.have_salt) {
+        AuthSaltMsg sm{};
+        if (len != sizeof(sm) || memcmp(body, "DDS1", 4) != 0) {
+            NotOurHandshake(p);
+            return false;
+        }
+        memcpy(&sm, body, sizeof(sm));
+        if (!AuthKey(kSecretPassword, sm.salt, p.key)) {
+            DropPeer(p, "could not derive the key");
+            return false;
+        }
+        p.have_salt = true;
+        SendAuthProof(p, "proof|2|", p.their_nonce, p.my_nonce);
         return p.connected;
     }
     AuthProofMsg m{};
@@ -1405,14 +1438,28 @@ bool HandleAuth(int slot, const char* body, uint32_t len) {
     const uint8_t* nhost = host ? p.my_nonce : p.their_nonce;
     const uint8_t* nguest = host ? p.their_nonce : p.my_nonce;
     uint8_t expected[32];
-    AuthProof(host ? "proof|2|" : "proof|1|", nhost, nguest, expected);
-    if (!AuthSame(expected, m.proof, sizeof(expected))) {
+    bool proved = false;
+    if (host) {
+        // The password; or, on a connection that came through this host's own Steam link, the
+        // invite code Steam shows to friends (it is useless for a direct-IP join).
+        const bool via_steam = !strcmp(p.ip, "127.0.0.1") && SteamLinkOwnsLocalPort(p.src_port);
+        for (int which = kSecretPassword; which <= kSecretInvite && !proved; ++which) {
+            if (which == kSecretInvite && !via_steam) break;
+            if (!AuthKey(which, AuthHostSalt(), p.key)) continue;
+            AuthProof(p.key, "proof|2|", nhost, nguest, expected);
+            proved = AuthSame(expected, m.proof, sizeof(expected));
+        }
+    } else {
+        AuthProof(p.key, "proof|1|", nhost, nguest, expected);
+        proved = AuthSame(expected, m.proof, sizeof(expected));
+    }
+    if (!proved) {
         WrongPassword(p, "The host's password is not the one you typed. Check it with the host, "
                          "then press Join again.");
         return false;
     }
     if (host) SendAuthProof(p, "proof|1|", nhost, nguest);
-    if (!AuthCipherStart(&p.cipher, host, nhost, nguest)) {
+    if (!AuthCipherStart(&p.cipher, p.key, host, nhost, nguest)) {
         DropPeer(p, "could not start the encryption");
         return false;
     }
@@ -1511,6 +1558,7 @@ void AcceptGuests() {
         p.have_state = false;
         p.version[0] = 0;
         strcpy_s(p.ip, ip);
+        p.src_port = ntohs(from.sin_port);
         Logf("net: a connection from %s:%u -- checking the password", ip, ntohs(from.sin_port));
         SendAuthHello(p);
     }

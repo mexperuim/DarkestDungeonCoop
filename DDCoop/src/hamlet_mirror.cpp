@@ -949,6 +949,23 @@ void OnScreenMark(int epoch) {
     CompareScreens(false);
 }
 
+// THE HOST'S ANSWER TO ITS EMBARK WARNING (2026-12-10, player report: "the second
+// player will get stuck on the embark screen"). The host's click on its own
+// warning ("continue without a full contingent?", "not much food") is not sent --
+// the guests have no such dialog -- so the host moved on to the next embark panel
+// with no input behind it. Parting is decided on the host's inputs, so every guest
+// stayed a panel behind until the host clicked again, and that click was dropped.
+// The host now sends kMirrorDecide in place of the answer, behind its new screen:
+// once this game has acted on everything before it (Settled), the screens are
+// compared as for a press, and a guest left behind parts and CatchUpEmbark
+// presses its own Embark. Deciding any earlier raced the host's replayed clicks
+// (a screen can change a frame after its input).
+bool g_decide_due = false;   // guest: the host's decide marker was reached
+
+void OnDecideMark(int epoch) {
+    if (epoch == g_screen_epoch) g_decide_due = true;
+}
+
 // A GUEST BEHIND ON THE EMBARK SCREENS catches up with its own Embark button.
 // After a reload (or a missed click) a guest can stand on the town view while the
 // host picks the party on the quest map; the host's input is not replayed there,
@@ -1005,6 +1022,7 @@ bool g_host_embark_dialog = false;   // host: its Embark button's dialog is up
 bool g_test_dismiss_dialogs = false; // [diag] test_take_loot: see TestDismissDialogs
 unsigned g_swallowed_buttons = 0;    // host: presses not sent, so their releases are not
 int g_swallowed_key = 0;
+bool g_send_decide = false;          // host: an answer was swallowed; send kMirrorDecide
 
 // Dialogs waiting or shown (the system's queue: map +0x08, start +0x18, size +0x20).
 size_t DialogsOpen() {
@@ -1371,6 +1389,7 @@ void HamletMirrorHostEvent(const void* ev) {
         }
         if (type == kSdlMouseButtonUp && (g_swallowed_buttons & bit)) {
             g_swallowed_buttons &= ~bit;
+            g_send_decide = true;
             return;
         }
     } else if (type == kSdlKeyDown || type == kSdlKeyUp) {
@@ -1381,6 +1400,7 @@ void HamletMirrorHostEvent(const void* ev) {
         }
         if (type == kSdlKeyUp && g_swallowed_key && key == g_swallowed_key) {
             g_swallowed_key = 0;
+            g_send_decide = true;
             return;
         }
     }
@@ -1445,6 +1465,10 @@ void OnPeerHamletInput(const HamletInputMsg& m) {
     }
     ++g_inputs_received;
     if (CheckingHere() && !g_reload_asked) CheckOwnSavesAlone();
+    if (m.kind == kMirrorDecide) {           // no input: a point to decide at
+        RemoteInjectMark(&OnDecideMark, g_screen_epoch);
+        return;
+    }
     // THE SCREENS FIRST: the host's input means the same thing here only on the
     // same screen. A press, a key or the wheel is where a parting is decided:
     // the host acted after seeing its own screen, and this game has had every
@@ -1551,12 +1575,25 @@ void HamletCheckFrame() {
             g_sent_screen = own;
             g_sent_valid = true;
         }
+        // The answer was acted on in the frame before this one, so the screen it
+        // led to has just gone out: the guests decide behind it.
+        if (g_send_decide) {
+            g_send_decide = false;
+            HamletInputMsg d{};
+            d.kind = kMirrorDecide;
+            SendHamletInput(d);
+        }
         return;
     }
     // Guest.
     g_seen_delivered = RemoteMirrorDelivered();
     if (!g_reported) ReportScreen();      // the host answers with its own screen
     if (g_parted) CompareScreens(false);  // back together once both agree
+    if (g_decide_due && !g_parted && Settled()) {
+        g_decide_due = false;
+        LogV("hamlet: the host answered its Embark warning -- comparing the screens");
+        CompareScreens(true);
+    }
     if (g_parted) CatchUpEmbark();
     if (g_parted) CatchUpBuilding();
     if (CurrentRole() == Role::Guest) {

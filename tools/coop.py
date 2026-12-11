@@ -225,6 +225,30 @@ def running():
     return found
 
 
+def stop_other_sessions():
+    """Stop every OTHER `coop.py session` still running, before its games go.
+
+    2026-12-09 hand test: a session that failed ("wrong password") was relaunched
+    while the first harness was still waiting for its guest to connect. The new
+    session's guest wrote the line it was waiting for, so the old harness carried
+    on and launched a second Monsters player -- "Player 4" in a 3-player game.
+    Killing the games never stopped the harness that started them."""
+    out = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | "
+         "ForEach-Object { \"$($_.ProcessId)|$($_.CommandLine)\" }"],
+        capture_output=True, text=True).stdout
+    me = os.getpid()
+    for line in out.splitlines():
+        pid, _, cmd = line.partition("|")
+        if not pid.strip().isdigit() or int(pid) == me:
+            continue
+        if "coop.py" in cmd and " session" in cmd:
+            print("stopping an older coop.py session (pid %s)" % pid)
+            subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Stop-Process -Id %d -Force" % int(pid)], check=False)
+
+
 def kill_all(role=None):
     """Kill every Darkest, or only the one belonging to `role`.
 
@@ -233,6 +257,8 @@ def kill_all(role=None):
     had accounted for. Killing only one side matters too: launching the guest
     used to stop the host that had just been driven into a dungeon."""
     want = os.path.join(win64(install_for(role)), "Darkest.exe").lower() if role else None
+    if role is None:
+        stop_other_sessions()   # first: a harness left running relaunches games
     killed = 0
     for pid, path in running():
         if want and path.lower() != want:

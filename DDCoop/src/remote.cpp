@@ -190,6 +190,11 @@ void Enqueue(const std::string& line) {
             g_queue.push_back({Step::Move, a + (c - a) * i / 8, b + (d - b) * i / 8});
         }
         g_queue.push_back({Step::Up, c, d});
+    } else if ((v == "down" || v == "up") && sscanf_s(rest, "%d %d", &a, &b) == 2) {
+        // "down x y" / "up x y": the left button alone -- a quick drag is
+        // down, one move, up (a player's flick, not drag's eight slides).
+        g_queue.push_back({Step::Move, a, b});
+        g_queue.push_back({v == "down" ? Step::Down : Step::Up, a, b});
     } else if (v == "rclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
         g_queue.push_back({Step::Move, a, b});
         g_queue.push_back({Step::RDown, a, b});

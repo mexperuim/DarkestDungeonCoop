@@ -60,7 +60,8 @@ bool RemoteInjectKey(const char* name);
 // window pixels, or (wheel) the wheel's y, or (keys) the key's SDL keycode.
 enum MirrorKind {
     kMirrorMove = 1, kMirrorLeftDown, kMirrorLeftUp, kMirrorRightDown,
-    kMirrorRightUp, kMirrorWheel, kMirrorKeyDown, kMirrorKeyUp
+    kMirrorRightUp, kMirrorWheel, kMirrorKeyDown, kMirrorKeyUp,
+    kMirrorDecide   // no input: the host answered its Embark warning (hamlet_mirror.cpp)
 };
 void RemoteInjectMirror(int kind, int a, int b);
 

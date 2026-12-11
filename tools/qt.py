@@ -52,12 +52,15 @@ FAIL = {
 class Test:
     def __init__(self, name, note, start="session", teams="HHM", host="", guests="",
                  first_guest="", only_guest2="", seed=None, passes=(), allow=(), budget=240,
-                 post=None, setup=None):
+                 post=None, setup=None, host_input=()):
         self.name, self.note, self.start, self.teams = name, note, start, teams
         self.host, self.guests, self.first_guest, self.only_guest2 = host, guests, first_guest, only_guest2
         self.seed, self.passes, self.allow, self.budget, self.post = seed, passes, allow, budget, post
         self.players = len(teams)
         self.setup = setup   # tools\setups.py: an exact starting save, built per run
+        # (seconds to wait, remote-input line) played on the host once the session is
+        # ready, as a player's mouse would -- the guests get it as the host's input
+        self.host_input = host_input
 
     def roles(self):
         return ["host", "guest", "guest2", "guest3"][:self.players]
@@ -197,6 +200,15 @@ TESTS = [
          "guest away", host="steam_test_invite_code=INVT-TEST-0001", first_guest="test_password=INVT-TEST-0001",
          passes=[("host", r"gave the wrong password -- turned away"),
                  ("guest", r"WRONG PASSWORD")], allow=("never-started",), budget=180),
+    Test("embark_behind", "Hamlet: the host picks 3 heroes and answers 'continue without a full "
+         "contingent?'; every guest moves on with it, no click needed", seed="hamlet",
+         host_input=[(12, "click 640 673"), (4, "drag 733 615 1100 400"), (4, "click 640 673"),
+                     (4, "click 660 390")],
+         passes=[("guest", r"host answered its Embark warning"),
+                 ("guest", r"on the quest map and the host's on the provisions -- pressing", 0),
+                 ("guest", r"same screen as the host's again", 1),
+                 ("guest2", r"on the quest map and the host's on the provisions -- pressing"),
+                 ("guest2", r"same screen as the host's again", 3)]),
     Test("embark", "Hamlet: embark with a warning; guests follow the host's answer", seed="hamlet",
          host="test_embark_warning=1", guests="test_embark_warning=1",
          passes=[("guest", r"hamlet: the host's Embark gave this game a warning|Embark warning .* was not shown"),
@@ -264,8 +276,17 @@ def run(t, summary):
     harness = open(os.path.join(d, "harness.txt"), "w")
     proc = subprocess.Popen(t.command(), stdout=harness, stderr=subprocess.STDOUT)
     verdict, why = None, ""
+    steps = list(t.host_input)
+    step_at = None
     while verdict is None:
         time.sleep(1)
+        if steps:
+            if step_at is None and "session ready" in open(os.path.join(d, "harness.txt")).read():
+                step_at = time.time() + steps[0][0]
+            if step_at is not None and time.time() >= step_at:
+                subprocess.call([PY, os.path.join(HERE, "coop.py"), "do", "host", steps.pop(0)[1]],
+                                stdout=harness, stderr=subprocess.STDOUT)
+                step_at = time.time() + steps[0][0] if steps else None
         logs = {r: lines_since(LOGS[r], since) for r in t.roles()}
         for r, ls in logs.items():
             for key, pat in FAIL.items():

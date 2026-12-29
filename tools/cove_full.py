@@ -26,8 +26,9 @@ import rig  # noqa: E402  (where the game installs are)
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "coop.py")
 GAMES = rig.COMMON
 HOST_LOG = GAMES + r"\DarkestDungeon2\_windows\win64\ddcoop-host.log"
-GUEST_LOGS = [GAMES + r"\DarkestDungeon\_windows\win64\ddcoop-guest.log",
-              GAMES + r"\DarkestDungeon3\_windows\win64\ddcoop-guest.log"]
+# The guests' installs from their own ddcoop.ini (harness_seat), as coop.py reads them.
+GUEST_LOGS = [os.path.join(coop.install_for(r), "_windows", "win64", "ddcoop-guest.log")
+              for r in ("guest", "guest2")]
 
 # (corridor out of the room we stand in, room at its far end)
 ROUTE = [("coOP", "rooP"), ("coPQ", "rooQ"), ("coPQ", "rooP"), ("coOP", "rooO"),

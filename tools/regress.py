@@ -18,15 +18,17 @@ import sys
 import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rig  # noqa: E402  (where the game installs are)
+import shot  # noqa: E402  (which install sits in which seat)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEV = os.path.dirname(HERE)
 PY = sys.executable
 COMMON = rig.COMMON
 HOST_LOG = COMMON + r"\DarkestDungeon2\_windows\win64\ddcoop-host.log"
-# guest n's install: guest1 = DarkestDungeon, guest2 = 3, guest3..7 = 4..8
-GUEST_DIRS = ["DarkestDungeon", "DarkestDungeon3", "DarkestDungeon4", "DarkestDungeon5",
-              "DarkestDungeon6", "DarkestDungeon7", "DarkestDungeon8"]
+# guest n's install, from the installs' own ddcoop.ini (harness_seat): guest, guest2..guest7
+_SEATS = shot.installs_by_role()
+GUEST_DIRS = [os.path.basename(_SEATS[r]) for r in
+              ["guest"] + ["guest%d" % n for n in range(2, 8)] if r in _SEATS]
 OUT = os.path.join(DEV, "research", "regress_" + time.strftime("%Y-%m-%d"))
 
 WALK = [PY, os.path.join(HERE, "cove_walk.py")]

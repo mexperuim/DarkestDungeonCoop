@@ -17,6 +17,9 @@
 [CmdletBinding()]
 param(
     [switch]$Install,
+    # With -Install: the test clones only. The main install is also the player's own
+    # Steam game; it keeps its release build unless a test needs it (4+ players).
+    [switch]$ClonesOnly,
     [switch]$Clean,
     # A developer build: listens to every [diag]/[experiment]/[probe] setting, which
     # the test harness needs (tools\coop.py). The default build is the RELEASE one and
@@ -182,7 +185,8 @@ if ($Install) {
     # P2 is a hardlink clone (Link-P2Install.ps1), but the mod is deliberately
     # NOT linked -- installing writes a new file, which would break the link and
     # leave P2 silently running the previous build. So install to both.
-    $targets = @($GameDir)
+    $targets = @()
+    if (-not $ClonesOnly) { $targets += $GameDir }
     if (Test-Path (Join-Path $P2Dir '_windows\win64\Darkest.exe')) { $targets += $P2Dir }
     if (Test-Path (Join-Path $P3Dir '_windows\win64\Darkest.exe')) { $targets += $P3Dir }
     if (Test-Path (Join-Path $P4Dir '_windows\win64\Darkest.exe')) { $targets += $P4Dir }
@@ -224,7 +228,8 @@ if ($Install) {
         }
         Write-Host "installed to $target" -ForegroundColor Green
     }
-    if ($targets.Count -eq 1) {
+    if ($targets.Count -eq 0) { throw "no install to put the build in" }
+    if ($targets.Count -eq 1 -and -not $ClonesOnly) {
         Write-Host "  (P2 clone not found -- run .\Link-P2Install.ps1 to create it)" -ForegroundColor Yellow
     }
     Write-Host "  remove with: Remove-Item '<install>\_windows\win64\dbghelp.dll','<install>\_windows\win64\ddcoop.ini'"

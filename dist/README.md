@@ -1,4 +1,4 @@
-# Darkest Dungeon Co-op v1.2.1 (beta test)
+# Darkest Dungeon Co-op v1.2.2 (beta test)
 
 > **This is a beta test build.** It has been played as several windows on one PC,
 > not yet between separate PCs, and most of it is new. Expect rough edges. See

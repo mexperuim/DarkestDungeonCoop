@@ -1,5 +1,12 @@
 # DD Co-op changelog
 
+## 1.2.2 (2026-12-11)
+- **Every player needs this version** -- it will not connect to 1.2.1 or older.
+- **Fixed: the other players stuck a screen behind on Embark.** When the host answered an Embark warning
+  ("continue without a full contingent?", "not much food"), the other players' games stayed on the
+  previous screen until the host clicked again -- and that click (moving a hero, say) never reached them,
+  so they could end up looking at a different party. They now follow the host's answer at once.
+
 ## 1.2.1 (2026-12-09)
 - **Safer connections.** Every player needs this version -- it will not connect to older ones.
   - The host's game now checks what other players send: a player can only act for the heroes or

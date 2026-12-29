@@ -401,7 +401,7 @@ struct SnapshotMsg {
 //      (also) ResolveRng -- a resolve check in a fight is rolled from the host's dice.
 // v56: TileFight carries the host's conditional encounter pick (cond_known, cond_index).
 // v57: ActionMsg carries the acting monster's brain cooldowns (cd_count/keys/vals).
-constexpr uint8_t kProtocolVersion = 60;   // 60: a turn's start (bleed, blight, Death's Door) from the host's dice
+constexpr uint8_t kProtocolVersion = 61;   // 61: HamletInput kMirrorDecide (the host answered its Embark warning); 60: a turn's start (bleed, blight, Death's Door) from the host's dice
 // 59: the host's random salt ("DDS1") + Steam invite codes in the handshake
 // 58: the party inventory's slot layout follows the host
 // 57: decisions carry monster-brain cooldowns (Farmstead Foreman)

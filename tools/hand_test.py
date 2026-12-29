@@ -21,7 +21,8 @@ import coop  # noqa: E402
 import rig  # noqa: E402  (where the game installs are)
 
 ROOT = rig.COMMON
-INSTALLS = ["DarkestDungeon2", "DarkestDungeon", "DarkestDungeon3", "DarkestDungeon4"]
+_SEATS = coop.by_role()   # host, guest, guest2, guest3 -- from the installs' own ddcoop.ini
+INSTALLS = [os.path.basename(_SEATS[r]) for r in ("host", "guest", "guest2", "guest3") if r in _SEATS]
 
 
 def main(argv):

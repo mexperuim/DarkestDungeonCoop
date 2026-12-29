@@ -23,19 +23,21 @@ import sys
 import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rig  # noqa: E402  (where the game installs are)
+import shot  # noqa: E402  (which install sits in which seat)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEV = os.path.dirname(HERE)
 PY = sys.executable
 COMMON = rig.COMMON
-LOGS = {
-    "host": COMMON + r"\DarkestDungeon2\_windows\win64\ddcoop-host.log",
-    "guest": COMMON + r"\DarkestDungeon\_windows\win64\ddcoop-guest.log",
-    "guest2": COMMON + r"\DarkestDungeon3\_windows\win64\ddcoop-guest.log",
-    "guest3": COMMON + r"\DarkestDungeon4\_windows\win64\ddcoop-guest.log",
-}
-INSTALL_OF = {"host": "DarkestDungeon2", "guest": "DarkestDungeon", "guest2": "DarkestDungeon3",
-              "guest3": "DarkestDungeon4"}
+# Which install sits in which seat comes from the installs' own ddcoop.ini ([coop]
+# harness_seat / role), as coop.py reads it -- never a fixed list (2026-12-29: the
+# first guest moved off DarkestDungeon, which is also the user's own Steam install).
+SEATS = shot.installs_by_role()
+INSTALL_OF = {r: os.path.basename(SEATS[r]) for r in ("host", "guest", "guest2", "guest3")
+              if r in SEATS}
+LOGS = {r: os.path.join(SEATS[r], "_windows", "win64",
+                        "ddcoop-%s.log" % ("host" if r == "host" else "guest"))
+        for r in INSTALL_OF}
 OUT = os.path.join(DEV, "research", "qt_" + time.strftime("%Y-%m-%d"))
 AI = "hero_ai=2,test_walk_speed=600"
 

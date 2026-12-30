@@ -184,6 +184,13 @@ void PumpOverlayFrame() {
     g_swap_original(g_sdl_window);
 }
 
+HWND GameWindow() {
+    if (!g_hwnd) EnumWindows(&FindOurWindow, 0);
+    return g_hwnd;
+}
+
+void* GameWindowHandle() { return GameWindow(); }
+
 bool GetWindowMetrics(int* client_w, int* client_h) {
     if (!g_hwnd) EnumWindows(&FindOurWindow, 0);
     if (!g_hwnd) return false;

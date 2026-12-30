@@ -1,5 +1,27 @@
 # DD Co-op changelog
 
+## 1.3.0 (2026-12-29)
+- **Every player needs this version** -- it will not connect to 1.2.2 or older.
+- **Fixed: guests crashed when the party retreated twice from the same room.** After a retreat the
+  other players' games walked the party back to a different area than the host's, and the next retreat
+  from that room crashed them. Every game now retreats to the same place.
+- **Fixed: changing a hero's skills during an expedition only changed them for the host.** The other
+  players went into the next fight with the old skills. The change now reaches every player.
+- **Fixed: in the Hamlet, the other players could run ahead of the host.** A click the host's own game
+  ignored (for example on a notice that was still opening) could still move the other players on, as far
+  as the provisions screen. They now stop and wait until the host's screen matches theirs.
+- **Your turn:** in a fight, your hero says "Your turn!" when it is yours, and the taskbar flashes if
+  the game is in the background. Both can be switched off in the panel (*Battle*).
+- **Why didn't my click work?** When the mod holds back a click, your hero says why -- for example
+  "The host leads outside of fights." or "Host moves me."
+- **Item use explained:** when a guest's item use (outside a fight) is not done, the hero says why,
+  e.g. "Couldn't use dog treats: we have none left."
+- **Update check:** the panel's title says when a newer DD Co-op is out, with a button to the download
+  page. It asks GitHub once at start and sends nothing about you; `update_check=0` under `[ui]` in
+  `ddcoop.ini` turns it off.
+- **A game where the mod did not finish starting no longer hosts or joins** (it would only fall out of
+  step). Restarting the game fixes it; the log says what stopped.
+
 ## 1.2.2 (2026-12-11)
 - **Every player needs this version** -- it will not connect to 1.2.1 or older.
 - **Fixed: the other players stuck a screen behind on Embark.** When the host answered an Embark warning
@@ -224,7 +246,7 @@
 - **Ping** to each player in the panel; a guest that cannot reach the host retries
   gently instead of many times a second.
 
-## 1.0.0-dev (beta test)
+## 1.0.0-dev
 - **Every player needs this version** -- it cannot play with any earlier one.
 - **Teams, and up to four players.** The host puts each player on Heroes, Monsters or
   Spectators (panel, *Teams*). Players on Heroes share the party; players on Monsters

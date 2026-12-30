@@ -243,7 +243,10 @@ def stop_other_sessions():
         pid, _, cmd = line.partition("|")
         if not pid.strip().isdigit() or int(pid) == me:
             continue
-        if "coop.py" in cmd and " session" in cmd:
+        # THIS repository's coop.py only: other projects on the PC (the MENACE
+        # co-op tools) run test harnesses of their own, never ours to stop.
+        if os.path.abspath(__file__).lower() in cmd.lower().replace("/", "\\") and \
+                " session" in cmd:
             print("stopping an older coop.py session (pid %s)" % pid)
             subprocess.run(["powershell", "-NoProfile", "-Command",
                             "Stop-Process -Id %d -Force" % int(pid)], check=False)

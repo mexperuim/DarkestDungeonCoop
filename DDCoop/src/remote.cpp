@@ -94,8 +94,12 @@ struct Step {
     // marker's argument through the screen check's function once both existed.
     void (*fn)(int) = nullptr;
     bool mirror = false;   // the host's Hamlet input (RemoteDropMirror may drop it)
+    bool gated = false;    // "gclick": goes through the co-op input gate like a player's
+    bool mirror_only = false;  // "mclick": sent to the guests, never given to this game
 };
 bool g_last_mirror = false;   // the event RemoteNextEvent last filled was the host's
+bool g_last_gated = false;    // ...or a scripted click the gate judges (gclick)
+bool g_last_mirror_only = false;   // ...or a host click this game itself ignores (mclick)
 
 bool g_enabled = false;
 char g_req[MAX_PATH]  = {};
@@ -190,6 +194,19 @@ void Enqueue(const std::string& line) {
             g_queue.push_back({Step::Move, a + (c - a) * i / 8, b + (d - b) * i / 8});
         }
         g_queue.push_back({Step::Up, c, d});
+    } else if (v == "mclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
+        // A host click its own game IGNORES but the Hamlet mirror still sends
+        // (2026-12-29): what a click on a dialog that is still opening looks like.
+        g_queue.push_back({Step::Move, a, b});   // the hover both games need; harmless here
+        g_queue.push_back({Step::Sleep, 300});
+        Step d{Step::Down, a, b}; d.mirror_only = true; g_queue.push_back(d);
+        Step u{Step::Up, a, b};   u.mirror_only = true; g_queue.push_back(u);
+    } else if (v == "gclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
+        // A click the co-op input gate judges as a player's (2026-12-29): tests
+        // of "why was my click ignored". Every other scripted input skips the gate.
+        g_queue.push_back({Step::Move, a, b});
+        Step d{Step::Down, a, b}; d.gated = true; g_queue.push_back(d);
+        Step u{Step::Up, a, b};   u.gated = true; g_queue.push_back(u);
     } else if ((v == "down" || v == "up") && sscanf_s(rest, "%d %d", &a, &b) == 2) {
         // "down x y" / "up x y": the left button alone -- a quick drag is
         // down, one move, up (a player's flick, not drag's eight slides).
@@ -1058,6 +1075,8 @@ bool RemoteNextEvent(void* sdl_event) {
 
     if (s.kind == Step::Sleep) return false;
     g_last_mirror = s.mirror;
+    g_last_gated = s.gated;
+    g_last_mirror_only = s.mirror_only;
     if (s.mirror) {
         ++g_mirror_delivered;
         switch (s.kind) {
@@ -1076,6 +1095,8 @@ bool RemoteNextEvent(void* sdl_event) {
 }
 
 bool RemoteLastWasMirror() { return g_last_mirror; }
+bool RemoteLastWasGated() { return g_last_gated; }
+bool RemoteLastWasMirrorOnly() { return g_last_mirror_only; }
 
 void PollRemoteInput() {
     if (!g_enabled) return;

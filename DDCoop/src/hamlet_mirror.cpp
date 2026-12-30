@@ -886,7 +886,14 @@ void Unpart() {
 // screen can take the frame after its input to change); the next host input
 // decides then.
 void CompareScreens(bool may_part) {
-    if (!g_host_known || !Settled() || g_reload_asked) return;
+    // NOT skipped once a Hamlet difference was found (2026-12-29). It used to be:
+    // a guest that had gone ahead alone (a host click its own game ignored) saved
+    // alone, the save check set g_reload_asked, and from then on no press was
+    // compared -- the guest replayed the host's clicks on another screen, on to the
+    // provisions and the "not much food" warning while the host stood in the town.
+    // Whether the host's input means the same thing here is about the screens, not
+    // the saves.
+    if (!g_host_known || !Settled()) return;
     const Screen own = OwnScreen();
     if (own == g_host_screen) {
         if (g_parted) Unpart();
@@ -935,6 +942,20 @@ void CompareScreens(bool may_part) {
         AskForHostSave("this game shows the embark screens and the host's has gone back to "
                        "the town");
     }
+}
+
+// THE COMPARISON AT THE PRESS'S OWN TURN (2026-12-29). A host press that arrives
+// while this game is still replaying earlier input (the mouse moves stream in just
+// before every click) used to skip the comparison -- CompareScreens wants Settled()
+// -- and was replayed unchecked. A press the host's own game ignored (its town-event
+// notice still opening) then went through here: this game went on to the estate map
+// and the provisions while the host stood in the town. Now a marker in front of such
+// a press compares the screens once everything before it has been acted on; parting
+// drops the queued press with the rest.
+void OnBeforePressMark(int epoch) {
+    if (epoch != g_screen_epoch || !g_host_known || g_parted) return;
+    const Screen own = OwnScreen();
+    if (own != g_host_screen) Part(own);
 }
 
 // The marker behind the host's screen change: every input before it acted on.
@@ -1473,7 +1494,10 @@ void OnPeerHamletInput(const HamletInputMsg& m) {
     // same screen. A press, a key or the wheel is where a parting is decided:
     // the host acted after seeing its own screen, and this game has had every
     // earlier input and a frame to act on it.
-    if (m.kind != kMirrorMove) CompareScreens(true);
+    if (m.kind != kMirrorMove) {
+        if (Settled()) CompareScreens(true);
+        else if (g_host_known && !g_parted) RemoteInjectMark(&OnBeforePressMark, g_screen_epoch);
+    }
     if (g_parted || !g_host_known) {
         ++g_dropped;
         return;

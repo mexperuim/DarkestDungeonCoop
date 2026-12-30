@@ -47,6 +47,10 @@ bool RemoteNextEvent(void* sdl_event);
 // The event RemoteNextEvent just filled is the host's Hamlet input replayed here
 // (RemoteInjectMirror) -- never this player's, so never for this game's own panel.
 bool RemoteLastWasMirror();
+// The event RemoteNextEvent last filled is a "gclick": the co-op gate judges it.
+bool RemoteLastWasGated();
+// ...an "mclick": the host's mirror sends it, this game never sees it (tests only).
+bool RemoteLastWasMirrorOnly();
 void RemoteNoteEvent(const void* sdl_event);
 bool RemoteInputActive();
 

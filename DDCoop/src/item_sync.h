@@ -5,6 +5,7 @@ namespace ddc {
 
 class Resolver;
 struct ItemUseMsg;
+struct ItemRefusedMsg;
 
 // Items the host uses on its heroes in the dungeon -- food, bandages, herbs -- and
 // the ones a guest uses on its own hero during that hero's turn in a fight.
@@ -23,6 +24,8 @@ struct ItemUseMsg;
 bool InstallItemSync(const Resolver& res, int enabled);
 void PollItemSync();
 void OnPeerItemUse(const ItemUseMsg& m);
+// Guest: the host did not use an item this player asked for; the hero says why.
+void OnPeerItemRefused(const ItemRefusedMsg& m);
 // Apply the item uses another player made during this hero's turn (the host's on
 // a guest; a guest's, for its own hero, on the host and the other guests).
 void ItemSyncApplyInFight(uint32_t actor_guid);

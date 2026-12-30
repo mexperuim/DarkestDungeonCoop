@@ -2,7 +2,7 @@
 //
 //   -postScript DecompileAt.java 140598ec0 140597280 ...
 //
-// Writes to reference/decomp_<first-addr>.txt so successive runs do not
+// Writes to research/decomp/<project>/addr_<first-addr>.txt so successive runs do not
 // clobber each other.
 //
 //@category DarkestDungeon
@@ -63,7 +63,12 @@ public class DecompileAt extends GhidraScript {
         }
         decomp.dispose();
 
-        File f = new File("C:\\Games\\steamapps\\common\\DarkestDungeon\\_CoopModDev\\research\\decomp\\addr_" + args[0] + ".txt");
+        // research\decomp\<project>\ beside this repository (the project names the game
+        // build, e.g. DD1_6AE4C882): outputs of different builds never mix.
+        File repo = getSourceFile().getParentFile().getParentFile().getParentFile().getFile(false);
+        String project = getState().getProject() != null ? getState().getProject().getName() : "unknown";
+        File f = new File(new File(new File(new File(repo, "research"), "decomp"), project),
+                          "addr_" + args[0] + ".txt");
         f.getParentFile().mkdirs();
         try (PrintWriter pw = new PrintWriter(f)) {
             for (String s : out) {

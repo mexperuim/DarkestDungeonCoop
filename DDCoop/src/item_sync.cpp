@@ -17,6 +17,7 @@
 #include "net.h"
 #include "resolve.h"
 #include "seats.h"
+#include "hero_say.h"
 
 namespace ddc {
 namespace {
@@ -241,6 +242,16 @@ bool HeroIsMine(uintptr_t hero) {
 }
 
 // Guest, outside a fight: ask the host to use the item (turn_guid 0 = a request).
+// "Couldn't use dog treats: <why>." over the hero -- the item's id in words.
+void SayItemRefused(uintptr_t hero, const char* item, const char* why) {
+    if (!hero) return;
+    char words[40] = {};
+    for (size_t i = 0; item[i] && i + 1 < sizeof(words); ++i) words[i] = item[i] == '_' ? ' ' : item[i];
+    char text[96] = {};
+    sprintf_s(text, "Couldn't use %s: %s.", words, why);
+    ActorSay(hero, "ddcoop_item_refused", text);
+}
+
 void AskHostToUse(uintptr_t hero, uintptr_t inv, uint32_t slot, int mode) {
     char who[48] = {};
     if (hero) ActorName(hero, who, sizeof(who));
@@ -255,6 +266,7 @@ void AskHostToUse(uintptr_t hero, uintptr_t inv, uint32_t slot, int mode) {
     if (!HeroIsMine(hero)) {
         Logf("item sync: %s is not one of your heroes -- its player (or the host) uses items "
              "on it", who[0] ? who : "that hero");
+        SayItemRefused(hero, m.name, "I'm not your hero");
         return;
     }
     if (strcmp(m.name, "firewood") == 0) {
@@ -277,17 +289,43 @@ struct ItemRequest { ItemUseMsg m; uint8_t from; };
 ItemRequest g_requests[8] = {};
 int g_requested = 0;
 
+// Tell the player who asked (2026-12-29: the guest used to
+// hear nothing and could only guess why the click did nothing).
+void Refuse(const ItemRequest& q, uint8_t why) {
+    ItemRefusedMsg r{};
+    r.guid = q.m.guid;
+    strncpy_s(r.name, q.m.name, _TRUNCATE);
+    r.why = why;
+    SendItemRefused(q.from, r);
+}
+
 void RunRequests() {
     if (CurrentRole() != Role::Host || g_requested == 0) return;
     if (CurrentGameState() != 8 || BattleIsLive()) {
         Logf("item sync: %d item use(s) a player asked for were dropped -- a fight started first",
              g_requested);
+        for (int i = 0; i < g_requested; ++i) Refuse(g_requests[i], kItemRefusedFight);
         g_requested = 0;
         return;
+    }
+    static int test_refuse = -1;   // [diag] test_refuse_items=1 (host, tests only)
+    if (test_refuse < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        char* slash = strrchr(ini, '\\');
+        if (slash) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        test_refuse = static_cast<int>(DdcIniInt("diag", "test_refuse_items", 0, ini));
     }
     for (int i = 0; i < g_requested; ++i) {
         const ItemUseMsg& m = g_requests[i].m;
         const uint8_t from = g_requests[i].from;
+        if (test_refuse == 1) {
+            Logf("item sync: TEST -- refusing %s from %s as if the party had none left",
+                 m.name, PlayerName(from));
+            Refuse(g_requests[i], kItemRefusedNoneLeft);
+            continue;
+        }
         const uintptr_t hero = HeroByGuid(m.guid);
         const uintptr_t raid = Raid();
         const uintptr_t inv = raid ? raid + kRaid_Inventory : 0;
@@ -295,6 +333,7 @@ void RunRequests() {
         if (HeroSeatOutsideFight(m.guid) != from) {
             Logf("item sync: %s asked to use %s on a hero that is not theirs -- not used",
                  PlayerName(from), m.name);
+            Refuse(g_requests[i], kItemRefusedNotYours);
             continue;
         }
         uintptr_t b = 0, e = 0;
@@ -315,6 +354,7 @@ void RunRequests() {
         if (slot < 0) {
             Logf("item sync: %s asked to use %s, but the party has none left -- not used",
                  PlayerName(from), m.name);
+            Refuse(g_requests[i], kItemRefusedNoneLeft);
             continue;
         }
         // Through the hooked entry, as the host's own click: UseDetour sends it to
@@ -328,8 +368,18 @@ void RunRequests() {
         }
         Logf("item sync: %s asked to use %s on their hero guid=%u -- %s", PlayerName(from),
              m.name, m.guid, (r & 0xFF) ? "used, on every game" : "the game refused it here too");
+        if (!(r & 0xFF)) Refuse(g_requests[i], kItemRefusedByGame);
     }
     g_requested = 0;
+}
+
+void ItemRefusedHere(const ItemRefusedMsg& m) {
+    const char* why = m.why == kItemRefusedFight     ? "a fight started first"
+                      : m.why == kItemRefusedNotYours ? "I'm not your hero"
+                      : m.why == kItemRefusedNoneLeft ? "we have none left"
+                                                      : "it would do nothing now";
+    Logf("item sync: the host did not use %s -- %s", m.name, why);
+    SayItemRefused(HeroByGuid(m.guid), m.name, why);
 }
 
 uint64_t UseDetour(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot, int mode) {
@@ -1277,5 +1327,7 @@ void OnPeerPartySupplies(const PartySuppliesMsg& m) {
     }
     g_supplies_pending = true;
 }
+
+void OnPeerItemRefused(const ItemRefusedMsg& m) { ItemRefusedHere(m); }
 
 } // namespace ddc

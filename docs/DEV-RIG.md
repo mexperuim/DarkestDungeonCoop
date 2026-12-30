@@ -50,10 +50,11 @@ setx DD_STEAM_COMMON "D:\SteamLibrary\steamapps\common"
 The rig is the real install plus clones next to it:
 
 ```
-steamapps\common\DarkestDungeon      the real install (Steam keeps it updated)
+steamapps\common\DarkestDungeon      the real install (Steam keeps it updated) — only 4+ player tests use it
 steamapps\common\DarkestDungeon2     clone — the HOST in tests
 steamapps\common\DarkestDungeon3     clone — the second guest ("guest2", the Monsters player in 3-player tests)
-steamapps\common\DarkestDungeon4..8  clones — players 4 to 8
+steamapps\common\DarkestDungeon4     clone — the first guest ("guest")
+steamapps\common\DarkestDungeon5..8  clones — players 5 to 8
 ```
 
 A clone is not a copy: `tools\Link-P2Install.ps1 -Target <folder>` rebuilds the folder as
@@ -82,6 +83,10 @@ to the `[diag]` test switches the harness depends on; a release build ignores th
 A running game locks its `dbghelp.dll`, and the install then keeps the old one — close the games
 before installing.
 
+The real install is often also the developer's own Steam game. `-ClonesOnly` leaves it out
+(`.\Build.ps1 -Config Release -Dev -Install -ClonesOnly`); tests with up to three players need
+nothing else. Put a release `dbghelp.dll` back in it when it should play with players on a release.
+
 ## 5. Seats
 
 Each install's `_windows\win64\ddcoop.ini` says which seat it takes in automated tests:
@@ -89,9 +94,13 @@ Each install's `_windows\win64\ddcoop.ini` says which seat it takes in automated
 | Install | `[coop] role` | `[coop] harness_seat` | harness name |
 | --- | --- | --- | --- |
 | `DarkestDungeon2` | `host` | — | host |
-| `DarkestDungeon` | `guest` | — | guest |
+| `DarkestDungeon4` | `guest` | `guest` | guest |
 | `DarkestDungeon3` | `guest` | `guest2` | guest2 |
-| `DarkestDungeon4`..`8` | `guest` | `guest3`..`guest7` | guest3..guest7 |
+| `DarkestDungeon` | `guest` | `guest3` | guest3 |
+| `DarkestDungeon5`..`8` | `guest` | `guest4`..`guest7` | guest4..guest7 |
+
+The tools read these lines (`tools\shot.py installs_by_role`); no tool names an install itself, so
+moving a seat is an edit to two `ddcoop.ini` files.
 
 `role` is what the mod is; `harness_seat` is only the tools' name for that install. Teams (Heroes /
 Monsters / Spectators) are set per test (`--teams HHM`: host and first guest on Heroes, guest2 on

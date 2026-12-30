@@ -70,6 +70,8 @@ enum class MsgType : uint8_t {
     ResolveRng = 81,     // host -> guests: the dice a hero's resolve check is rolled from
     PartyLayout = 82,    // host -> guests: which party-inventory slot holds what (item_sync.cpp)
     TurnDice = 83,       // host -> guests: the dice a turn's start rolls from (turn_dice_sync.cpp)
+    ItemRefused = 84,    // host -> one guest: its out-of-fight item use was not done, and why
+    SkillSelect = 85,    // host -> guests: a hero's equipped combat skills changed (skill_select.cpp)
 };
 
 // The encounter the host has just entered, named the way the engine names it.
@@ -401,7 +403,7 @@ struct SnapshotMsg {
 //      (also) ResolveRng -- a resolve check in a fight is rolled from the host's dice.
 // v56: TileFight carries the host's conditional encounter pick (cond_known, cond_index).
 // v57: ActionMsg carries the acting monster's brain cooldowns (cd_count/keys/vals).
-constexpr uint8_t kProtocolVersion = 61;   // 61: HamletInput kMirrorDecide (the host answered its Embark warning); 60: a turn's start (bleed, blight, Death's Door) from the host's dice
+constexpr uint8_t kProtocolVersion = 63;   // 63: SkillSelect (equipped skills changed in the dungeon); 62: ItemRefused (a guest hears why its item was not used); 61: HamletInput kMirrorDecide (the host answered its Embark warning); 60: a turn's start (bleed, blight, Death's Door) from the host's dice
 // 59: the host's random salt ("DDS1") + Steam invite codes in the handshake
 // 58: the party inventory's slot layout follows the host
 // 57: decisions carry monster-brain cooldowns (Farmstead Foreman)
@@ -832,6 +834,28 @@ struct ItemUseMsg {
 };
 void SendItemUse(const ItemUseMsg& m);
 
+// The host did not use an item a guest asked for (item_sync.cpp RunRequests):
+// sent to that guest only, whose hero says why.
+constexpr uint8_t kItemRefusedFight = 1;     // a fight started first
+constexpr uint8_t kItemRefusedNotYours = 2;  // the hero is not that player's
+constexpr uint8_t kItemRefusedNoneLeft = 3;  // the party has none left
+constexpr uint8_t kItemRefusedByGame = 4;    // the game itself said no
+struct ItemRefusedMsg {
+    uint32_t guid;      // the hero it was for
+    char     name[32];  // the item, as in ItemUseMsg
+    uint8_t  why;       // kItemRefused*
+};
+void SendItemRefused(uint8_t player, const ItemRefusedMsg& m);
+
+// A hero's equipped combat skills, after the host changed them outside a fight
+// (skill_select.cpp): the class's skill slot numbers, in the host's order.
+struct SkillSelectMsg {
+    uint32_t guid;      // the hero
+    uint8_t  count;     // how many of slots[] are used
+    uint8_t  slots[8];
+};
+void SendSkillSelect(const SkillSelectMsg& m);
+
 // A curio or trap put an effect on one of the host's heroes (effect_sync.cpp):
 // Raid::QueueEffect's arguments, with the Effect by name and the host's seed.
 struct EffectApplyMsg {
@@ -1064,6 +1088,13 @@ unsigned NetConnectCount();
 unsigned NetDropCount();
 // Host: why listening failed, in plain language; "" when it did not.
 const char* NetHostError();
+
+// HALF-LOADED GAMES DO NOT CONNECT (2026-12-29). Start-up (dllmain InitThread)
+// says at its end whether the mod is whole -- the frame hook, which runs every
+// per-frame job, is in. Until then, and for good if it is not, NetStart refuses
+// (host and guest alike): a game whose sync is half installed only desyncs.
+void NetSetModReady(bool ready);
+bool NetModReady();
 
 // Why the password handshake failed on this guest ("" when it did not), for the
 // panel. Cleared by the next Host / Join.

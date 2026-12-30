@@ -33,6 +33,9 @@ void PumpOverlayFrame();
 // The game window's client size, and the cursor position within it. Used to work
 // out which hero rank the player is pointing at while a turn is paused.
 bool GetWindowMetrics(int* client_w, int* client_h);
+// The game's own (SDL) window, or null before it exists. HWND as void*: this
+// header is included where windows.h is not.
+void* GameWindowHandle();
 bool GetCursorInWindow(int* x, int* y);
 
 // The game's own layout frame. Every screen is laid out in 1920x1080 units

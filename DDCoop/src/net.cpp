@@ -48,6 +48,7 @@
 #include "initiative_sync.h"
 #include "resolve_sync.h"
 #include "item_sync.h"
+#include "skill_select.h"
 #include "camp_probe.h"
 #include "hamlet_cursors.h"
 #include "player_names.h"
@@ -732,6 +733,24 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         OnPeerItemUse(m);
         break;
     }
+    case MsgType::ItemRefused: {
+        if (CurrentRole() != Role::Guest) break;     // only ever the host's answer
+        if (payload_len < static_cast<int>(sizeof(ItemRefusedMsg))) break;
+        ItemRefusedMsg m{};
+        memcpy(&m, payload, sizeof(m));
+        m.name[sizeof(m.name) - 1] = 0;
+        OnPeerItemRefused(m);
+        break;
+    }
+    case MsgType::SkillSelect: {
+        if (CurrentRole() != Role::Guest) break;     // only the host changes them
+        if (payload_len < static_cast<int>(sizeof(SkillSelectMsg))) break;
+        SkillSelectMsg m{};
+        memcpy(&m, payload, sizeof(m));
+        if (m.count > sizeof(m.slots)) break;
+        OnPeerSkillSelect(m);
+        break;
+    }
     case MsgType::Seats: {
         if (payload_len < static_cast<int>(sizeof(SeatsMsg))) break;
         SeatsMsg m{};
@@ -1182,10 +1201,24 @@ const char* RoleName(Role r) {
     }
 }
 
+int g_mod_ready = 0;   // 0 starting up, 1 whole, -1 start-up stopped part-way
+
+void NetSetModReady(bool ready) { g_mod_ready = ready ? 1 : -1; }
+bool NetModReady() { return g_mod_ready == 1; }
+
 bool NetStart(uint16_t port, const char* host_ip) {
     const Role role = CurrentRole();
     if (role == Role::None) {
         Logf("net: no DD_COOP_ROLE set -- transport disabled (single player)");
+        return false;
+    }
+    if (g_mod_ready != 1) {
+        const char* why = g_mod_ready == 0
+            ? "DD Co-op is still loading. Try again in a moment."
+            : "DD Co-op did not finish loading, so co-op is off in this game. Restart the "
+              "game; if it happens again, send the log (ddcoop-*.log next to Darkest.exe).";
+        Logf("net: not %s -- %s", role == Role::Host ? "hosting" : "joining", why);
+        strcpy_s(role == Role::Host ? g_host_error : g_auth_error, why);
         return false;
     }
     g_target_port = port;
@@ -1989,6 +2022,16 @@ void SendItemUse(const ItemUseMsg& m) {
     memcpy(buf, &h, sizeof(h));
     memcpy(buf + sizeof(h), &m, sizeof(m));
     SendRaw(buf, static_cast<int>(sizeof(buf)));
+}
+
+void SendSkillSelect(const SkillSelectMsg& m) {
+    SendMsg(MsgType::SkillSelect, m);
+}
+
+void SendItemRefused(uint8_t player, const ItemRefusedMsg& m) {
+    const uint8_t old = NetSetSendMask(static_cast<uint8_t>(1u << player));
+    SendMsg(MsgType::ItemRefused, m);
+    NetSetSendMask(old);
 }
 
 void SendTrinketState(const TrinketStateMsg& m) {

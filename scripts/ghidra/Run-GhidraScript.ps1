@@ -16,9 +16,10 @@ param(
     [Parameter(Mandatory = $true, Position = 0)]
     [string]$Script,
     [string[]]$Args = @(),
-    # The analysed project for the CURRENT game build. DD1 is the 2026-08-30 build
-    # (0x6A8F713B), kept for matching; DD1_6AA18626 is Steam's 2026-09-14 update.
-    [string]$ProjectName = 'DD1_6AB13309',
+    # The analysed project for the CURRENT game build (2026-11-06, 6AE4C882): names
+    # from tools\ghidra_names.py + ApplyNames.java. Older builds, kept for matching:
+    # DD1 (2026-08-30), DD1_6AA18626 (09-14), DD1_6AB13309 (09-23).
+    [string]$ProjectName = 'DD1_6AE4C882',
     [string]$MaxMem = '8G',
     [switch]$ReadOnly
 )

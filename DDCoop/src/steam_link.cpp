@@ -178,6 +178,21 @@ const char* NameOf(uint64_t id) {
     return n && n[0] ? n : "a Steam friend";
 }
 
+// In the log a friend is "Steam friend 1", never by their Steam name: logs are shared
+// with the other players and posted in bug reports.
+const char* LogName(uint64_t id) {
+    static uint64_t seen[16] = {};
+    static char names[17][24] = {};
+    for (int i = 0; i < 16; ++i) {
+        if (seen[i] != id && seen[i]) continue;
+        seen[i] = id;
+        sprintf_s(names[i], "Steam friend %d", i + 1);
+        return names[i];
+    }
+    strcpy_s(names[16], "a Steam friend");
+    return names[16];
+}
+
 uint64_t Target(uint64_t who) { return g_self_test ? g_me : who; }
 
 bool SendPacket(uint64_t to, int channel, uint8_t type, uint32_t key, uint32_t gen,
@@ -356,25 +371,41 @@ bool ProcessAlive(uint32_t pid) {
 // THE INVITE CARRIES AN INVITE CODE, NOT THE PASSWORD (2026-12-09, security review; user: "separate
 // invite code"). Steam shows the rich-presence "connect" string to every friend, and the password in
 // it also opened direct-IP joins. The code is its own generated secret, kept in this host's ini
-// ([net] steam_invite_code, so guests rejoining after a restart still have it) and accepted only on
+// ([net] invite_code, so guests rejoining after a restart still have it) and accepted only on
 // connections that come through this host's own Steam link (net.cpp HandleAuth).
+//
+// REPLACED ONCE FOR EVERYBODY IN 1.4.0: "Save a bug report" in 1.2.1 to 1.3.0 packed the ini with
+// this code in clear, and those reports are posted publicly. The old key (steam_invite_code) is
+// never used again and is deleted here, so an old report's code opens nothing.
+char g_invite[32] = {};
+
+void StoreInvite(const char* code) {
+    char ini[MAX_PATH] = {};
+    IniFile(ini, sizeof(ini));
+    strcpy_s(g_invite, code);
+    WritePrivateProfileStringA("net", "invite_code", g_invite, ini);
+    AuthSetInvite(g_invite);
+}
+
 const char* InviteCode() {
-    static char code[32] = {};
-    if (!code[0]) {
+    if (!g_invite[0]) {
         char ini[MAX_PATH] = {};
         IniFile(ini, sizeof(ini));
-        DdcIniStr("net", "steam_invite_code", "", code, sizeof(code), ini);
+        WritePrivateProfileStringA("net", "steam_invite_code", nullptr, ini);
+        DdcIniStr("net", "invite_code", "", g_invite, sizeof(g_invite), ini);
         char test[32] = {};
         if (DdcIniStr("diag", "steam_test_invite_code", "", test, sizeof(test), ini) && test[0]) {
-            strcpy_s(code, test);   // DEVELOPER TEST: a known code ([diag], never in a release)
+            strcpy_s(g_invite, test);   // DEVELOPER TEST: a known code ([diag], never in a release)
         }
-        if (!code[0]) {
-            AuthNewCode(code, sizeof(code));
-            WritePrivateProfileStringA("net", "steam_invite_code", code, ini);
+        if (!g_invite[0]) {
+            char fresh[32] = {};
+            AuthNewCode(fresh, sizeof(fresh));
+            StoreInvite(fresh);
+            Logf("steam: this game has a new invite code -- Steam invites sent before no longer work");
         }
-        AuthSetInvite(code);
+        AuthSetInvite(g_invite);
     }
-    return code;
+    return g_invite;
 }
 
 std::string InviteString() {
@@ -416,17 +447,17 @@ void HostPacket(uint64_t from, uint8_t type, uint32_t key, uint32_t gen, const c
         if (!l) {
             for (Link& k : g_links) if (!k.used) { l = &k; break; }
             if (!l) {
-                Logf("steam: %s tried to join through Steam -- the game is full", NameOf(from));
+                Logf("steam: %s tried to join through Steam -- the game is full", LogName(from));
                 return;
             }
-            Logf("steam: %s is joining through Steam", NameOf(from));
+            Logf("steam: %s is joining through Steam", LogName(from));
             // Between PCs one Steam account is one game: a new stream from the
             // same friend means their game restarted, and the old one is dead
             // (Steam's session with them never broke, so nothing else says so).
             if (!g_self_test) {
                 for (Link& old : g_links) {
                     if (old.used && &old != l && old.who == from) {
-                        Logf("steam: %s came back -- their old link is closed", NameOf(from));
+                        Logf("steam: %s came back -- their old link is closed", LogName(from));
                         ResetLink(old);
                     }
                 }
@@ -459,7 +490,7 @@ void HostPacket(uint64_t from, uint8_t type, uint32_t key, uint32_t gen, const c
     }
     if (type == kData) l->to_tcp.append(p, n);
     else if (type == kClose) {
-        Logf("steam: %s left the Steam link", NameOf(from));
+        Logf("steam: %s left the Steam link", LogName(from));
         ResetLink(*l);
     }
 }
@@ -489,13 +520,13 @@ void PumpHost() {
         if (!l.used) continue;
         if (!PumpTcp(l)) {
             SendPacket(l.who, l.reply, kClose, l.key, l.gen, nullptr, 0);
-            Logf("steam: the game closed %s's Steam link", NameOf(l.who));
+            Logf("steam: the game closed %s's Steam link", LogName(l.who));
             ResetLink(l);
             continue;
         }
         FlushToSteam(l, l.reply);
         if (check && (g_self_test ? !ProcessAlive(l.key) : SessionBroken(l.who, nullptr))) {
-            Logf("steam: Steam lost touch with %s", NameOf(l.who));
+            Logf("steam: Steam lost touch with %s", LogName(l.who));
             ResetLink(l);
         }
     }
@@ -553,7 +584,7 @@ void BeginJoin(uint64_t host, const char* pw) {
     sprintf_s(v, "%llu", static_cast<unsigned long long>(host));
     // A guest restarts once to load the host's campaign; the restart joins again.
     SetEnvironmentVariableA("DD_COOP_STEAM_HOST", v);
-    Logf("steam: joining %s through Steam", NameOf(host));
+    Logf("steam: joining %s through Steam", LogName(host));
     JoinThroughBridge(g_local_port, pw);
 }
 
@@ -565,13 +596,13 @@ void GuestPacket(uint64_t from, uint8_t type, uint32_t key, uint32_t gen, const 
     }
     if (type == kAck) {
         if (!l.acked) Logf("steam: reached %s through Steam -- checking the password",
-                           NameOf(g_guest_host));
+                           LogName(g_guest_host));
         l.acked = true;
         g_fail_count = 0;
     } else if (type == kData) {
         l.to_tcp.append(p, n);
     } else if (type == kClose) {
-        Logf("steam: %s closed the Steam link", NameOf(g_guest_host));
+        Logf("steam: %s closed the Steam link", LogName(g_guest_host));
         ResetLink(l);   // our game sees its connection close and dials again
     }
 }
@@ -604,7 +635,7 @@ void PumpGuest() {
         const uint16_t ch = static_cast<uint16_t>(g_my_channel);
         if (!SendPacket(g_guest_host, kHostChannel, kOpen, l.key, l.gen, &ch, 2)) {
             ++g_fail_count;
-            Logf("steam: Steam would not send to %s", NameOf(g_guest_host));
+            Logf("steam: Steam would not send to %s", LogName(g_guest_host));
             ResetLink(l);
             return;
         }
@@ -623,13 +654,13 @@ void PumpGuest() {
         bool relay = false;
         if (SessionBroken(g_guest_host, &relay)) {
             ++g_fail_count;
-            Logf("steam: Steam lost touch with %s", NameOf(g_guest_host));
+            Logf("steam: Steam lost touch with %s", LogName(g_guest_host));
             ResetLink(l);
         } else if (l.acked) {
             static bool said = false;
             if (!said) {
                 said = true;
-                if (!g_self_test) Logf("steam: the link to %s %s", NameOf(g_guest_host),
+                if (!g_self_test) Logf("steam: the link to %s %s", LogName(g_guest_host),
                                        relay ? "goes through Valve's relay network"
                                              : "is direct (Steam found a route)");
             }
@@ -680,7 +711,7 @@ void OnSessionFail(void* param) {
     EnterCriticalSection(&g_lock);
     for (Link& l : g_links) {
         if (l.used && l.who == who) {
-            Logf("steam: Steam could not keep a link to %s (error %u)", NameOf(who), err);
+            Logf("steam: Steam could not keep a link to %s (error %u)", LogName(who), err);
             if (CurrentRole() == Role::Guest) ++g_fail_count;
             ResetLink(l);
         }
@@ -799,6 +830,15 @@ bool SteamInviteText(char* out, size_t cap) {
     if (!g_ready || !g_hosting || !out || !cap) return false;
     strncpy_s(out, cap, InviteString().c_str(), _TRUNCATE);
     return true;
+}
+
+void SteamNewInviteCode() {
+    InviteCode();
+    char fresh[32] = {};
+    AuthNewCode(fresh, sizeof(fresh));
+    StoreInvite(fresh);
+    if (g_ready) UpdateRichPresence();
+    Logf("steam: a new invite code was made -- Steam invites sent before no longer work");
 }
 
 void SteamSetFriendsCanJoin(bool on) {

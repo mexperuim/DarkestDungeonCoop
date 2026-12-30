@@ -35,6 +35,7 @@
 #include "action.h"
 #include "battle_probe.h"
 #include "bug_report.h"
+#include "shared_log.h"
 #include "controller.h"
 #include "desync.h"
 #include "log.h"
@@ -182,10 +183,17 @@ void SteamPanel(bool hosting, bool can_switch) {
             if (SteamInviteText(text, sizeof(text))) {
                 ImGui::SetClipboardText(text);
                 g_steam_note = "Invite copied. Your friend copies it and presses Paste invite. "
-                               "It contains the password -- send it only to them.";
+                               "It lets them in without the password -- send it only to them.";
                 SecureZeroMemory(text, sizeof(text));
             }
         }
+        if (ImGui::Button("New invite code", ImVec2(150, 0))) {
+            SteamNewInviteCode();
+            g_steam_note = "New code made. Invites you sent before no longer work; players who are "
+                           "already here stay.";
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("stops old invites");
         bool friends = SteamFriendsCanJoin();
         if (ImGui::Checkbox("Steam friends can join from my profile", &friends)) {
             SteamSetFriendsCanJoin(friends);
@@ -905,6 +913,35 @@ void DrawNotice(const char* id, const ImVec4& color, const char* heading, const 
     ImGui::End();
 }
 
+// SHARING THE LOG IS ASKED, once, before anything is sent (shared_log.h). Drawn even with
+// the panels hidden or folded: the panel starts folded, and nobody would have seen it there.
+bool g_share_ask_up = false;
+void DrawShareQuestion() {
+    g_share_ask_up = LogSharingAsk();
+    if (!g_share_ask_up) return;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImVec2 size(520.0f, 0.0f);
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + (vp->WorkSize.x - size.x) * 0.5f,
+                                   vp->WorkPos.y + vp->WorkSize.y * 0.28f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.96f);
+    if (ImGui::Begin("##coop_share_ask", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoNav |
+                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.35f, 1.0f), "SHARE YOUR CO-OP LOG WITH THE PLAYERS IN THIS SESSION?");
+        ImGui::Separator();
+        ImGui::TextWrapped("If something goes wrong, one bug report then covers everyone. The log says what the "
+                           "co-op mod did. Passwords, invite codes, IP addresses, Windows and PC names, Steam "
+                           "ids and e-mail addresses are masked first.");
+        ImGui::TextWrapped("It goes only to these players' games: not to a website, and not to the people who "
+                           "make the mod.");
+        if (ImGui::Button("Share my log", ImVec2(150, 0))) SetLogSharing(true);
+        ImGui::SameLine();
+        if (ImGui::Button("Don't share", ImVec2(150, 0))) SetLogSharing(false);
+        ImGui::TextDisabled("Nothing is sent until you choose. Change it later in the panel (F9).");
+    }
+    ImGui::End();
+}
+
 // The mod is switched off on a Darkest.exe it was not made for; say so, once
 // per frame, in the only place the player is guaranteed to look.
 void DrawUnsupportedBuild() {
@@ -1362,6 +1399,13 @@ void DrawStatusPanel() {
 
     // Players hit bugs we cannot reproduce, and finding the logs to send was the
     // step nobody took. One click puts everything in one zip.
+    if (CurrentRole() != Role::None) {
+        bool share = LogSharingOn();
+        if (ImGui::Checkbox("Share my co-op log with the players in this session", &share)) SetLogSharing(share);
+        ImGui::TextDisabled("One bug report then covers everyone. Passwords, invite codes,\n"
+                            "IP addresses, Windows and PC names are masked first. It goes\n"
+                            "only to these players' games, not to a website or to us.");
+    }
     static char report[MAX_PATH] = "";
     static bool report_ok = false;
     if (ImGui::Button("Save a bug report", ImVec2(150, 0))) report_ok = SaveBugReport(report, sizeof(report));
@@ -1473,7 +1517,7 @@ bool OverlayHandleEvent(const void* sdl_event) {
     case SDL_MOUSEBUTTONUP:
     case SDL_MOUSEWHEEL:
     case SDL_MOUSEMOTION:
-        return (g_visible || MonsterCommandPanelWantsMouse()) && io.WantCaptureMouse;
+        return (g_visible || g_share_ask_up || MonsterCommandPanelWantsMouse()) && io.WantCaptureMouse;
     case SDL_KEYDOWN:
     case SDL_KEYUP:
     case SDL_TEXTINPUT:
@@ -1559,6 +1603,7 @@ void OverlayRender(::SDL_Window* window) {
         }
     DrawGuestLoadBanner();
         DrawVersionBanner();
+        DrawShareQuestion();
         DrawPasswordBanner();
         DrawDlcBanner();
         DrawStallBanner();

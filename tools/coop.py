@@ -30,6 +30,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rig                                                # noqa: E402
 import shot as shotlib                                    # noqa: E402
 
 INSTALLS = shotlib.INSTALLS
@@ -211,18 +212,30 @@ def running():
     """[(pid, exe path)] for every Darkest.exe, path included.
 
     The path matters: killing by pid alone once left one of the two installs
-    running and the next test ran against a session nobody had accounted for."""
+    running and the next test ran against a session nobody had accounted for.
+
+    NOT THE USER'S OWN GAME (2026-12-29): tests run beside it on the hidden desktop.
+    A game in the main install is a test game only with launch()'s arguments."""
     out = subprocess.run(
         ["powershell", "-NoProfile", "-Command",
-         "Get-Process -Name Darkest -ErrorAction SilentlyContinue | "
-         "ForEach-Object { \"$($_.Id)|$($_.Path)\" }"],
+         "Get-CimInstance Win32_Process -Filter \"Name='Darkest.exe'\" | "
+         "ForEach-Object { \"$($_.ProcessId)|$($_.ExecutablePath)|$($_.CommandLine)\" }"],
         capture_output=True, text=True).stdout
-    found = []
+    return [(pid, path) for pid, path, cmd in _parse_running(out) if _is_test_game(path, cmd)]
+
+
+def _parse_running(out):
     for line in out.splitlines():
-        if "|" in line:
-            pid, path = line.split("|", 1)
-            found.append((int(pid), path.strip()))
-    return found
+        if line.count("|") >= 2:
+            pid, path, cmd = line.split("|", 2)
+            yield int(pid), path.strip(), cmd
+
+
+def _is_test_game(path, cmd):
+    main = os.path.normcase(os.path.join(win64(rig.GAME), "Darkest.exe"))
+    if path and os.path.normcase(path) != main:
+        return True                     # a clone: only the tools start those
+    return "-nomusic" in cmd and "-skipfeflowintro" in cmd
 
 
 def stop_other_sessions():
@@ -272,10 +285,22 @@ def kill_all(role=None):
         killed += 1
     if killed:
         time.sleep(1.5)
+    if role is None:
+        for r in shotlib.installs_by_role():      # a later start must not be silent by accident
+            ini = os.path.join(win64(install_for(r)), "ddcoop.ini")
+            if os.path.exists(ini) and "mute=1" in open(ini, encoding="utf-8", errors="replace").read():
+                ini_set(install_for(r), "diag", mute=0)
     left = [p for p in running() if not want or p[1].lower() == want]
     if left:
         print("STILL RUNNING: %s" % left)
     return len(left)
+
+
+def start_hidden(flags):
+    """Automated games go to the hidden desktop; one a person plays (--hand, manual3.py)
+    stays visible with sound. DD_TEST_DESKTOP=visible shows automated ones too."""
+    person = "0" in (str(flags.get("background_window", 1)), str(flags.get("remote_input", 1)))
+    return not person and os.environ.get("DD_TEST_DESKTOP", "hidden") != "visible"
 
 
 def launch(role, slot, extra=None, flags_override=None):
@@ -302,7 +327,22 @@ def launch(role, slot, extra=None, flags_override=None):
     flags["hero_ai"] = 1
     flags["auto_monsters"] = 1 if mod_role(role) == "guest" else 0
     flags.update(flags_override or {})
+    # On the hidden desktop the game is muted too (Windows' per-program volume, mute.cpp);
+    # a visible or hand-test start keeps its sound.
+    hidden = start_hidden(flags)
+    flags["mute"] = 1 if hidden else 0
     ini_set(install, "diag", **flags)
+    # The host's password, fresh each start: a test that joins with a wrong one leaves it in
+    # the ini, and the next session was turned away (2026-12-29).
+    if mod_role(role) == "guest":
+        with open(os.path.join(win64(install_for("host")), "ddcoop.ini"), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith("password="):
+                    ini_set(install, "net", password=line.split("=", 1)[1].strip())
+    # The log-sharing question is a person's to answer; automated games say yes. DD_TEST_SHARE_<ROLE>=-1
+    # leaves it unanswered (0: no), to test the question itself.
+    if not "0" in (str(flags.get("background_window", 1)), str(flags.get("remote_input", 1))):
+        ini_set(install, "log", share=os.environ.get("DD_TEST_SHARE_" + role.upper(), "1"))
 
     exe = os.path.join(win64(install), "Darkest.exe")
     # DD_TEST_SIZE_HOST / _GUEST = "W,H": another window shape for that side
@@ -332,9 +372,69 @@ def launch(role, slot, extra=None, flags_override=None):
             os.replace(lp, lp + ".prev")
     except OSError:
         pass
-    p = subprocess.Popen(argv, cwd=install, env=env)
-    print("%s: pid %d  slot %d  %s" % (role, p.pid, slot, install))
+    if hidden:
+        p = _start_hidden(argv, install, env)
+        where = "  (hidden desktop)"
+    else:
+        p = subprocess.Popen(argv, cwd=install, env=env)
+        where = ""
+    print("%s: pid %d  slot %d  %s%s" % (role, p.pid, slot, install, where))
     return p
+
+
+# --- the hidden desktop ---------------------------------------------------
+#
+# Test games on their own Windows desktop ("DDCoopTests"). Nothing there can take the keyboard or come in front of what the user
+# is doing; the mod's scripted input goes into the game itself, never through the real
+# mouse. Off for hand tests (a person has to see the game).
+
+HIDDEN_DESKTOP = "DDCoopTests"
+
+
+class _Started:
+    """What launch() returns either way: the pid (all the callers use)."""
+    def __init__(self, pid):
+        self.pid = pid
+
+
+def _start_hidden(argv, cwd, env):
+    import ctypes
+    from ctypes import wintypes as w
+    k32, u32 = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("user32", use_last_error=True)
+
+    class SI(ctypes.Structure):
+        _fields_ = [("cb", w.DWORD), ("lpReserved", w.LPWSTR), ("lpDesktop", w.LPWSTR),
+                    ("lpTitle", w.LPWSTR), ("dwX", w.DWORD), ("dwY", w.DWORD), ("dwXSize", w.DWORD),
+                    ("dwYSize", w.DWORD), ("dwXCountChars", w.DWORD), ("dwYCountChars", w.DWORD),
+                    ("dwFillAttribute", w.DWORD), ("dwFlags", w.DWORD), ("wShowWindow", w.WORD),
+                    ("cbReserved2", w.WORD), ("lpReserved2", ctypes.c_void_p), ("hStdInput", w.HANDLE),
+                    ("hStdOutput", w.HANDLE), ("hStdError", w.HANDLE)]
+
+    class PI(ctypes.Structure):
+        _fields_ = [("hProcess", w.HANDLE), ("hThread", w.HANDLE), ("dwProcessId", w.DWORD),
+                    ("dwThreadId", w.DWORD)]
+
+    u32.CreateDesktopW.restype = w.HANDLE
+    desk = u32.CreateDesktopW(HIDDEN_DESKTOP, None, None, 0, 0x10000000, None)   # GENERIC_ALL
+    if not desk:
+        raise OSError("CreateDesktop failed (%d)" % ctypes.get_last_error())
+    si = SI()
+    si.cb = ctypes.sizeof(SI)
+    si.lpDesktop = "WinSta0\\" + HIDDEN_DESKTOP
+    pi = PI()
+    cmd = subprocess.list2cmdline(argv)
+    block = "".join("%s=%s\0" % kv for kv in env.items()) + "\0"
+    CREATE_UNICODE_ENVIRONMENT = 0x400
+    ok = k32.CreateProcessW(None, ctypes.create_unicode_buffer(cmd), None, None, False,
+                            CREATE_UNICODE_ENVIRONMENT, ctypes.create_unicode_buffer(block), cwd,
+                            ctypes.byref(si), ctypes.byref(pi))
+    if not ok:
+        raise OSError("CreateProcess failed (%d)" % ctypes.get_last_error())
+    k32.CloseHandle(pi.hThread)
+    k32.CloseHandle(pi.hProcess)
+    time.sleep(0.3)
+    u32.CloseDesktop(desk)               # the game keeps the desktop alive
+    return _Started(pi.dwProcessId)
 
 
 # --- talking to a running game -------------------------------------------

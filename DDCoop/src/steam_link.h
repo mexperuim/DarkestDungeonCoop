@@ -37,6 +37,8 @@ bool SteamLinkReady();
 // whose overlay is off). Both need hosting to be on.
 bool SteamInviteFriends();
 bool SteamInviteText(char* out, size_t cap);
+// A fresh invite code: every invite sent before stops working (players already in stay).
+void SteamNewInviteCode();
 // Host: "Join Game" from the Steam friends list (rich presence). Off unless the
 // host turns it on, because every friend can read it.
 void SteamSetFriendsCanJoin(bool on);

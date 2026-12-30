@@ -72,6 +72,7 @@ enum class MsgType : uint8_t {
     TurnDice = 83,       // host -> guests: the dice a turn's start rolls from (turn_dice_sync.cpp)
     ItemRefused = 84,    // host -> one guest: its out-of-fight item use was not done, and why
     SkillSelect = 85,    // host -> guests: a hero's equipped combat skills changed (skill_select.cpp)
+    SharedLog = 86,      // each game -> the others: a piece of its masked log (shared_log.cpp)
 };
 
 // The encounter the host has just entered, named the way the engine names it.
@@ -403,7 +404,7 @@ struct SnapshotMsg {
 //      (also) ResolveRng -- a resolve check in a fight is rolled from the host's dice.
 // v56: TileFight carries the host's conditional encounter pick (cond_known, cond_index).
 // v57: ActionMsg carries the acting monster's brain cooldowns (cd_count/keys/vals).
-constexpr uint8_t kProtocolVersion = 63;   // 63: SkillSelect (equipped skills changed in the dungeon); 62: ItemRefused (a guest hears why its item was not used); 61: HamletInput kMirrorDecide (the host answered its Embark warning); 60: a turn's start (bleed, blight, Death's Door) from the host's dice
+constexpr uint8_t kProtocolVersion = 64;   // 64: SharedLog (every player's masked log); 63: SkillSelect (equipped skills changed in the dungeon); 62: ItemRefused (a guest hears why its item was not used); 61: HamletInput kMirrorDecide (the host answered its Embark warning); 60: a turn's start (bleed, blight, Death's Door) from the host's dice
 // 59: the host's random salt ("DDS1") + Steam invite codes in the handshake
 // 58: the party inventory's slot layout follows the host
 // 57: decisions carry monster-brain cooldowns (Farmstead Foreman)
@@ -855,6 +856,11 @@ struct SkillSelectMsg {
     uint8_t  slots[8];
 };
 void SendSkillSelect(const SkillSelectMsg& m);
+
+// A piece of a player's log (shared_log.cpp): one byte, whose log, then the text. A guest
+// sends its own; the host stamps the sender's seat on it and passes it on.
+constexpr size_t kSharedLogMax = 60000;
+void SendSharedLog(uint8_t player, const char* text, size_t len);
 
 // A curio or trap put an effect on one of the host's heroes (effect_sync.cpp):
 // Raid::QueueEffect's arguments, with the Effect by name and the host's seed.

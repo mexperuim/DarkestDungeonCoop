@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <string>
 
 namespace ddc {
 
@@ -16,6 +17,13 @@ namespace ddc {
 //
 // True on success; `out` gets the zip's full path, or why it failed.
 bool SaveBugReport(char* out, size_t cap);
+
+// What identifies this player, masked in place: the list above, plus the session
+// password and the Steam invite code. Also run on every log line that is sent to the
+// other players (shared_log.cpp), before it is sent.
+void MaskPrivate(std::string* s);
+// Developer test: names with a space and other letters, to be masked like the real ones.
+std::string MaskTestLine();
 
 // Opens Explorer with the zip selected.
 void ShowBugReport(const char* zip_path);

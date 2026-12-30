@@ -21,6 +21,7 @@
 #include "mod_check.h"
 #include "net.h"
 #include "seats.h"
+#include "shared_log.h"
 #include "version.h"
 
 namespace ddc {
@@ -107,6 +108,9 @@ void MaskIps(std::string* s) {
 
 bool IsHex(char c) { return IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
 
+char Lower(char c) { return (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c; }
+bool WordChar(char c) { return IsDigit(c) || (Lower(c) >= 'a' && Lower(c) <= 'z') || c == '_'; }
+
 // IPv6 (Tailscale hands these out): a run of hex digits and colons with at least
 // three colons. Clock times ("12:34:56.789") have two, so they are left alone.
 void MaskIpv6(std::string* s) {
@@ -120,7 +124,13 @@ void MaskIpv6(std::string* s) {
             size_t j = i;
             int colons = 0;
             while (j < n && (IsHex((*s)[j]) || (*s)[j] == ':')) colons += (*s)[j++] == ':';
-            if (colons >= 3) {
+            // "fe80::1": a short form has "::" between two colons' worth of digits. Not
+            // C++ names in the log ("Raid::Move"): those touch other letters, or hold no digit.
+            bool digit = false;
+            for (size_t k = i; k < j; ++k) digit = digit || IsDigit((*s)[k]);
+            const bool alone = (i == 0 || !WordChar((*s)[i - 1])) && (j >= n || !WordChar((*s)[j]));
+            const size_t dbl = s->find("::", i);
+            if (colons >= 3 || (digit && alone && dbl != std::string::npos && dbl < j)) {
                 r += "<ip>";
                 i = j;
                 continue;
@@ -134,9 +144,6 @@ void MaskIpv6(std::string* s) {
     }
     s->swap(r);
 }
-
-char Lower(char c) { return (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c; }
-bool WordChar(char c) { return IsDigit(c) || (Lower(c) >= 'a' && Lower(c) <= 'z') || c == '_'; }
 
 // Every occurrence of `from`, ignoring case, that is a whole word (or a whole
 // path, when `from` is one).
@@ -193,21 +200,63 @@ void MaskAccounts(std::string* s) {
     s->swap(r);
 }
 
+// DEVELOPER TEST ([diag] test_shared_log): a person and a PC with names this one has not.
+const wchar_t kTestHome[] = L"C:\\Users\\Zo\u00EB M\u00FCller-\u010Capek";
+const wchar_t kTestPc[] = L"B\u00DCRO PC";
+bool g_test_names = false;
+
 // What identifies the player: addresses, the Windows account and PC, the
 // configured host, Steam ids, e-mail. Run on every file that goes in.
-void Mask(std::string* s) {
-    char profile[MAX_PATH] = {};
-    if (GetEnvironmentVariableA("USERPROFILE", profile, sizeof(profile)) && profile[0]) {
-        ReplaceWord(s, profile, "<home>");
-        const char* leaf = strrchr(profile, '\\');
-        if (leaf && leaf[1]) ReplaceWord(s, leaf + 1, "<user>");
+
+// Every way a name can stand in a log: the Windows code page and UTF-8 (the game writes
+// both), and in other upper/lower case -- ReplaceWord folds only plain letters.
+void ReplaceName(std::string* s, const wchar_t* name, const char* to) {
+    if (!name || !name[0]) return;
+    wchar_t form[3][MAX_PATH] = {};
+    for (auto& f : form) wcsncpy_s(f, name, _TRUNCATE);
+    CharLowerW(form[1]);
+    CharUpperW(form[2]);
+    for (const auto& f : form) {
+        for (const UINT cp : {static_cast<UINT>(CP_UTF8), static_cast<UINT>(CP_ACP)}) {
+            char b[MAX_PATH * 4] = {};
+            if (WideCharToMultiByte(cp, 0, f, -1, b, sizeof(b), nullptr, nullptr) > 0) ReplaceWord(s, b, to);
+        }
     }
-    char user[256] = {};
-    DWORD n = sizeof(user);
-    if (GetUserNameA(user, &n) && user[0]) ReplaceWord(s, user, "<user>");
-    char pc[MAX_COMPUTERNAME_LENGTH + 1] = {};
-    n = sizeof(pc);
-    if (GetComputerNameA(pc, &n) && pc[0]) ReplaceWord(s, pc, "<pc>");
+}
+
+// A folder: as it is, with forward slashes, and in its short form ("JOHNDO~1").
+void ReplaceFolder(std::string* s, const wchar_t* dir, const char* to, const char* leaf_to) {
+    if (!dir || wcslen(dir) < 4) return;          // never a bare drive
+    wchar_t shortened[MAX_PATH] = {};
+    GetShortPathNameW(dir, shortened, MAX_PATH);
+    for (const wchar_t* d : {dir, static_cast<const wchar_t*>(shortened)}) {
+        if (!d[0]) continue;
+        wchar_t fwd[MAX_PATH] = {};
+        wcsncpy_s(fwd, d, _TRUNCATE);
+        for (wchar_t& c : fwd) if (c == L'\\') c = L'/';
+        ReplaceName(s, d, to);
+        ReplaceName(s, fwd, to);
+        const wchar_t* leaf = wcsrchr(d, L'\\');
+        if (leaf_to && leaf && leaf[1]) ReplaceName(s, leaf + 1, leaf_to);
+    }
+}
+
+void Mask(std::string* s) {
+    // Documents first: moved elsewhere (OneDrive, another drive) its path can name a
+    // company or a person the home folder does not.
+    wchar_t docs[MAX_PATH] = {}, profile[MAX_PATH] = {}, user[256] = {}, pc[MAX_COMPUTERNAME_LENGTH + 1] = {};
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, docs))) {
+        ReplaceFolder(s, docs, "<documents>", nullptr);
+    }
+    if (GetEnvironmentVariableW(L"USERPROFILE", profile, MAX_PATH)) ReplaceFolder(s, profile, "<home>", "<user>");
+    DWORD n = 256;
+    if (GetUserNameW(user, &n)) ReplaceName(s, user, "<user>");
+    n = MAX_COMPUTERNAME_LENGTH + 1;
+    if (GetComputerNameW(pc, &n)) ReplaceName(s, pc, "<pc>");
+    if (g_test_names) {
+        ReplaceFolder(s, kTestHome, "<home>", "<user>");
+        ReplaceName(s, kTestPc, "<pc>");
+    }
     // The host the player typed may be a name rather than a number.
     char exe[MAX_PATH], ini[MAX_PATH], host[256] = {};
     GetModuleFileNameA(nullptr, exe, MAX_PATH);
@@ -222,6 +271,12 @@ void Mask(std::string* s) {
     char pw[64] = {};
     GetPrivateProfileStringA("net", "password", "", pw, sizeof(pw), ini);
     if (pw[0]) ReplaceWord(s, pw, "<password>");
+    // Nor the Steam invite code (this version's and the older ones'): it lets a friend
+    // in as the password does.
+    for (const char* key : {"invite_code", "steam_invite_code"}) {
+        GetPrivateProfileStringA("net", key, "", pw, sizeof(pw), ini);
+        if (pw[0]) ReplaceWord(s, pw, "<invite code>");
+    }
     SecureZeroMemory(pw, sizeof(pw));
     MaskIps(s);
     MaskIpv6(s);
@@ -362,6 +417,16 @@ bool SaveBugReport(char* out, size_t cap) {
     // NOT the game's app.log: it carries the player's PlayFab account id (tied to
     // their Steam account), and nothing it says is needed to read ours.
     for (const char* leaf : kLeaves) AddFile(&files, exe_dir, leaf);
+    // The other players' logs, as their games sent them (shared_log.cpp).
+    for (int host = 1; host >= 0; --host) {
+        for (uint8_t p = 0; p < kMaxPlayers; ++p) {
+            char leaf[64], prev[72];
+            SharedLogLeaf(host != 0, p, leaf, sizeof(leaf));
+            sprintf_s(prev, "%s.prev", leaf);
+            AddFile(&files, exe_dir, leaf);
+            AddFile(&files, exe_dir, prev);
+        }
+    }
 
     char docs[MAX_PATH] = {};
     if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, docs))) {
@@ -384,6 +449,24 @@ bool SaveBugReport(char* out, size_t cap) {
     sprintf_s(out, cap, "%s", path);
     Logf("bug report: saved %s (%d files)", path, int(files.size()));
     return true;
+}
+
+void MaskPrivate(std::string* s) { Mask(s); }
+
+std::string MaskTestLine() {
+    g_test_names = true;
+    std::string out;
+    wchar_t lower[MAX_PATH] = {};
+    wcscpy_s(lower, kTestHome);
+    CharLowerW(lower);
+    for (const UINT cp : {static_cast<UINT>(CP_UTF8), static_cast<UINT>(CP_ACP)}) {
+        for (const wchar_t* w : {kTestHome, static_cast<const wchar_t*>(lower), kTestHome + 9, kTestPc}) {
+            char b[MAX_PATH * 4] = {};
+            WideCharToMultiByte(cp, 0, w, -1, b, sizeof(b), nullptr, nullptr);
+            out += "[" + std::string(b) + "]";
+        }
+    }
+    return out;
 }
 
 void ShowBugReport(const char* zip_path) {

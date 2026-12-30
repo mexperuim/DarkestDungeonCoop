@@ -1,4 +1,5 @@
 #include "log.h"
+#include "shared_log.h"
 
 #include <windows.h>
 #include <cstdarg>
@@ -123,6 +124,7 @@ std::string HideAddresses(const char* text) {
 void EmitLine(const char* ts, const char* text, bool detail) {
     fprintf(g_file, "[%s] %s\n", ts, text);
     fflush(g_file);
+    if (!detail) SharedLogLine(ts, text);
     if (g_con) {
         const std::string shown = HideAddresses(text);
         const Shade s = ShadeOf(text, detail);

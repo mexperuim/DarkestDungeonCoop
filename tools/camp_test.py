@@ -135,6 +135,7 @@ def camp():
     click("guest2", HERO["Reynauld"], SKILL[2], HERO["Painel"])
     expect("I'm not your hero" in log("guest2"), "a guest cannot use the host's hero")
     expect(len(re.findall(r"asked the host", log("guest"))) == 1, "a skill already used tonight is not asked for again")
+    time.sleep(6)          # the skills just used have played out
     click("host", SKILL[1])
     together(("guest", HERO["Painel"], SKILL[2], HERO["Dismas"]), ("guest2", HERO["Espec"], SKILL[3], HERO["Reynauld"]))
     click("host", HERO["Espec"])
@@ -173,6 +174,7 @@ def late():
     click("guest", HERO["Painel"], SKILL[2], HERO["Dismas"])
     expect(wait("host", r"camp: Player \d uses a camping skill", 15, 3), "three guest skills over a slow line")
     time.sleep(1)
+    time.sleep(6)          # the skills just used have played out
     click("host", SKILL[1])
     click("guest", SKILL[1], HERO["Dismas"])
     expect(wait("guest", "asked the host", 3, 2), "the guest asked once more")

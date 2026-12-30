@@ -347,7 +347,10 @@ bool CampPress(const void* event) {
 // A left press the gate stopped: say why, once per reason and turn (hero_say.h).
 // Not while loading or held for a player who is loading -- banners say those.
 void SayWhyBlocked() {
-    if (BarrierHolding() || GuestLoadHoldingImpl()) return;
+    if (BarrierHolding() || GuestLoadHoldingImpl()) {
+        LogV("input gate: a click was held back -- %s", BarrierHolding() ? "a player is loading" : "the join is running");
+        return;
+    }
     if (GuestFollowingImpl()) SayWhyIgnored(kIgnoredFollowing);
     else if (CurrentTurnInput() == TurnInput::Remote) SayWhyIgnored(kIgnoredOthersTurn);
 }

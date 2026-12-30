@@ -20,7 +20,7 @@ ROLES, do, log, wait, expect = t.ROLES, t.do, t.log, t.wait, t.expect
 
 def start(setup="altar", corridor="coNO", what="altar_of_light", flags=""):
     r = t.subprocess.run([t.PY, os.path.join(t.HERE, "coop.py"), "session", "--three", "--teams", "HHH", "--no-shot",
-                          "--setup", setup, "--host-flags", "hero_ai=2,test_item_outside=none", "--guest-flags", "hero_ai=2" + flags],
+                          "--setup", setup, "--host-flags", "hero_ai=2,test_item_outside=none", "--guest-flags", "hero_ai=2" + (flags or ",test_lag_ms=0")],
                          capture_output=True, text=True)
     if "session ready" not in r.stdout:
         raise SystemExit("no session:\n" + r.stdout[-400:])

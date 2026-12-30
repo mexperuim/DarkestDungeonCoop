@@ -68,6 +68,17 @@ def save_dir(role):
     return os.path.join(coop.COOP_ROOT, "joined", n, "profile_%d" % slot)
 
 
+def rest():
+    """The host rests. The Respite panel with its button is away while a skill plays out, so
+    this clicks as a person would: until the button is there. Says how many clicks it took."""
+    for n in range(1, 16):
+        click("host", REST)
+        if wait("guest", r"the host is breaking camp", 1.5):
+            print("        rested at click %d" % n)
+            return
+    expect(False, "the host could rest")
+
+
 def heroes(role):
     d = save_dir(role)
     t = dsave.load(os.path.join(d, "persist.roster.json"))
@@ -84,7 +95,7 @@ def heroes(role):
 def start(guest_flags=""):
     r = subprocess.run([PY, os.path.join(HERE, "coop.py"), "session", "--three", "--teams", "HHH", "--no-shot",
                         "--seed", "before_campfire", "--host-flags", "hero_ai=2,test_walk_speed=600,test_item_outside=firewood",
-                        "--guest-flags", "hero_ai=2,test_walk_speed=600" + guest_flags], capture_output=True, text=True)
+                        "--guest-flags", "hero_ai=2,test_walk_speed=600" + (guest_flags or ",test_lag_ms=0")], capture_output=True, text=True)
     if "session ready" not in r.stdout:
         raise SystemExit("no session:\n" + r.stdout[-400:])
     for g in ROLES[1:]:
@@ -130,7 +141,7 @@ def camp():
     expect("the host's own click came too late" in log("host"), "the host's second click after the guests spent the respite: refused")
     click("guest", REST)
     expect("phase 7" not in log("guest"), "a guest cannot end the camp")
-    click("host", REST)
+    rest()
     for r in ROLES:
         expect(wait(r, r"campfire screen CLOSED", 40), "%s: the camp ended" % r)
     time.sleep(5)
@@ -154,7 +165,7 @@ def camp():
 
 def late():
     """Rest appears only when nothing affordable is left: the respite (12) goes down to 2, the
-    guest asks for a skill of 2, and while that is on its way (4 s) the host spends the 2 and rests."""
+    guest asks for a skill of 2, and while that is on its way (4 s) the host spends the 2."""
     start(",test_lag_ms=4000")
     click("guest2", HERO["Espec"], SKILL[1], HERO["Dismas"])
     time.sleep(5)
@@ -165,9 +176,10 @@ def late():
     click("host", SKILL[1])
     click("guest", SKILL[1], HERO["Dismas"])
     expect(wait("guest", "asked the host", 3, 2), "the guest asked once more")
-    do("host", "click " + HERO["Espec"], "sleep 500", "click " + REST, "sleep 300")
+    click("host", HERO["Espec"])
     expect(wait("guest", r"did not use this player's camping skill", 15), "the late request got its no")
     print("        " + (re.findall(r"did not use this player's.*", log("guest")) or ["-"])[-1])
+    rest()
     for r in ROLES:
         expect(wait(r, r"campfire screen CLOSED", 60), "%s: the camp ended" % r)
     time.sleep(6)

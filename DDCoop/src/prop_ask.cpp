@@ -53,6 +53,7 @@ constexpr int kCurio = 0, kTrap = 2;                  // 1 is a door, 3 an obsta
 constexpr ptrdiff_t kArea_PropsBegin = 0x118, kArea_PropsEnd = 0x120;
 constexpr ptrdiff_t kRaid_CurrentHero = 0x438, kRaid_Battle = 0x4B20, kRaid_Area = 0x55D0;
 constexpr ptrdiff_t kRaid_PartyBegin = 0x08, kRaid_PartyEnd = 0x10;
+constexpr ptrdiff_t kRaid_CampPhase = 0x5118;
 constexpr ptrdiff_t kHero_ChosenSkill = 0x141C;
 
 enum Use : uint8_t { kByHand = 0, kWithItem = 1, kDisarm = 2 };
@@ -453,7 +454,8 @@ void PollPropAsk() {
         // A guest's screen shows its own hero, not the one that leads: whose items and skills
         // it sees is whose it can use. Looking at the others stays possible while something is
         // in reach (heroes can be clicked then).
-        if (Quiet(raid, display) && !Mine(At<uintptr_t>(raid, kRaid_CurrentHero)) && !InReach(raid, display)) {
+        // Not at the campfire: there a guest may look at any hero (camp_ask.cpp).
+        if (At<int>(raid, kRaid_CampPhase) == 0 && Quiet(raid, display) && !Mine(At<uintptr_t>(raid, kRaid_CurrentHero)) && !InReach(raid, display)) {
             if (const uintptr_t me = MyHero(raid)) SelectHero(raid, display, me);
         }
         // The party walked on, or a fight began: a curio window still open here closes, as with its X.

@@ -7,7 +7,7 @@
 <p align="center"><i>Ruin has come to our family... and this time, it brought friends.</i></p>
 
 <p align="center">
-DD Co-op v1.2.2 (beta) — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
+DD Co-op v1.3.0 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
 <a href="https://www.nexusmods.com/darkestdungeon/mods/2282">Download on Nexus Mods</a> ·
 <a href="dist/CHANGELOG.md">Changelog</a> ·
 <a href="dist/README.md">Player guide</a> ·
@@ -32,8 +32,8 @@ The host puts each player on a team:
   this team the game plays the monsters as usual.
 - **Spectators** — watch.
 
-So co-op and PvP are the same mod with different teams. This is a beta: expect rough edges, and
-please report them.
+So co-op and PvP are the same mod with different teams. Please report any problems
+you run into.
 
 ## Hero vs Monster PvP
 
@@ -217,7 +217,7 @@ saves are exactly as you left them.
 
 ## Known Issues
 
-- This is a beta. Combat desyncs still happen occasionally: if the Sync section shows red, press
+- Combat desyncs still happen occasionally: if the Sync section shows red, press
   FIX DESYNC.
 - Guests can't click most menus outside fights, by design: it keeps their game from drifting from
   the host's. If a guest is stuck on a screen, press F10.
@@ -255,16 +255,23 @@ When they reconnect, every game waits until they are back in, and they get their
 
 ## Changelog
 
-**v1.2.2 (beta)** — every player needs this version.
+**v1.3.0** — every player needs this version.
+- Fixed: guests crashed when the party retreated twice from the same room.
+- Fixed: a hero's skills changed during an expedition only changed for the host.
+- Fixed: in the Hamlet the other players could run ahead of the host after a click the host's game ignored.
+- Your hero says "Your turn!" (and the taskbar flashes); it also says why a click was held back.
+- The panel says when a newer version is out.
+
+**v1.2.2** — every player needs this version.
 - Fixed: after the host answered an Embark warning ("continue without a full contingent?"), the other
   players stayed a screen behind and could end up with a different party.
 
-**v1.2.1 (beta)** — every player needs this version.
+**v1.2.1** — every player needs this version.
 - Safer connections: the host checks what other players send; Steam invites no longer carry your password.
 - Fixed: a hero at Death's Door could live on one screen and die on another at the start of their turn.
 - The host's Hamlet waits while the other players load in, so nothing changes before they arrive.
 
-**v1.2.0 (beta)** — every player needs this version.
+**v1.2.0** — every player needs this version.
 - Join through Steam: no VPN, no port forwarding.
 - Up to 8 players; anyone after the fourth joins as a Spectator.
 - Guests can use items on their own heroes outside fights.

@@ -1143,6 +1143,20 @@ void ApplyPendingMove() {
         // Before the move, as the engine's own travel request does.
         TurnCorridorLikeTheEngine(CurrentArea(), target);
 
+        // "WHERE THE PARTY CAME FROM" -- the write the driven move was missing
+        // (2026-12-29). Both engine travel paths set Raid+0x55D8 to the index of
+        // the area being left, right before Raid_MoveToArea; the retreat walks the
+        // party out to that area. Without it a guest kept the area from one move
+        // earlier: after a retreat its engine walked to rooO while the host's
+        // walked to coOP, and the SECOND retreat from that room crashed every guest
+        // (Darkest+0x607A72, the dungeon view's stale prop list; 11-10 and today).
+        const uintptr_t leaving = CurrentArea();
+        int32_t leaving_index = 0;
+        if (leaving && SafeCopy(leaving + off::kArea_Index, &leaving_index, sizeof(leaving_index)) &&
+            !IsBadWritePtr(reinterpret_cast<void*>(raid + off::kRaid_CameFromIndex), 4)) {
+            *reinterpret_cast<volatile int32_t*>(raid + off::kRaid_CameFromIndex) = leaving_index;
+        }
+
         move(raid, target);
 
         // The party's tile coordinates within the area, copied from the target

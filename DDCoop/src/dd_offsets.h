@@ -229,6 +229,12 @@ constexpr ptrdiff_t kRaid_CurrentArea        = 0xABA * 8;   // 0x55D0
 //     raid+0x5646  = 1
 constexpr ptrdiff_t kArea_PrepareResolve     = 0x5A2FA0;
 constexpr ptrdiff_t kArea_Prepare            = 0x618340;
+// "Where the party came from": the index of the area it left. Both of the engine's
+// travel paths set it to *(current area + 0x18) right before Raid_MoveToArea
+// (FUN_1407648c0, build 6AE4C882); the retreat walks the party out to that area
+// (CampaignPartyRetreat reads Raid[0xABB]). Found 2026-12-29.
+constexpr ptrdiff_t kRaid_CameFromIndex      = 0x55D8;
+constexpr ptrdiff_t kArea_Index              = 0x18;
 constexpr ptrdiff_t kRaid_PartyTileX         = 0x55DC;
 constexpr ptrdiff_t kRaid_PartyTileFlag      = 0x5646;
 // The step AFTER the move that both UI handlers make and the driven move did
@@ -358,6 +364,18 @@ constexpr ptrdiff_t kDarkest_SaveDirectory       = 0xF88;
 // too, which is what the monster-side target UI will need. +0x4128 mirrors it
 // and +0x1770/+0x1778 look like the previous values.
 constexpr ptrdiff_t kRaidDisplay_HoveredActor = 0x1780;
+
+// HERO SPEECH (2026-12-29, hero_say.cpp). The game's own bark: RaidDisplay's
+// float Bark(RaidDisplay*, Actor*, const char* key, bool skip_key_check,
+// bool p5, const BarkParams* p6) queues a speech bubble over the actor and
+// returns how long it shows. Found from its callers' string keys
+// ("str_combat_wastingtime" at 0x5B3A65 passes skip=1, p5=1). The key becomes
+// text through the localized-string map (std::map<uint hash, char[0x200]>,
+// hash = h*0x35 + c over the key); the map's insert-or-get is what the lookup
+// itself calls for a missing key ("error_not_localized", 0x440F44).
+constexpr ptrdiff_t kRaidDisplay_Bark  = 0x770CF0;
+constexpr ptrdiff_t kStrings_InsertGet = 0x441920;
+constexpr ptrdiff_t kGlobal_StringMap  = 0x2A996B8;
 
 // The single entry point of the hero panel-show sequence.
 //

@@ -126,6 +126,26 @@ def hound(point):
     print("setup: Buci in Painel's place, Dog Treats for the holy water")
 
 
+def string_hash(text):
+    """The engine's id hash (h * 0x35 + c, 32 bits, signed as saved): town event ids are kept
+    this way (checked 2026-12-29: the hamlet point's stage_coach_bonus_recruits, the_lights)."""
+    h = 0
+    for c in text.encode("latin-1"):
+        h = (h * 0x35 + c) & 0xFFFFFFFF
+    return h - (1 << 32) if h & 0x80000000 else h
+
+
+def cove_event(point):
+    """The Hamlet with this week's town event 'embark_party_buff_cove_buff' (the Cove party's
+    embark buffs: resolve XP, damage): do those bonuses reach the first fight the same on every
+    game? A 4-byte id the game writes itself, in place."""
+    town = Save(os.path.join(point, "persist.town_event.json"))
+    f = dsave.find(town.tree, "current_result_event_id")[0]
+    dsave.write_number(town.buf, f, string_hash("embark_party_buff_cove_buff"), "i")
+    town.save()
+    print("setup: this week's town event is embark_party_buff_cove_buff")
+
+
 SETUPS = {
     # name: (base save point, edit, what it is for)
     "deathsdoor": ("beginning_dungeon", deathsdoor,
@@ -134,6 +154,8 @@ SETUPS = {
                  "the Cove party at 99 stress: resolve checks (affliction or virtue) in the first fight"),
     "hound": ("beginning_dungeon", hound,
               "Buci the Houndmaster in the Cove party, with Dog Treats"),
+    "cove_event": ("hamlet", cove_event,
+                   "the Hamlet with the Cove embark-buff town event: its bonuses on every game"),
 }
 
 

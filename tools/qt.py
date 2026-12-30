@@ -23,19 +23,21 @@ import sys
 import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rig  # noqa: E402  (where the game installs are)
+import shot  # noqa: E402  (which install sits in which seat)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEV = os.path.dirname(HERE)
 PY = sys.executable
 COMMON = rig.COMMON
-LOGS = {
-    "host": COMMON + r"\DarkestDungeon2\_windows\win64\ddcoop-host.log",
-    "guest": COMMON + r"\DarkestDungeon\_windows\win64\ddcoop-guest.log",
-    "guest2": COMMON + r"\DarkestDungeon3\_windows\win64\ddcoop-guest.log",
-    "guest3": COMMON + r"\DarkestDungeon4\_windows\win64\ddcoop-guest.log",
-}
-INSTALL_OF = {"host": "DarkestDungeon2", "guest": "DarkestDungeon", "guest2": "DarkestDungeon3",
-              "guest3": "DarkestDungeon4"}
+# Which install sits in which seat comes from the installs' own ddcoop.ini ([coop]
+# harness_seat / role), as coop.py reads it -- never a fixed list (2026-12-29: the
+# first guest moved off DarkestDungeon, which is also the user's own Steam install).
+SEATS = shot.installs_by_role()
+INSTALL_OF = {r: os.path.basename(SEATS[r]) for r in ("host", "guest", "guest2", "guest3")
+              if r in SEATS}
+LOGS = {r: os.path.join(SEATS[r], "_windows", "win64",
+                        "ddcoop-%s.log" % ("host" if r == "host" else "guest"))
+        for r in INSTALL_OF}
 OUT = os.path.join(DEV, "research", "qt_" + time.strftime("%Y-%m-%d"))
 AI = "hero_ai=2,test_walk_speed=600"
 
@@ -165,6 +167,12 @@ TESTS = [
          passes=[("guest", r"inventory layout: TEST -- moved"), ("guest", INV_MATCH, 0)], budget=180),
     Test("fight", "3 players HHM, the first Cove fight played by the hero AI, same on every game",
          start="fight", passes=[("host", r"battle over")], budget=420, post=check_fight_logs),
+    Test("skill_swap", "the host swaps one of the lead hero's equipped skills before the first fight "
+         "(the game's own toggle); every guest gets the same skills (SkillSelect, protocol 63), then the fight",
+         start="fight", host="test_skill_swap=1",
+         passes=[("host", r"skills: TEST -- swapped"), ("guest", r"now has the host's skills here too"),
+                 ("guest2", r"now has the host's skills here too"), ("host", r"battle over")], budget=420,
+         post=check_fight_logs),
     Test("deathsdoor", "setup deathsdoor (the Cove party at 1 HP, tools/setups.py): every game starts the "
          "first fight with the edited save; heroes at Death's Door, same on every game",
          start="fight", setup="deathsdoor",
@@ -185,6 +193,16 @@ TESTS = [
          setup="hound", first_guest="test_item_outside=dog_treats,fight_item_hero=Buci",
          passes=[("guest", r"item sync: TEST -- tried dog_treats"), ("guest2", r"item sync: used dog_treats")],
          budget=180),
+    Test("item_refused", "a guest's Dog Treats request the host refuses (test flag): the host tells "
+         "that guest, whose hero says why (ItemRefused, protocol 62)",
+         setup="hound", host="test_refuse_items=1", first_guest="test_item_outside=dog_treats,fight_item_hero=Buci",
+         passes=[("host", r"item sync: TEST -- refusing dog_treats from Player 2"),
+                 ("guest", r"say: \"Couldn't use dog treats: we have none left\.\" shown")],
+         budget=180),
+    Test("item_not_mine", "a guest tries Dog Treats on a hero the host plays: its own game refuses, "
+         "and the hero says why", setup="hound",
+         first_guest="test_item_outside=dog_treats,fight_item_hero=Reynauld",
+         passes=[("guest", r"say: \"Couldn't use dog treats: I'm not your hero\.\" shown")], budget=180),
     Test("foreign_move", "a guest sends one move for a unit it does not own; the host refuses it "
          "(security: the ownership check fires) and the fight goes on", start="fight",
          first_guest="test_foreign_move=1",
@@ -209,6 +227,15 @@ TESTS = [
                  ("guest", r"same screen as the host's again", 1),
                  ("guest2", r"on the quest map and the host's on the provisions -- pressing"),
                  ("guest2", r"same screen as the host's again", 3)]),
+    Test("hamlet_ignored_click", "Hamlet: a host click its own game ignores (mclick) sends the guests to "
+         "the estate map alone; the host's next click parts them, its Embark brings them back",
+         seed="hamlet",
+         host_input=[(12, "mclick 640 673"), (4, "move 300 660"), (0, "move 330 672"),
+                     (0, "click 335 673"), (4, "click 640 673")],
+         passes=[("guest", r"this game shows the quest map and the host's shows the town view"),
+                 ("guest2", r"this game shows the quest map and the host's shows the town view"),
+                 ("host", r"Player 2 follows the host's screen again"),
+                 ("host", r"Player 3 follows the host's screen again")], budget=180),
     Test("embark", "Hamlet: embark with a warning; guests follow the host's answer", seed="hamlet",
          host="test_embark_warning=1", guests="test_embark_warning=1",
          passes=[("guest", r"hamlet: the host's Embark gave this game a warning|Embark warning .* was not shown"),

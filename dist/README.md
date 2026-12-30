@@ -1,9 +1,7 @@
-# Darkest Dungeon Co-op v1.2.2 (beta test)
+# Darkest Dungeon Co-op v1.3.0
 
-> **This is a beta test build.** It has been played as several windows on one PC,
-> not yet between separate PCs, and most of it is new. Expect rough edges. See
-> *Known limits* and *If something goes wrong* below — logs from every player are
-> the most useful thing you can send.
+> Mostly tested as several windows on one PC. See *Known limits* and *If something
+> goes wrong* below — logs from every player are the most useful thing you can send.
 
 Up to eight players, one campaign. The **host** owns the campaign: it walks the
 party, opens curios, camps, retreats and runs the Hamlet. Everyone else's game
@@ -203,6 +201,12 @@ and **they get their own heroes back**.
   the guest's panel says **MOD MISMATCH** and names it. Enable mods *before*
   starting a session.
 - Recommended: add `-skiptutorial` to the game's Steam launch options.
+- **Your turn:** your hero says "Your turn!" and the taskbar flashes when it's
+  your turn in a fight (switch either off in the panel, under *Battle*). When the
+  mod holds back a click, your hero says why.
+- **Updates:** the panel's title says when a newer DD Co-op is out. The mod asks
+  GitHub once at start and sends nothing about you; `update_check=0` under
+  `[ui]` in `ddcoop.ini` turns it off.
 - **To play your own (non-co-op) campaigns**, remove `dbghelp.dll`; put it back
   for co-op. While the mod is installed the game only sees co-op campaigns.
 

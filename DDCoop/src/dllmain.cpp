@@ -16,6 +16,8 @@
 #include "effect_sync.h"
 #include "item_sync.h"
 #include "autolaunch.h"
+#include "hero_say.h"
+#include "update_check.h"
 #include "game_version.h"
 #include "version.h"
 #include "seats.h"
@@ -70,6 +72,10 @@ namespace {
 ddc::RttiIndex g_rtti;
 ddc::Resolver g_resolver;
 HMODULE g_real_dbghelp = nullptr;
+// The co-op connection start-up asks for, made once start-up is whole.
+bool g_start_net = false;
+unsigned short g_start_port = 0;
+char g_start_ip[64] = {};
 
 void GameDirFile(char* out, size_t n, const char* leaf) {
     GetModuleFileNameA(nullptr, out, static_cast<DWORD>(n));
@@ -146,6 +152,7 @@ DWORD WINAPI InitThread(LPVOID) {
             ddc::Logf("GAME BUILD NOT SUPPORTED -- every game hook stays off, saves are "
                       "not redirected, and the panel says why. Nothing else runs");
             ddc::InstallOverlay(1);
+            ddc::NetSetModReady(false);
             return 0;
         }
     }
@@ -165,6 +172,7 @@ DWORD WINAPI InitThread(LPVOID) {
 
     if (!g_rtti.Build()) {
         ddc::Logf("FATAL: RTTI index failed to build");
+        ddc::NetSetModReady(false);
         return 0;
     }
 
@@ -194,8 +202,11 @@ DWORD WINAPI InitThread(LPVOID) {
         // A game started (or restarted) from a Steam invite dials the Steam relay
         // instead, once Steam is up -- never the address in the ini.
         ddc::InstallSteamLink();
+        // Not yet: at the end of start-up, once the mod is whole (NetSetModReady).
         if (!ddc::SteamJoinPendingAtStartup()) {
-            ddc::NetStart(static_cast<unsigned short>(IniInt("net", "port", 27351)), ip);
+            g_start_net = true;
+            g_start_port = static_cast<unsigned short>(IniInt("net", "port", 27351));
+            strcpy_s(g_start_ip, ip);
         }
     }
 
@@ -224,6 +235,12 @@ DWORD WINAPI InitThread(LPVOID) {
     // after it. The IAT patch itself is harmless earlier, but until the states
     // are resolved the gate reports NotDeciding and blocks nothing anyway.
     ddc::InstallOverlay(IniInt("ui", "overlay", 1));
+    {
+        char ini[MAX_PATH];
+        GameDirFile(ini, sizeof(ini), "ddcoop.ini");
+        ddc::LoadTurnAlertSettings(ini);
+        ddc::StartUpdateCheck(ini);
+    }
     ddc::InstallScreenshot(IniInt("diag", "screenshot", 0));
     ddc::InstallRemoteInput(IniInt("diag", "remote_input", 0));
 
@@ -371,13 +388,25 @@ DWORD WINAPI InitThread(LPVOID) {
 
     // The frame loop: every per-frame job of the mod. Not switchable -- without it
     // nothing else runs (it used to sit behind [probe] mp_probe).
+    bool whole = false;
     if (g_resolver.module_base() || g_resolver.Init()) {
-        ddc::InstallFrameHook(g_resolver);
+        whole = ddc::InstallFrameHook(g_resolver);
     } else {
         ddc::Logf("resolver failed to initialise -- the frame hook is not installed and the "
                   "mod cannot run");
     }
 
+    if (whole && IniInt("diag", "test_startup_partial", 0)) {   // tests only
+        ddc::Logf("start-up: TEST -- acting as if start-up stopped part-way");
+        whole = false;
+    }
+    ddc::NetSetModReady(whole);
+    if (!whole) {
+        ddc::Logf("START-UP STOPPED PART-WAY -- co-op stays off in this game (no hosting, no "
+                  "joining): a half-installed mod would only desync. Restart the game");
+    } else if (g_start_net) {
+        ddc::NetStart(g_start_port, g_start_ip);
+    }
     ddc::Logf("init complete");
     return 0;
 }

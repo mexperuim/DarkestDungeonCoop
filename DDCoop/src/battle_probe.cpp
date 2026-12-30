@@ -61,6 +61,7 @@
 #include "player_monster.h"
 #include "net.h"
 #include "brain_cooldowns.h"
+#include "hero_say.h"
 #include "resolve.h"
 #include "rng_probe.h"
 #include "rtti.h"
@@ -2718,6 +2719,17 @@ void PollBattleState() {
                 Logf("   turn belongs to [%d] %s (%s) -> %s", cur->index,
                      cur->name[0] ? cur->name : "?", cur->is_hero ? "hero" : "monster",
                      ControllerName(cur->controller));
+            }
+            // TURN ALERT (hero_say.h): this player's turn, with others connected.
+            // Keyed by the decision clock: the clock moves with each action, so
+            // the target-selection state of the same turn says nothing twice.
+            if (cur && strcmp(name, "bs_turn_select_skill") == 0) {
+                const unsigned turn_key = static_cast<unsigned>(g_doattack_calls) * 16u +
+                                          static_cast<unsigned>(cur->index & 15) + 1u;
+                NoteTurn(cur->actor, ActorSeat(*cur), turn_key);
+                if (NetPeerConnected() && cur->controller == Controller::Local) {
+                    TurnAlert(cur->actor, turn_key);
+                }
             }
             // THE TURN ORDER, whenever it changes: every actor in initiative order
             // with its stun value. Two co-op fights have parted with identical

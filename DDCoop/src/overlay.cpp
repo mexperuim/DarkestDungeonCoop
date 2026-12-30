@@ -12,6 +12,8 @@
 #include "ini_gate.h"
 #include "resync.h"
 #include "autolaunch.h"
+#include "hero_say.h"
+#include "update_check.h"
 #include "coop_slots.h"
 #include "dlc_check.h"
 #include "game_version.h"
@@ -1053,6 +1055,13 @@ void DrawVersionBanner() {
     DrawNotice("##coop_version", ImVec4(1.0f, 0.55f, 0.45f, 1.0f),
                "VERSION MISMATCH: NOT CONNECTED", why,
                "Update both games to the same DD Co-op release, then connect again.");
+    char newer[24] = {};
+    if (NewerVersionOut(newer, sizeof(newer))) {
+        // The notice takes no clicks; the panel has the button.
+        ImGui::Begin("##coop_version");
+        ImGui::TextDisabled("DD Co-op %s is out -- the co-op panel (F9) has the download.", newer);
+        ImGui::End();
+    }
 }
 
 void DrawStatusPanel() {
@@ -1062,10 +1071,20 @@ void DrawStatusPanel() {
     // Nothing ever unfolds it by itself (user, 2026-12-07: it "keeps popping out
     // in the middle of the fight and blocking half the screen").
     ImGui::SetNextWindowCollapsed(true, ImGuiCond_Once);
-    if (!ImGui::Begin("DD Co-op " DDCOOP_VERSION "###DDCoop", nullptr,
-                      ImGuiWindowFlags_AlwaysAutoResize)) {
+    // A newer version is said in the title too: the panel is usually folded.
+    char newer[24] = {};
+    const bool update = NewerVersionOut(newer, sizeof(newer));
+    char title[96] = {};
+    sprintf_s(title, "DD Co-op " DDCOOP_VERSION "%s###DDCoop", update ? " - update available" : "");
+    if (!ImGui::Begin(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
+    }
+    if (update) {
+        ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.35f, 1.0f),
+                           "DD Co-op %s is out. Every player needs the same version.", newer);
+        if (ImGui::Button("Get it (Nexus Mods)", ImVec2(220, 0))) OpenDownloadPage();
+        ImGui::Separator();
     }
 
     const Role role = CurrentRole();
@@ -1295,6 +1314,11 @@ void DrawStatusPanel() {
 
     if (ImGui::CollapsingHeader("Battle")) {
         ImGui::Text("Turn: %s", TurnOwnerText());
+        // TURN ALERTS (hero_say.h): when it is this player's turn.
+        bool bark = TurnBarkOn();
+        if (ImGui::Checkbox("My hero says \"Your turn!\"", &bark)) SetTurnBark(bark);
+        bool flash = TurnFlashOn();
+        if (ImGui::Checkbox("Flash the taskbar on my turn", &flash)) SetTurnFlash(flash);
         ImGui::Text("Gate timeouts: %lu", GateTimeouts());
         ImGui::BeginDisabled(true);
         ImGui::Button("PASS TURN TO PARTNER", ImVec2(220, 0));

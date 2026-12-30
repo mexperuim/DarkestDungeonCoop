@@ -52,6 +52,7 @@
 #include "remote.h"
 #include "sync_barrier.h"
 #include "overlay.h"
+#include "hero_say.h"
 
 namespace ddc {
 namespace {
@@ -329,6 +330,14 @@ bool ShouldBlock() {
     return true;
 }
 
+// A left press the gate stopped: say why, once per reason and turn (hero_say.h).
+// Not while loading or held for a player who is loading -- banners say those.
+void SayWhyBlocked() {
+    if (BarrierHolding() || GuestLoadHoldingImpl()) return;
+    if (GuestFollowingImpl()) SayWhyIgnored(kIgnoredFollowing);
+    else if (CurrentTurnInput() == TurnInput::Remote) SayWhyIgnored(kIgnoredOthersTurn);
+}
+
 int HookPollEvent(void* event) {
     if (!g_original) return 0;
 
@@ -350,6 +359,29 @@ int HookPollEvent(void* event) {
     // that spot let the panel take it, stayed on the town view while the host went
     // into the Stage Coach, and reloaded when the host recruited (2026-10-25).
     if (event && RemoteNextEvent(event)) {
+        if (RemoteLastWasMirrorOnly()) {      // "mclick" (tests only)
+            HamletMirrorHostEvent(event);
+            return HookPollEvent(event);
+        }
+        // A "gclick" (tests only) is judged as a player's click would be.
+        static bool gated_press_blocked = false;
+        if (RemoteLastWasGated()) {
+            unsigned type = 0;
+            memcpy(&type, event, sizeof(type));
+            bool drop = false;
+            if (type == kSdlMouseButtonDown) {
+                gated_press_blocked = ShouldBlock();
+                if (gated_press_blocked) SayWhyBlocked(); else ClickAccepted();
+                drop = gated_press_blocked;
+            } else if (type == kSdlMouseButtonUp) {
+                drop = gated_press_blocked;
+                gated_press_blocked = false;
+            }
+            if (drop) {
+                ++g_blocked;
+                return HookPollEvent(event);   // read on: the real queue, or the next step
+            }
+        }
         if (RemoteLastWasMirror() || !OverlayHandleEvent(event)) {
             HamletMirrorHostEvent(event);    // a scripted host (the harness) counts too
             return 1;
@@ -443,6 +475,14 @@ int HookPollEvent(void* event) {
         }
 
         const bool block = ShouldBlock();
+
+        // SAY WHY (hero_say.h): a left press the player made that was ignored.
+        if (type == kSdlMouseButtonDown) {
+            unsigned char btn = 0;
+            memcpy(&btn, static_cast<char*>(event) + kMouseEventButtonOffset, 1);
+            if (btn == 1 && !block) ClickAccepted();
+            else if (btn == 1) SayWhyBlocked();
+        }
 
         if (!block) {
             // Record the press so its release is treated the same way, even if

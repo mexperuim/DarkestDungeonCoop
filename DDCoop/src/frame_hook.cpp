@@ -41,6 +41,7 @@
 #include "seats.h"
 #include "effect_sync.h"
 #include "item_sync.h"
+#include "skill_select.h"
 #include "crashinfo.h"
 #include "camp_probe.h"
 
@@ -125,6 +126,8 @@ void __fastcall TickDetour(uintptr_t self, float dt) {
     PollItemSync();
     CrashStep("mod: PollEffectSync");
     PollEffectSync();
+    CrashStep("mod: PollSkillSelect");
+    PollSkillSelect();
     CrashStep("between frames (the engine drawing, input, sound)");
 }
 

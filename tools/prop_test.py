@@ -18,9 +18,9 @@ import camp_test as t  # noqa: E402  (the same three games, clicks and checks)
 ROLES, do, log, wait, expect = t.ROLES, t.do, t.log, t.wait, t.expect
 
 
-def start(setup="altar", corridor="coNO", what="altar_of_light", flags=""):
+def start(setup="altar", corridor="coNO", what="altar_of_light", flags="", host=""):
     r = t.subprocess.run([t.PY, os.path.join(t.HERE, "coop.py"), "session", "--three", "--teams", "HHH", "--no-shot",
-                          "--setup", setup, "--host-flags", "hero_ai=2,test_item_outside=none", "--guest-flags", "hero_ai=2" + (flags or ",test_lag_ms=0")],
+                          ] + (["--setup", setup] if setup else []) + ["--host-flags", "hero_ai=2,test_item_outside=none" + host, "--guest-flags", "hero_ai=2" + (flags or ",test_lag_ms=0")],
                          capture_output=True, text=True)
     if "session ready" not in r.stdout:
         raise SystemExit("no session:\n" + r.stdout[-400:])
@@ -131,14 +131,39 @@ def disarm():
     same_after("after the trap")
 
 
+def loot(what="secret_stash", setup="stash", clicks=None):
+    """A curio with loot, and nobody touches the host: its loot window comes up, the host takes
+    it (test_take_loot), and every game ends with the same pack."""
+    start(setup, what=what, host=",test_take_loot=1")
+    do("host", "save", "sleep 1200")
+    before = pack("host")
+    t.click("guest", *(clicks or (PAINEL, THING, HAND)))
+    expect(wait("host", r"prop: Player 2: Painel uses", 6), "Player 2's Painel searches the %s" % what)
+    expect(wait("host", "the host has Reynauld selected again", 25), "the host has its own hero back once the loot is taken")
+    for g in ("guest", "guest2"):
+        expect(wait(g, "is used up here too", 8), "%s: it looks used" % g)
+    time.sleep(3)
+    for r in ROLES:
+        do(r, "save", "sleep 1200")
+    p, h = {r: pack(r) for r in ROLES}, {r: t.heroes(r) for r in ROLES}
+    print("        before %s\n        after  %s" % (before, p["host"]))
+    expect(p["host"] == p["guest"] == p["guest2"], "the same pack on every game" + ("" if p["host"] == p["guest"] == p["guest2"] else ": %s" % p))
+    expect(h["host"] == h["guest"] == h["guest2"], "health, stress and buffs the same on every game")
+
+
+def crate():
+    """No window: the click on it is the choice."""
+    loot("crate", "crate", (PAINEL, "675 405"))
+
+
 TRAP = "lurker"
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "hand"
     if which == "go":
-        start(*(("trap", "coNO", TRAP) if "trap" in sys.argv else ()))
+        start(*{"trap": ("trap", "coNO", TRAP), "stash": ("stash", "coNO", "secret_stash"), "crate": ("crate", "coNO", "crate")}.get(sys.argv[-1], ()))
         sys.exit(0)
     try:
-        {"pack": pack_item, "hand": hand, "item": item, "both": both, "gone": gone, "disarm": disarm}[which]()
+        {"loot": loot, "crate": crate, "pack": pack_item, "hand": hand, "item": item, "both": both, "gone": gone, "disarm": disarm}[which]()
         for role in ROLES:
             for pat in ("ACCESS_VIOLATION", "DESYNC @", "raised an exception", "STALL:"):
                 if pat in log(role):

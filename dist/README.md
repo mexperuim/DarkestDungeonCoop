@@ -1,4 +1,4 @@
-# Darkest Dungeon Co-op v1.4.0
+# Darkest Dungeon Co-op v1.5.0
 
 > Mostly tested as several windows on one PC. See *Known limits* and *If something
 > goes wrong* below — logs from every player are the most useful thing you can send.
@@ -167,8 +167,18 @@ IP to see them) and in the log window.
 - **Host:** play normally. Outside fights everything is yours to do.
 - **On Heroes (guest):** on your hero's turn, play it as you would in single
   player — skills, moving, passing, and items from the party's inventory on
-  that hero. Nothing else is yours: other players' heroes, items outside a
-  fight, retreating, walking, curios and camping all belong to the host.
+  that hero. Other players' heroes, walking, doors,
+  obstacles, retreating and resting belong to the host.
+- **Guests, outside fights, with your own heroes:**
+  - *At a campfire:* click your hero, then a camping skill, then who it is for.
+  - *Curios:* when the party stands at one, click it, then the hand or (right click)
+    an item from the pack. Click your hero first to choose who does it.
+  - *Traps you have scouted:* click the trap to have your hero disarm it.
+  - *Items:* right-click one in the pack to use it on your selected hero.
+
+  Your game asks the host's game, which does it once for everyone. If it can't be
+  done, your hero says why. Loot is still the host's to take. The host can switch
+  camping skills, or curios and traps, off in the panel under *Teams*.
 - **On Monsters:** when it's one of your monsters' turns, press **1–4** to pick
   a skill, then click a hero (or press 1–4) to pick the target. The panel on
   the left lists your monsters and what each skill can reach.

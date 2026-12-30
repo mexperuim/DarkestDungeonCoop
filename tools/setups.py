@@ -146,19 +146,22 @@ def cove_event(point):
     print("setup: this week's town event is embark_party_buff_cove_buff")
 
 
-def altar(point):
-    """An Altar of Light in the first corridor (coNO, one step from the start room, no fight):
-    by hand it always gives a damage buff to the hero who uses it, with holy water a stronger
-    one. The curio's id is a 4-byte value in the map, in place."""
+def curio(name):
+    """This curio in the first corridor (coNO, one step from the start room, no fight), where a
+    discarded pack stood. The curio's id is a 4-byte value in the map, in place."""
+    return lambda point: put_curio(point, name)
+
+
+def put_curio(point, name):
     m = Save(os.path.join(point, "persist.map.json"))
     old = string_hash("discarded_pack")
     spots = {f["abs"]: f for area in dsave.find(m.tree, "coNO") for tile in dsave.find(area, "tile1")
              for f in dsave.find(tile, "curio_prop") if dsave.value(f) == old}
     if len(spots) != 1:
         raise SystemExit("setup: expected one curio in coNO, found %d" % len(spots))
-    dsave.write_number(m.buf, list(spots.values())[0], string_hash("altar_of_light"), "i")
+    dsave.write_number(m.buf, list(spots.values())[0], string_hash(name), "i")
     m.save()
-    print("setup: an Altar of Light stands in coNO")
+    print("setup: %s stands in coNO" % name)
 
 
 def trap(point):
@@ -187,7 +190,9 @@ SETUPS = {
     "hound": ("beginning_dungeon", hound,
               "Buci the Houndmaster in the Cove party, with Dog Treats"),
     "trap": ("beginning_dungeon", trap, "a known trap one step from the start"),
-    "altar": ("beginning_dungeon", altar, "a curio with a sure effect one step from the start"),
+    "altar": ("beginning_dungeon", curio("altar_of_light"), "a curio with a sure effect one step from the start"),
+    "stash": ("beginning_dungeon", curio("secret_stash"), "a curio with a window and sure loot"),
+    "crate": ("beginning_dungeon", curio("crate"), "a curio without a window, mostly loot"),
     "cove_event": ("hamlet", cove_event,
                    "the Hamlet with the Cove embark-buff town event: its bonuses on every game"),
 }

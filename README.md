@@ -7,7 +7,7 @@
 <p align="center"><i>Ruin has come to our family... and this time, it brought friends.</i></p>
 
 <p align="center">
-DD Co-op v1.4.0 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
+DD Co-op v1.5.0 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
 <a href="https://www.nexusmods.com/darkestdungeon/mods/2282">Download on Nexus Mods</a> ·
 <a href="dist/CHANGELOG.md">Changelog</a> ·
 <a href="dist/README.md">Player guide</a> ·
@@ -159,8 +159,9 @@ Player 2 commands every monster in the fight:
 
 <p align="center"><img src="docs/images/heroes-3.webp" alt="Player 2 moved to Monsters" width="420"></p>
 
-**6. Play.** The host plays normally: walking, curios, camping, retreating and the Hamlet are all
-the host's. Guests act on their own units in fights. While it is someone else's turn your input is
+**6. Play.** The host plays normally: walking, doors, resting, retreating, loot and the Hamlet are the
+host's. Guests act on their own units in fights, and outside fights use their own heroes' camping skills,
+curios, scouted traps and items. While it is someone else's turn your input is
 held, however long they take.
 
 ## Connecting Over the Internet
@@ -219,7 +220,8 @@ saves are exactly as you left them.
 
 - Combat desyncs still happen occasionally: if the Sync section shows red, press
   FIX DESYNC.
-- Guests can't click most menus outside fights, by design: it keeps their game from drifting from
+- Outside fights, guests can use their own heroes' camping skills, curios, scouted traps and items, but most menus
+  stay the host's, by design: it keeps their game from drifting from
   the host's. If a guest is stuck on a screen, press F10.
 - Manually installed mods only work if every player has them. Workshop mods are checked for you.
 - Big overhauls and new-map mods are untested.
@@ -254,6 +256,11 @@ When they reconnect, every game waits until they are back in, and they get their
 **Can we play with different languages?** Yes, since 1.1.3.
 
 ## Changelog
+
+**v1.5.0** — every player needs this version.
+- Guests take part outside fights with their own heroes: camping skills, curios and scouted traps. The host can
+  switch it off.
+- Fixed: an item the host used on a curio was also used on the hero in the other players' games.
 
 **v1.4.0** — every player needs this version.
 - Fixed: "Save a bug report" in 1.2.1 to 1.3.0 included your Steam invite code. It is masked now, and every

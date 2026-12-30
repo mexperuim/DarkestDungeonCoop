@@ -1,0 +1,155 @@
+"""Guests use curios and disarm traps with their own heroes (host + two guests on Heroes).
+
+    python tools\\prop_test.py go        only walk to the altar and stop there (to look)
+    python tools\\prop_test.py hand      a guest uses the altar by hand
+    python tools\\prop_test.py item      ... with holy water
+    python tools\\prop_test.py both      two guests at the same moment
+    python tools\\prop_test.py disarm      a guest disarms a trap
+    python tools\\prop_test.py gone      a guest acts while the host walks on
+"""
+import os
+import re
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import camp_test as t  # noqa: E402  (the same three games, clicks and checks)
+
+ROLES, do, log, wait, expect = t.ROLES, t.do, t.log, t.wait, t.expect
+
+
+def start(setup="altar", corridor="coNO", what="altar_of_light", flags=""):
+    r = t.subprocess.run([t.PY, os.path.join(t.HERE, "coop.py"), "session", "--three", "--teams", "HHH", "--no-shot",
+                          "--setup", setup, "--host-flags", "hero_ai=2,test_item_outside=none", "--guest-flags", "hero_ai=2" + flags],
+                         capture_output=True, text=True)
+    if "session ready" not in r.stdout:
+        raise SystemExit("no session:\n" + r.stdout[-400:])
+    t.coop.ini_set(t.coop.install_for("host"), "diag", test_item_outside="")
+    do("host", "keydown d", "sleep 2500", "keyup d", "sleep 600", "travel " + corridor, "sleep 1200")
+    for _ in range(40):
+        near = re.findall(r"prop: (within reach: \"\w+\"|nothing)", log("host"))
+        if near and what in near[-1]:
+            break
+        do("host", "keydown d", "sleep 180", "keyup d", "sleep 350")
+    expect(wait("guest", r'within reach: "%s"' % what, 5) and wait("guest2", r'within reach: "%s"' % what, 5),
+           "every game has the %s within reach" % what)
+
+
+HAND, LEAVE, WATER = "824 310", "975 310", "733 545"
+PAINEL, ESPEC, THING = "371 330", "250 330", "700 290"
+GOT = r'effect sync: host.s hero guid=(\d+) got "([^"]+)"'
+
+
+def pack(role):
+    """How many of each item the party has, from this game's own raid save."""
+    d = t.save_dir(role)
+    tree = t.dsave.load(os.path.join(d, "persist.raid.json"))
+    out = {}
+    for inv in t.dsave.find(tree, "inventory"):
+        for items in t.dsave.find(inv, "items"):
+            for it in items.get("children") or []:
+                f = {c["name"]: t.dsave.value(c) for c in it["children"] if not c.get("children")}
+                out[f.get("id")] = out.get(f.get("id"), 0) + (f.get("amount") or 0)
+    return out
+
+
+def same_after(what):
+    for g in ("guest", "guest2"):
+        expect(wait(g, "is used up here too", 8), "%s: it looks used" % g)
+    expect(wait("host", "the host has Reynauld selected again", 8), "the host still has its own hero selected")
+    time.sleep(2)
+    for r in ROLES:
+        do(r, "save", "sleep 1200")
+    h = {r: t.heroes(r) for r in ROLES}
+    expect(h["host"] == h["guest"] == h["guest2"], "health, stress and buffs the same on every game " + what)
+    if h["host"] != h["guest"] or h["host"] != h["guest2"]:
+        print("       ", h)
+
+
+def pack_item():
+    """No curio: holy water on the guest's own hero, by a right click in the pack."""
+    start()
+    do("host", "keydown a", "sleep 900", "keyup a", "sleep 600")
+    do("guest", "grclick " + WATER, "sleep 1500")
+    expect(wait("host", r"asked to use holy_water on their hero guid=7 -- used", 6), "Player 2 uses holy water on its own Painel")
+    time.sleep(2)
+    for r in ROLES:
+        do(r, "save", "sleep 1200")
+    h, p = {r: t.heroes(r) for r in ROLES}, {r: pack(r) for r in ROLES}
+    expect(h["host"] == h["guest"] == h["guest2"] and h["host"]["Painel"][2] > 0, "Painel has it on every game: %s" % h["host"]["Painel"][2])
+    expect(p["host"] == p["guest"] == p["guest2"] and len(p["host"]) > 1 and not p["host"].get("holy_water"), "one spent on every game")
+
+
+def hand():
+    start()
+    t.click("guest", PAINEL, THING, HAND)
+    expect(wait("host", r"prop: Player 2: Painel uses", 6), "Player 2's Painel uses the altar by hand")
+    expect(wait("host", GOT, 10), "it had an effect")
+    print("       ", re.findall(GOT, log("host")))
+    same_after("after the altar")
+
+
+def item():
+    start()
+    t.click("guest2", ESPEC, THING)
+    do("guest2", "grclick " + WATER, "sleep 700")
+    expect(wait("host", r"prop: Player 3: Espec uses .* with an item", 6), "Player 3's Espec uses holy water on the altar")
+    expect(wait("host", r"went on the curio", 5), "the water went on the curio, not on the hero")
+    expect(wait("host", GOT, 10), "it had an effect")
+    print("       ", re.findall(GOT, log("host")))
+    same_after("after the holy water")
+    p = {r: pack(r) for r in ROLES}
+    expect(p["host"] == p["guest"] == p["guest2"] and len(p["host"]) > 1 and not p["host"].get("holy_water"), "one holy water spent, on every game: %s" % p["host"])
+
+
+def both():
+    start()
+    t.together(("guest", PAINEL, THING, HAND), ("guest2", ESPEC, THING, HAND))
+    time.sleep(8)
+    done = len(re.findall(r"prop: Player \d: \w+ uses", log("host")))
+    no = [g for g in ("guest", "guest2") if "the host did not do it" in log(g)]
+    expect(done == 1, "two guests at the same moment: used once")
+    expect(len(no) == 1, "the other one is told: " + str(re.findall(r"did not do it -- (.*)", log("guest") + log("guest2"))))
+    same_after("after two at once")
+
+
+def gone():
+    start(flags=",test_lag_ms=2500")
+    t.click("guest2", ESPEC, THING)
+    t.click("guest", PAINEL, THING, HAND)
+    do("host", "keydown d", "sleep 2200", "keyup d")
+    expect(wait("guest", r"the host did not do it -- We've already moved on", 15), "the request arrived too late, and the guest is told")
+    expect(wait("guest2", r"the curio's window here is closed", 10), "a window left open closes when the party walks on")
+    expect("uses" not in " ".join(re.findall(r"prop: Player.*", log("host"))), "nothing was used")
+
+
+def disarm():
+    start("trap", what=TRAP)
+    t.click("guest", "870 422")
+    expect(wait("host", r"prop: Player 2: Painel disarms", 6), "Player 2's Painel disarms the trap")
+    time.sleep(5)
+    same_after("after the trap")
+
+
+TRAP = "lurker"
+if __name__ == "__main__":
+    which = sys.argv[1] if len(sys.argv) > 1 else "hand"
+    if which == "go":
+        start(*(("trap", "coNO", TRAP) if "trap" in sys.argv else ()))
+        sys.exit(0)
+    try:
+        {"pack": pack_item, "hand": hand, "item": item, "both": both, "gone": gone, "disarm": disarm}[which]()
+        for role in ROLES:
+            for pat in ("ACCESS_VIOLATION", "DESYNC @", "raised an exception", "STALL:"):
+                if pat in log(role):
+                    expect(False, "%s: %s" % (role, pat))
+    finally:
+        d = os.path.join(os.path.dirname(t.HERE), "research", "prop_test", which)
+        os.makedirs(d, exist_ok=True)
+        for role in ROLES:
+            open(os.path.join(d, role + ".log"), "w", encoding="utf-8").write(log(role))
+        t.coop.kill_all()
+        for i in ("guest", "guest2"):
+            t.coop.ini_set(t.coop.install_for(i), "diag", test_lag_ms=0)
+    print("%s %s" % (which, "PASS" if not t.bad else "FAIL: " + "; ".join(t.bad)))
+    sys.exit(1 if t.bad else 0)

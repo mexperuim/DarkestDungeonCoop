@@ -161,6 +161,23 @@ def altar(point):
     print("setup: an Altar of Light stands in coNO")
 
 
+def trap(point):
+    """coNO's own trap (tile 6) moved to tile 1, where the curio stood -- one step from the start,
+    known to the party like the curio was, so it can be disarmed."""
+    m = Save(os.path.join(point, "persist.map.json"))
+    area = dsave.find(m.tree, "coNO")
+
+    def field(tile, name):
+        return next(f for a in area for t in dsave.find(a, tile) for f in dsave.find(t, name))
+    kind = dsave.value(field("tile6", "trap"))
+    for name, value in (("content", 3), ("trap", kind), ("curio_prop", 0)):
+        dsave.write_number(m.buf, field("tile1", name), value, "i")
+    for name in ("content", "trap"):
+        dsave.write_number(m.buf, field("tile6", name), 0, "i")
+    m.save()
+    print("setup: a known trap in coNO, one step in")
+
+
 SETUPS = {
     # name: (base save point, edit, what it is for)
     "deathsdoor": ("beginning_dungeon", deathsdoor,
@@ -169,6 +186,7 @@ SETUPS = {
                  "the Cove party at 99 stress: resolve checks (affliction or virtue) in the first fight"),
     "hound": ("beginning_dungeon", hound,
               "Buci the Houndmaster in the Cove party, with Dog Treats"),
+    "trap": ("beginning_dungeon", trap, "a known trap one step from the start"),
     "altar": ("beginning_dungeon", altar, "a curio with a sure effect one step from the start"),
     "cove_event": ("hamlet", cove_event,
                    "the Hamlet with the Cove embark-buff town event: its bonuses on every game"),

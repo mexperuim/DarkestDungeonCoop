@@ -74,6 +74,9 @@ enum class MsgType : uint8_t {
     SkillSelect = 85,    // host -> guests: a hero's equipped combat skills changed (skill_select.cpp)
     CampAsk = 87,        // guest -> host: use my hero's camping skill (camp_ask.cpp)
     CampAnswer = 88,     // host -> that guest: done, or why not
+    PropAsk = 89,        // guest -> host: disarm this trap / use this curio with my hero (prop_ask.cpp)
+    PropAnswer = 90,     // host -> that guest: done, or why not
+    PropDone = 91,       // host -> guests: a trap or curio is used up
     SharedLog = 86,      // each game -> the others: a piece of its masked log (shared_log.cpp)
 };
 
@@ -406,7 +409,7 @@ struct SnapshotMsg {
 //      (also) ResolveRng -- a resolve check in a fight is rolled from the host's dice.
 // v56: TileFight carries the host's conditional encounter pick (cond_known, cond_index).
 // v57: ActionMsg carries the acting monster's brain cooldowns (cd_count/keys/vals).
-constexpr uint8_t kProtocolVersion = 65;   // 65: CampAsk / CampAnswer (guests use camping skills); 64: SharedLog (every player's masked log); 63: SkillSelect (equipped skills changed in the dungeon); 62: ItemRefused (a guest hears why its item was not used); 61: HamletInput kMirrorDecide (the host answered its Embark warning); 60: a turn's start (bleed, blight, Death's Door) from the host's dice
+constexpr uint8_t kProtocolVersion = 65;   // 65: CampAsk.., PropAsk.. (guests use camping skills, traps, curios); 64: SharedLog (every player's masked log); 63: SkillSelect (equipped skills changed in the dungeon); 62: ItemRefused (a guest hears why its item was not used); 61: HamletInput kMirrorDecide (the host answered its Embark warning); 60: a turn's start (bleed, blight, Death's Door) from the host's dice
 // 59: the host's random salt ("DDS1") + Steam invite codes in the handshake
 // 58: the party inventory's slot layout follows the host
 // 57: decisions carry monster-brain cooldowns (Farmstead Foreman)
@@ -858,6 +861,31 @@ struct SkillSelectMsg {
     uint8_t  slots[8];
 };
 void SendSkillSelect(const SkillSelectMsg& m);
+
+// A guest's trap or curio (prop_ask.cpp). The thing is named by area, name and place.
+struct PropAskMsg {
+    uint32_t id;
+    uint32_t hero;
+    int32_t  area;
+    uint32_t name;
+    float    x;
+    uint32_t item_type;   // the game's hashes; only with use 1
+    uint32_t item_id;
+    uint8_t  use;         // 0 by hand, 1 with an item, 2 disarm
+};
+void SendPropAsk(const PropAskMsg& m);
+struct PropAnswerMsg {
+    uint32_t id;
+    uint32_t hero;
+    uint8_t  why;         // 0: done
+};
+void SendPropAnswer(uint8_t player, const PropAnswerMsg& m);
+struct PropDoneMsg {
+    int32_t  area;
+    uint32_t name;
+    float    x;
+};
+void SendPropDone(const PropDoneMsg& m);
 
 // A guest's camping skill (camp_ask.cpp). Heroes by guid; the skill by the game's id hash.
 struct CampAskMsg {

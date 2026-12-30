@@ -51,6 +51,7 @@
 #include "skill_select.h"
 #include "shared_log.h"
 #include "camp_ask.h"
+#include "prop_ask.h"
 #include "camp_probe.h"
 #include "hamlet_cursors.h"
 #include "player_names.h"
@@ -239,7 +240,7 @@ bool GuestMaySend(MsgType t) {
     case MsgType::ModList: case MsgType::ItemUse: case MsgType::ResyncRequest:
     case MsgType::DlcMissing: case MsgType::SeatRequest: case MsgType::Ping: case MsgType::Pong:
     case MsgType::Cursor: case MsgType::PlayerName: case MsgType::HamletScreen:
-    case MsgType::SharedLog: case MsgType::CampAsk:
+    case MsgType::SharedLog: case MsgType::CampAsk: case MsgType::PropAsk:
         return true;
     default:
         return false;
@@ -749,6 +750,27 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         if (payload_len < 2) break;
         const char* body = static_cast<const char*>(payload);
         OnPeerSharedLog(static_cast<uint8_t>(body[0]), body + 1, static_cast<size_t>(payload_len) - 1);
+        break;
+    }
+    case MsgType::PropAsk: {
+        if (payload_len < static_cast<int>(sizeof(PropAskMsg))) break;
+        PropAskMsg m{};
+        memcpy(&m, payload, sizeof(m));
+        OnPeerPropAsk(NetCurrentPlayer(), m);
+        break;
+    }
+    case MsgType::PropAnswer: {
+        if (payload_len < static_cast<int>(sizeof(PropAnswerMsg))) break;
+        PropAnswerMsg m{};
+        memcpy(&m, payload, sizeof(m));
+        OnPeerPropAnswer(m);
+        break;
+    }
+    case MsgType::PropDone: {
+        if (payload_len < static_cast<int>(sizeof(PropDoneMsg))) break;
+        PropDoneMsg m{};
+        memcpy(&m, payload, sizeof(m));
+        OnPeerPropDone(m);
         break;
     }
     case MsgType::CampAsk: {
@@ -2054,6 +2076,14 @@ void SendItemUse(const ItemUseMsg& m) {
     memcpy(buf, &h, sizeof(h));
     memcpy(buf + sizeof(h), &m, sizeof(m));
     SendRaw(buf, static_cast<int>(sizeof(buf)));
+}
+
+void SendPropAsk(const PropAskMsg& m) { SendMsg(MsgType::PropAsk, m); }
+void SendPropDone(const PropDoneMsg& m) { SendMsg(MsgType::PropDone, m); }
+void SendPropAnswer(uint8_t player, const PropAnswerMsg& m) {
+    const uint8_t old = NetSetSendMask(static_cast<uint8_t>(1u << player));
+    SendMsg(MsgType::PropAnswer, m);
+    NetSetSendMask(old);
 }
 
 void SendCampAsk(const CampAskMsg& m) { SendMsg(MsgType::CampAsk, m); }

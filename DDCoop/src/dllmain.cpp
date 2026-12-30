@@ -15,7 +15,7 @@
 #include "trinket_sync.h"
 #include "effect_sync.h"
 #include "item_sync.h"
-#include "curio_use.h"
+#include "prop_ask.h"
 #include "autolaunch.h"
 #include "hero_say.h"
 #include "update_check.h"
@@ -295,7 +295,7 @@ DWORD WINAPI InitThread(LPVOID) {
     ddc::InstallBrainCooldowns(g_resolver);
     ddc::InstallTrinketSync(g_resolver, IniInt("net", "trinket_sync", 1));
     ddc::InstallItemSync(g_resolver, IniInt("net", "item_sync", 1));
-    if (IniInt("diag", "test_curio_hero", 0)) ddc::InstallCurioUse(g_resolver);
+    ddc::InstallPropAsk(g_resolver);
     ddc::InstallEffectSync(g_resolver, IniInt("net", "effect_sync", 1));
     ddc::InstallWaveSync(g_resolver, IniInt("net", "wave_sync", 1));
 

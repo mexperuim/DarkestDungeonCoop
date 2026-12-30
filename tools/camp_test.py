@@ -61,10 +61,15 @@ def expect(ok, what):
         bad.append(what)
 
 
+def save_dir(role):
+    if role == "host":
+        return coop.profile_dir(coop.HOST_SLOT)
+    n, slot = {"guest": ("1", coop.GUEST_SLOT), "guest2": ("2", coop.GUEST2_SLOT)}[role]
+    return os.path.join(coop.COOP_ROOT, "joined", n, "profile_%d" % slot)
+
+
 def heroes(role):
-    d = coop.profile_dir({"host": coop.HOST_SLOT}.get(role, 0)) if role == "host" else os.path.join(
-        coop.COOP_ROOT, "joined", {"guest": "1", "guest2": "2"}[role],
-        "profile_%d" % {"guest": coop.GUEST_SLOT, "guest2": coop.GUEST2_SLOT}[role])
+    d = save_dir(role)
     t = dsave.load(os.path.join(d, "persist.roster.json"))
     out = {}
     for rd in dsave.find(t, "raw_data"):
@@ -92,9 +97,27 @@ def start(guest_flags=""):
     time.sleep(2)
 
 
+def first():
+    """Only the start: do both guests' very first clicks count? Logs kept on a failure."""
+    start()
+    both_at_once()
+    ok = all(wait(g, "asked the host", 3) for g in ROLES[1:])
+    expect(ok, "the first clicks of both guests")
+    if not ok:
+        d = os.path.join(os.path.dirname(HERE), "research", "camp_start", time.strftime("lost_%H%M%S"))
+        os.makedirs(d, exist_ok=True)
+        for r in ROLES:
+            open(os.path.join(d, r + ".log"), "w", encoding="utf-8").write(log(r))
+            subprocess.call([PY, os.path.join(HERE, "coop.py"), "shot", r], stdout=subprocess.DEVNULL)
+
+
+def both_at_once():
+    together(("guest", HERO["Painel"], SKILL[1], HERO["Reynauld"]), ("guest2", HERO["Espec"], SKILL[1], HERO["Dismas"]))
+
+
 def camp():
     start()
-    together(("guest", HERO["Painel"], SKILL[1], HERO["Reynauld"]), ("guest2", HERO["Espec"], SKILL[1], HERO["Dismas"]))
+    both_at_once()
     time.sleep(1)
     expect(len(re.findall(r"camp: Player \d uses a camping skill", log("host"))) == 2, "two guests at the same moment: both skills done")
     click("guest", SKILL[1], HERO["Dismas"])
@@ -130,21 +153,26 @@ def camp():
 
 
 def late():
-    start(",test_lag_ms=2500")
-    click("guest", HERO["Painel"], SKILL[1])
-    t = threading.Thread(target=click, args=("guest", HERO["Reynauld"]))
-    t.start()
-    wait("guest", "asked the host", 5)
-    click("host", SKILL[2], REST)
-    t.join()
-    if "breaking camp" not in log("guest") and "phase 7" not in log("guest"):
-        time.sleep(8)
-    expect(wait("guest", r"did not use this player's camping skill|the host used this player's", 25), "the late request got an answer")
-    print("   the answer: " + (re.findall(r"camp: the host (?:did not use|used) this player's.*", log("guest")) or ["-"])[-1])
+    """Rest appears only when nothing affordable is left: the respite (12) goes down to 2, the
+    guest asks for a skill of 2, and while that is on its way (4 s) the host spends the 2 and rests."""
+    start(",test_lag_ms=4000")
+    click("guest2", HERO["Espec"], SKILL[1], HERO["Dismas"])
+    time.sleep(5)
+    click("guest2", SKILL[3], HERO["Dismas"])
+    click("guest", HERO["Painel"], SKILL[2], HERO["Dismas"])
+    expect(wait("host", r"camp: Player \d uses a camping skill", 15, 3), "three guest skills over a slow line")
+    time.sleep(1)
+    click("host", SKILL[1])
+    click("guest", SKILL[1], HERO["Dismas"])
+    expect(wait("guest", "asked the host", 3, 2), "the guest asked once more")
+    do("host", "click " + HERO["Espec"], "sleep 500", "click " + REST, "sleep 300")
+    expect(wait("guest", r"did not use this player's camping skill", 15), "the late request got its no")
+    print("        " + (re.findall(r"did not use this player's.*", log("guest")) or ["-"])[-1])
     for r in ROLES:
         expect(wait(r, r"campfire screen CLOSED", 60), "%s: the camp ended" % r)
+    time.sleep(6)
     h = {r: heroes(r) for r in ROLES}
-    expect(h["host"] == h["guest"] == h["guest2"], "health, stress and buffs the same on every game")
+    expect(h["host"] == h["guest"] == h["guest2"] and len(h["host"]) == 4, "health, stress and buffs the same on every game")
 
 
 def off():
@@ -161,7 +189,7 @@ def off():
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "camp"
     try:
-        {"camp": camp, "late": late, "off": off}[which]()
+        {"camp": camp, "late": late, "off": off, "first": first}[which]()
         for role in ROLES:
             for pat in ("ACCESS_VIOLATION", "DESYNC @", "raised an exception", "STALL:"):
                 expect(pat not in log(role), "%s: no %s" % (role, pat.strip(":@ "))) if pat in log(role) else None

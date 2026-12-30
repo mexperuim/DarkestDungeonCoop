@@ -23,6 +23,12 @@ struct ItemRefusedMsg;
 // item on its own.
 bool InstallItemSync(const Resolver& res, int enabled);
 void PollItemSync();
+
+// The host, for a guest's curio (prop_ask.cpp): an item by the game's type and id hashes --
+// is one in the party's pack; use it on this hero exactly as a click in the pack would.
+bool PartyHasItem(uint32_t type_hash, uint32_t id_hash);
+bool UseItemAsClicked(uintptr_t hero, uint32_t type_hash, uint32_t id_hash);
+
 void OnPeerItemUse(const ItemUseMsg& m);
 // Guest: the host did not use an item this player asked for; the hero says why.
 void OnPeerItemRefused(const ItemRefusedMsg& m);

@@ -39,6 +39,7 @@
 // stray click does.
 
 #include "camp_ask.h"
+#include "prop_ask.h"
 #include "hamlet_mirror.h"
 #include "game_state.h"
 #include "net.h"
@@ -331,7 +332,8 @@ bool ShouldBlock() {
     return true;
 }
 
-// A held guest's left press that is meant for its own heroes at the campfire.
+// A held guest's left press on something it may ask the host for: its heroes' camping
+// skills, a trap or curio within reach, an item in the pack.
 bool CampPress(const void* event) {
     if (BarrierHolding() || GuestLoadHoldingImpl()) return false;
     unsigned char btn = 0;
@@ -339,7 +341,7 @@ bool CampPress(const void* event) {
     memcpy(&btn, static_cast<const char*>(event) + kMouseEventButtonOffset, 1);
     memcpy(&x, static_cast<const char*>(event) + 20, 4);
     memcpy(&y, static_cast<const char*>(event) + 24, 4);
-    return btn == 1 && CampClickAllowed(x, y);
+    return (btn == 1 && (CampClickAllowed(x, y) || PropClickAllowed(x, y))) || (btn == 3 && PackClickAllowed(x, y));
 }
 
 // A left press the gate stopped: say why, once per reason and turn (hero_say.h).

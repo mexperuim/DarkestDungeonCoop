@@ -50,6 +50,7 @@
 #include "item_sync.h"
 #include "skill_select.h"
 #include "shared_log.h"
+#include "camp_ask.h"
 #include "camp_probe.h"
 #include "hamlet_cursors.h"
 #include "player_names.h"
@@ -238,7 +239,7 @@ bool GuestMaySend(MsgType t) {
     case MsgType::ModList: case MsgType::ItemUse: case MsgType::ResyncRequest:
     case MsgType::DlcMissing: case MsgType::SeatRequest: case MsgType::Ping: case MsgType::Pong:
     case MsgType::Cursor: case MsgType::PlayerName: case MsgType::HamletScreen:
-    case MsgType::SharedLog:
+    case MsgType::SharedLog: case MsgType::CampAsk:
         return true;
     default:
         return false;
@@ -748,6 +749,20 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         if (payload_len < 2) break;
         const char* body = static_cast<const char*>(payload);
         OnPeerSharedLog(static_cast<uint8_t>(body[0]), body + 1, static_cast<size_t>(payload_len) - 1);
+        break;
+    }
+    case MsgType::CampAsk: {
+        if (payload_len < static_cast<int>(sizeof(CampAskMsg))) break;
+        CampAskMsg m{};
+        memcpy(&m, payload, sizeof(m));
+        OnPeerCampAsk(NetCurrentPlayer(), m);
+        break;
+    }
+    case MsgType::CampAnswer: {
+        if (payload_len < static_cast<int>(sizeof(CampAnswerMsg))) break;
+        CampAnswerMsg m{};
+        memcpy(&m, payload, sizeof(m));
+        OnPeerCampAnswer(m);
         break;
     }
     case MsgType::SkillSelect: {
@@ -2039,6 +2054,14 @@ void SendItemUse(const ItemUseMsg& m) {
     memcpy(buf, &h, sizeof(h));
     memcpy(buf + sizeof(h), &m, sizeof(m));
     SendRaw(buf, static_cast<int>(sizeof(buf)));
+}
+
+void SendCampAsk(const CampAskMsg& m) { SendMsg(MsgType::CampAsk, m); }
+
+void SendCampAnswer(uint8_t player, const CampAnswerMsg& m) {
+    const uint8_t old = NetSetSendMask(static_cast<uint8_t>(1u << player));
+    SendMsg(MsgType::CampAnswer, m);
+    NetSetSendMask(old);
 }
 
 void SendSharedLog(uint8_t player, const char* text, size_t len) {

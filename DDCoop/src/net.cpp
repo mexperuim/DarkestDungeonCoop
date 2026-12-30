@@ -49,6 +49,7 @@
 #include "resolve_sync.h"
 #include "item_sync.h"
 #include "skill_select.h"
+#include "shared_log.h"
 #include "camp_probe.h"
 #include "hamlet_cursors.h"
 #include "player_names.h"
@@ -237,6 +238,7 @@ bool GuestMaySend(MsgType t) {
     case MsgType::ModList: case MsgType::ItemUse: case MsgType::ResyncRequest:
     case MsgType::DlcMissing: case MsgType::SeatRequest: case MsgType::Ping: case MsgType::Pong:
     case MsgType::Cursor: case MsgType::PlayerName: case MsgType::HamletScreen:
+    case MsgType::SharedLog:
         return true;
     default:
         return false;
@@ -319,7 +321,7 @@ void ClosePeer(Peer& p) {
 bool CountedMsg(uint8_t type) {
     const MsgType t = static_cast<MsgType>(type);
     return t != MsgType::GameState && t != MsgType::Ping && t != MsgType::Pong &&
-           t != MsgType::Cursor;
+           t != MsgType::Cursor && t != MsgType::SharedLog;
 }
 
 // DEVELOPER TEST ONLY: every message this machine sends waits `g_test_lag_ms`
@@ -742,6 +744,12 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         OnPeerItemRefused(m);
         break;
     }
+    case MsgType::SharedLog: {
+        if (payload_len < 2) break;
+        const char* body = static_cast<const char*>(payload);
+        OnPeerSharedLog(static_cast<uint8_t>(body[0]), body + 1, static_cast<size_t>(payload_len) - 1);
+        break;
+    }
     case MsgType::SkillSelect: {
         if (CurrentRole() != Role::Guest) break;     // only the host changes them
         if (payload_len < static_cast<int>(sizeof(SkillSelectMsg))) break;
@@ -1149,6 +1157,15 @@ void DrainBuffer(int slot) {
             if (CurrentRole() == Role::Host && t == MsgType::Cursor && h.length >= sizeof(CursorMsg)) {
                 // The cursor's owner is the connection it came on, not what the message says.
                 p.rx[off + kHeaderBytes + offsetof(CursorMsg, player)] = static_cast<char>(SlotPlayer(slot));
+            }
+            if (CurrentRole() == Role::Host && t == MsgType::SharedLog) {
+                // Whose log it is: the connection it came on, not what the message says.
+                if (h.length < 2 || !SharedLogWithinLimit(SlotPlayer(slot), h.length)) {
+                    off += total;
+                    continue;
+                }
+                p.rx[off + kHeaderBytes] = static_cast<char>(SlotPlayer(slot));
+                Relay(slot, p.rx + off, total);
             }
             if (CurrentRole() == Role::Host &&
                 (t == MsgType::Action || t == MsgType::RankMove || t == MsgType::Cursor)) {
@@ -2022,6 +2039,16 @@ void SendItemUse(const ItemUseMsg& m) {
     memcpy(buf, &h, sizeof(h));
     memcpy(buf + sizeof(h), &m, sizeof(m));
     SendRaw(buf, static_cast<int>(sizeof(buf)));
+}
+
+void SendSharedLog(uint8_t player, const char* text, size_t len) {
+    if (!len || len > kSharedLogMax) return;
+    MsgHeader h{static_cast<uint8_t>(MsgType::SharedLog), kProtocolVersion, static_cast<uint16_t>(len + 1)};
+    std::vector<char> buf(sizeof(h) + 1 + len);
+    memcpy(buf.data(), &h, sizeof(h));
+    buf[sizeof(h)] = static_cast<char>(player);
+    memcpy(buf.data() + sizeof(h) + 1, text, len);
+    SendRaw(buf.data(), static_cast<int>(buf.size()));
 }
 
 void SendSkillSelect(const SkillSelectMsg& m) {

@@ -7,7 +7,7 @@
 <p align="center"><i>Ruin has come to our family... and this time, it brought friends.</i></p>
 
 <p align="center">
-DD Co-op v1.3.0 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
+DD Co-op v1.4.0 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
 <a href="https://www.nexusmods.com/darkestdungeon/mods/2282">Download on Nexus Mods</a> ·
 <a href="dist/CHANGELOG.md">Changelog</a> ·
 <a href="dist/README.md">Player guide</a> ·
@@ -254,6 +254,12 @@ When they reconnect, every game waits until they are back in, and they get their
 **Can we play with different languages?** Yes, since 1.1.3.
 
 ## Changelog
+
+**v1.4.0** — every player needs this version.
+- Fixed: "Save a bug report" in 1.2.1 to 1.3.0 included your Steam invite code. It is masked now, and every
+  host gets a new code, so an old one no longer works.
+- One bug report can cover every player: the game asks whether to share your co-op log with the players in
+  the session. Private details are masked, and it goes nowhere else.
 
 **v1.3.0** — every player needs this version.
 - Fixed: guests crashed when the party retreated twice from the same room.

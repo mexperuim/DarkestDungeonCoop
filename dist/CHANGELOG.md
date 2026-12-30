@@ -1,5 +1,19 @@
 # DD Co-op changelog
 
+## 1.4.0 (2026-12-29)
+- **Every player needs this version** -- it will not connect to 1.3.0 or older.
+- **Fixed: a saved bug report contained your Steam invite code.** "Save a bug report" in 1.2.1 to 1.3.0
+  included the code that lets friends join you through Steam. It is masked now, like the password. The old
+  code stayed the same for good, so this version replaces it with a new one by itself: a code in a report
+  you posted earlier no longer works. Friends need a fresh invite from you. *New invite code* in the panel
+  (*Connection*) makes another one whenever you like.
+- **One bug report can cover every player.** Each game can send its co-op log to the players in the session,
+  and "Save a bug report" packs all of them. The game asks you first and sends nothing before you say yes. The log goes
+  only to those players' games, not to a website and not to us. Passwords, invite codes, IP addresses,
+  Windows and PC names, Steam ids and e-mail addresses are masked before it is sent.
+- Bug reports and logs no longer name your Steam friends, and names with spaces or non-English letters
+  are masked too.
+
 ## 1.3.0 (2026-12-29)
 - **Every player needs this version** -- it will not connect to 1.2.2 or older.
 - **Fixed: guests crashed when the party retreated twice from the same room.** After a retreat the

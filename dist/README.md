@@ -1,4 +1,4 @@
-# Darkest Dungeon Co-op v1.3.0
+# Darkest Dungeon Co-op v1.4.0
 
 > Mostly tested as several windows on one PC. See *Known limits* and *If something
 > goes wrong* below — logs from every player are the most useful thing you can send.
@@ -147,6 +147,17 @@ message after that is sealed (AES-256-GCM), so nobody without the password can
 join, read the game or change it. Case, spaces and dashes in the password do not
 matter. It is stored in `ddcoop.ini` on your own PC, in plain text, and is
 masked in bug reports.
+
+**Sharing logs.** The first time you play together, the game asks whether to share
+your co-op log with the players in the session, so one bug report covers everyone.
+Nothing is sent before you say yes, and then only to those players' games: not to a
+website, and not to us. Passwords, invite codes, IP addresses, Windows and PC names,
+Steam ids and e-mail addresses are masked first. The logs are kept next to the game as
+`ddcoop-shared-*.log`. Change your mind any time: *Share my
+co-op log with the players in this session* in the panel.
+
+**Steam invites** carry a code that lets a friend in while you host. To make old
+invites useless, press *New invite code* in the panel, under *Connection*.
 
 **Streaming?** IP addresses are hidden in the panel (tick **Show** next to Host
 IP to see them) and in the log window.

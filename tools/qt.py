@@ -154,10 +154,82 @@ def check_fight_logs(d):
     return (not bad), "check_fight " + ("PASS" if not bad else "FAIL on " + ",".join(bad))
 
 
+def check_shared_logs(d):
+    """Shared logs: every game holds the others' logs, nothing private in them; the
+    flooding player was cut short and could not write in another player's name; the bug
+    report holds everyone's logs, masked."""
+    import zipfile
+    time.sleep(3)
+    bad, sizes = [], []
+    me = {"host": 1, "guest": 2, "guest2": 3}
+    secrets = {"203.0.113.7", "2001:db8::1", "fe80::1", "76561190000000001", "some.one@example.com",
+               os.environ["USERPROFILE"], os.environ["USERNAME"], os.environ["COMPUTERNAME"]}
+    for r in me:
+        ini = open(os.path.join(os.path.dirname(LOGS[r]), "ddcoop.ini"), errors="replace").read()
+        secrets |= {v.strip() for v in re.findall(r"(?mi)^(?:password|invite_code|steam_invite_code)\s*=\s*(\S+)", ini)}
+
+    def private(name, text):
+        low = text.lower()
+        if not name.endswith(("ddcoop.ini", ".prev")) and re.search(r"m.{1,3}ller-.{1,2}apek|b.{1,2}ro pc", low):
+            bad.append(name + " shows a name with other letters")
+        for s in secrets:
+            if s and re.search(r"(?<![0-9a-z_])%s(?![0-9a-z_])" % re.escape(s.lower()), low):
+                bad.append("%s shows a private detail (%s...)" % (name, s[:3]))
+        if "shared" in name and re.search(r"[\x00-\x08\x0b-\x1f]", text.replace("\r\n", "\n")):
+            bad.append("%s holds control characters" % name)
+
+    for r, own in me.items():
+        side = "host" if r == "host" else "guest"
+        for n in {1, 2, 3} - {own}:
+            leaf = "ddcoop-shared-%s-player%d.log" % (side, n)
+            try:
+                text = open(os.path.join(os.path.dirname(LOGS[r]), leaf), encoding="utf-8",
+                            errors="replace", newline="").read()
+            except OSError:
+                bad.append("%s has no %s" % (r, leaf))
+                continue
+            open(os.path.join(d, r + "-" + leaf), "w", encoding="utf-8", newline="").write(text)
+            sizes.append(len(text) // 1024)
+            private(r + "/" + leaf, text)
+            if n != 3 and ("TEST secrets" not in text or "own=127.0.0.1 END" not in text or
+                           "time=12:34:56.789 names=[<home>][<home>][<user>][<pc>][<home>][<home>][<user>][<pc>] "
+                           "name=Raid::MoveToArea" not in text):
+                bad.append("%s/%s lacks the test line, or too much of it is masked" % (r, leaf))
+            if n != 3 and "<junk>" in text:
+                bad.append("%s/%s: the flooding player wrote in Player %d's name" % (r, leaf, n))
+            if n == 3 and "<junk>" not in text:
+                bad.append("%s/%s: the flood test did not arrive" % (r, leaf))
+            if len(text) > 1500 * 1024:
+                bad.append("%s/%s: the flood was not cut (%d KB)" % (r, leaf, len(text) // 1024))
+    log = open(LOGS["host"], encoding="utf-8", errors="replace").read()
+    if "sends far more log than it should" not in log:
+        bad.append("the host never cut the flood")
+    m = re.search(r"bug report: saved (.+?\.zip) \(", log)
+    if not m:
+        bad.append("no bug report")
+    else:
+        z = zipfile.ZipFile(m.group(1))
+        names = z.namelist()
+        for want in ("ddcoop-host.log", "ddcoop-shared-host-player2.log", "ddcoop-shared-host-player3.log"):
+            if want not in names:
+                bad.append("the bug report lacks " + want)
+        for n in names:
+            private("bug report/" + n, z.read(n).decode("utf-8", "replace"))
+        z.close()
+        os.replace(m.group(1), os.path.join(d, "bug-report.zip"))
+    return (not bad), "; ".join(bad) or "6 shared logs (%s KB) and the bug report, nothing private" % \
+        "/".join(map(str, sizes))
+
+
 # --- the tests ----------------------------------------------------------------------
 
 INV_MATCH = r"inventory layout: .*matches the host's now"
 TESTS = [
+    Test("shared_logs", "each game keeps the others' logs, masked; a player that floods the host with "
+         "junk is cut short; the bug report holds everyone's logs",
+         host="test_shared_log=1", first_guest="test_shared_log=1", only_guest2="test_shared_log=2",
+         passes=[("host", r"log sharing: TEST bug report saved"), ("guest", r"log sharing: TEST secrets"),
+                 ("guest2", r"log sharing: TEST flood over")], budget=180, post=check_shared_logs),
     Test("inv_host", "the host moves items in the party inventory; every guest's follows",
          host="test_inventory_shuffle=1",
          passes=[("host", r"inventory layout: TEST -- moved"), ("guest", INV_MATCH, 0), ("guest2", INV_MATCH, 0)],
@@ -269,8 +341,6 @@ def clean_inis():
 
 def kill():
     subprocess.call([PY, os.path.join(HERE, "coop.py"), "kill"], stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL)
-    subprocess.call(["taskkill", "/F", "/IM", "Darkest.exe"], stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL)
     time.sleep(2)
 

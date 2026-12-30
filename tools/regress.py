@@ -123,8 +123,6 @@ def tstamp():
 
 def kill():
     subprocess.call(COOP + ["kill"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    subprocess.call(["taskkill", "/F", "/IM", "Darkest.exe"], stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL)
     time.sleep(3)
 
 

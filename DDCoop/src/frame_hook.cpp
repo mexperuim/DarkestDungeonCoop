@@ -42,6 +42,8 @@
 #include "effect_sync.h"
 #include "item_sync.h"
 #include "skill_select.h"
+#include "shared_log.h"
+#include "mute.h"
 #include "crashinfo.h"
 #include "camp_probe.h"
 
@@ -71,6 +73,7 @@ void __fastcall TickDetour(uintptr_t self, float dt) {
 
     CrashStep("mod: NetPoll");
     NetPoll();
+    PollSharedLogs();
     CrashStep("mod: ApplyHostSeedIfPending");
     ApplyHostSeedIfPending();
     CrashStep("mod: PollBattleState");
@@ -128,6 +131,7 @@ void __fastcall TickDetour(uintptr_t self, float dt) {
     PollEffectSync();
     CrashStep("mod: PollSkillSelect");
     PollSkillSelect();
+    PollMute();
     CrashStep("between frames (the engine drawing, input, sound)");
 }
 

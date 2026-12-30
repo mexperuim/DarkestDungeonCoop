@@ -145,9 +145,11 @@ python tools\coop.py session --three --teams HHM --hand   # a hand test: you pla
 python tools\coop.py kill                 # stop every game
 ```
 
-Automated test games stay **behind every other window and never take focus** (`[diag]
-background_window=1`), so the PC stays usable while they run. Don't minimize them. Hand tests
-(`--hand`) open normal windows. More in [docs/TESTING.md](TESTING.md).
+Automated test games run on their **own hidden Windows desktop, muted** (`DDCoopTests`): no window
+appears and nothing takes the keyboard. They draw about 30 frames a second there.
+`DD_TEST_DESKTOP=visible` shows them. Hand tests (`--hand`) open normal windows, with sound. The tools
+only ever close test games, not your own Darkest Dungeon; Steam does show the game as running
+while tests run. More in [docs/TESTING.md](TESTING.md).
 
 ## 8. Release rigs (optional)
 

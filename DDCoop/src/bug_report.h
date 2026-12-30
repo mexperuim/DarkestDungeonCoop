@@ -22,8 +22,10 @@ bool SaveBugReport(char* out, size_t cap);
 // password and the Steam invite code. Also run on every log line that is sent to the
 // other players (shared_log.cpp), before it is sent.
 void MaskPrivate(std::string* s);
+#ifdef DDCOOP_DEV
 // Developer test: names with a space and other letters, to be masked like the real ones.
 std::string MaskTestLine();
+#endif
 
 // Opens Explorer with the zip selected.
 void ShowBugReport(const char* zip_path);

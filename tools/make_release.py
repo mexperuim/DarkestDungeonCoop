@@ -64,6 +64,13 @@ def main():
     if b"DDCOOP_DEVELOPER_TOOLS_BUILD" in open(DLL, "rb").read():
         fail("this is a DEVELOPER build (Build.ps1 -Dev) -- build without -Dev first")
 
+    # No path of anybody's home folder, real or made up, in either text encoding.
+    dll = open(DLL, "rb").read().lower()
+    for bad in ("users\\", "users/"):
+        for enc in ("ascii", "utf-16-le"):
+            if bad.encode(enc) in dll:
+                fail("the DLL holds a home-folder path (%r, %s)" % (bad, enc))
+
     readme = open(os.path.join(DIST, "README.md"), encoding="utf-8").read()
     m = re.search(r"v(\d+\.\d+(?:\.\d+)?)", readme.splitlines()[0])
     if not m or not ver.startswith(m.group(1)):

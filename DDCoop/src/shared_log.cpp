@@ -101,6 +101,7 @@ bool OpenTheirs(uint8_t player) {
     return true;
 }
 
+#ifdef DDCOOP_DEV
 // [diag] test_shared_log (developer builds): 1 = log a line full of things that must be
 // masked; 2 = a guest that floods the host with junk for a few seconds.
 void Test() {
@@ -139,6 +140,7 @@ void Test() {
         SendSharedLog(0, junk, sizeof(junk));   // and claims to be the host
     }
 }
+#endif
 
 } // namespace
 
@@ -170,7 +172,9 @@ void PollSharedLogs() {
     const bool arrived = connected && !was_connected;
     was_connected = connected;
     if (!connected) return;
+#ifdef DDCOOP_DEV
     Test();
+#endif
     if (arrived) {
         AcquireSRWLockExclusive(&g_lock);
         if (!g_share) { g_queue.clear(); g_dropped = 0; }

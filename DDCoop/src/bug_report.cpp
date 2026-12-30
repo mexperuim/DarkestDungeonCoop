@@ -200,10 +200,12 @@ void MaskAccounts(std::string* s) {
     s->swap(r);
 }
 
+#ifdef DDCOOP_DEV
 // DEVELOPER TEST ([diag] test_shared_log): a person and a PC with names this one has not.
 const wchar_t kTestHome[] = L"C:\\Users\\Zo\u00EB M\u00FCller-\u010Capek";
 const wchar_t kTestPc[] = L"B\u00DCRO PC";
 bool g_test_names = false;
+#endif
 
 // What identifies the player: addresses, the Windows account and PC, the
 // configured host, Steam ids, e-mail. Run on every file that goes in.
@@ -253,10 +255,12 @@ void Mask(std::string* s) {
     if (GetUserNameW(user, &n)) ReplaceName(s, user, "<user>");
     n = MAX_COMPUTERNAME_LENGTH + 1;
     if (GetComputerNameW(pc, &n)) ReplaceName(s, pc, "<pc>");
+#ifdef DDCOOP_DEV
     if (g_test_names) {
         ReplaceFolder(s, kTestHome, "<home>", "<user>");
         ReplaceName(s, kTestPc, "<pc>");
     }
+#endif
     // The host the player typed may be a name rather than a number.
     char exe[MAX_PATH], ini[MAX_PATH], host[256] = {};
     GetModuleFileNameA(nullptr, exe, MAX_PATH);
@@ -453,6 +457,7 @@ bool SaveBugReport(char* out, size_t cap) {
 
 void MaskPrivate(std::string* s) { Mask(s); }
 
+#ifdef DDCOOP_DEV
 std::string MaskTestLine() {
     g_test_names = true;
     std::string out;
@@ -468,6 +473,7 @@ std::string MaskTestLine() {
     }
     return out;
 }
+#endif
 
 void ShowBugReport(const char* zip_path) {
     char args[MAX_PATH + 16];

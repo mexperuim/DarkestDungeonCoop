@@ -23,6 +23,7 @@
 // stack where a detour cannot forward them safely.
 
 #include "camp_probe.h"
+#include "camp_ask.h"
 
 #include <windows.h>
 
@@ -121,6 +122,7 @@ bool AdvanceCamp(uintptr_t screen, int to_phase, bool clear_0x24) {
 
 void PerformDetour(uintptr_t camp, uintptr_t party, uintptr_t loot, uint32_t performer,
                    int32_t skill, uint32_t target) {
+    if (CampSkillIntercept(camp - kRaid_Camp, performer, skill, target)) return;
     if (CurrentRole() == Role::Host && NetPeerConnected()) {
         CampSkillMsg m{};
         m.performer = performer;
@@ -132,6 +134,11 @@ void PerformDetour(uintptr_t camp, uintptr_t party, uintptr_t loot, uint32_t per
              skill, performer, target);
     }
     if (g_perform_original) g_perform_original(camp, party, loot, performer, skill, target);
+}
+
+// A guest's skill on the host: everything the host's own click does from here on.
+void PerformForGuest(uintptr_t raid, uint32_t performer, int32_t skill, uint32_t target) {
+    PerformDetour(raid + kRaid_Camp, raid + kRaid_Party, raid + kRaid_Loot, performer, skill, target);
 }
 
 // Guest, in the skills phase: run the host's skills in the order they were used.
@@ -243,6 +250,9 @@ void IntroDetour(uintptr_t screen, uintptr_t display) {
             m.rules_state = RulesStreamState();
             SendCampState(m);
         }
+        if (phase == kPhaseSkills) {
+            ServeCampAsks(*reinterpret_cast<uintptr_t*>(g_base + kGlobal_Raid), display, &PerformForGuest);
+        }
     }
     if (g_camp_open && !FollowHostCamp(screen)) return;
     if (!g_camp_open) {
@@ -271,6 +281,7 @@ bool HookOne(uintptr_t fn, void* detour, void** original, const char* what) {
 } // namespace
 
 void PollCamp() {
+    PollCampAsk(ReadCampPhase());
     // Guest: the host is camping, and the replay of its firewood here said this
     // game's campfire will not open by itself (camp check refused, or no firewood).
     // This was "1.5 s after the host's opened" -- now it is that fact.

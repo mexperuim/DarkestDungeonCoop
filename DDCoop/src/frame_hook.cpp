@@ -43,6 +43,7 @@
 #include "item_sync.h"
 #include "skill_select.h"
 #include "shared_log.h"
+#include "prop_ask.h"
 #include "mute.h"
 #include "crashinfo.h"
 #include "camp_probe.h"
@@ -74,6 +75,7 @@ void __fastcall TickDetour(uintptr_t self, float dt) {
     CrashStep("mod: NetPoll");
     NetPoll();
     PollSharedLogs();
+    PollPropAsk();
     CrashStep("mod: ApplyHostSeedIfPending");
     ApplyHostSeedIfPending();
     CrashStep("mod: PollBattleState");

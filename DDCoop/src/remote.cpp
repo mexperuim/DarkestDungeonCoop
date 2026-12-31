@@ -201,6 +201,15 @@ void Enqueue(const std::string& line) {
         g_queue.push_back({Step::Sleep, 300});
         Step d{Step::Down, a, b}; d.mirror_only = true; g_queue.push_back(d);
         Step u{Step::Up, a, b};   u.mirror_only = true; g_queue.push_back(u);
+    } else if (v == "grclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
+        g_queue.push_back({Step::Move, a, b});    // gclick with the right button
+        Step d{Step::RDown, a, b}; d.gated = true; g_queue.push_back(d);
+        Step u{Step::RUp, a, b};   u.gated = true; g_queue.push_back(u);
+    } else if (v == "save") {
+        // The engine's own save, now: tests compare the games' files.
+        Step m{Step::Mark, 0, 0};
+        m.fn = [](int) { reinterpret_cast<void (*)()>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + 0x60D610)(); };
+        g_queue.push_back(m);
     } else if (v == "gclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
         // A click the co-op input gate judges as a player's (2026-12-29): tests
         // of "why was my click ignored". Every other scripted input skips the gate.

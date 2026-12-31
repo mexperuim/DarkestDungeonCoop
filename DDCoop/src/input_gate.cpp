@@ -38,6 +38,8 @@
 // full minute), which is the right way round: a lockout has no recourse, a
 // stray click does.
 
+#include "camp_ask.h"
+#include "prop_ask.h"
 #include "hamlet_mirror.h"
 #include "game_state.h"
 #include "net.h"
@@ -330,10 +332,25 @@ bool ShouldBlock() {
     return true;
 }
 
+// A held guest's left press on something it may ask the host for: its heroes' camping
+// skills, a trap or curio within reach, an item in the pack.
+bool CampPress(const void* event) {
+    if (BarrierHolding() || GuestLoadHoldingImpl()) return false;
+    unsigned char btn = 0;
+    int x = 0, y = 0;
+    memcpy(&btn, static_cast<const char*>(event) + kMouseEventButtonOffset, 1);
+    memcpy(&x, static_cast<const char*>(event) + 20, 4);
+    memcpy(&y, static_cast<const char*>(event) + 24, 4);
+    return (btn == 1 && (CampClickAllowed(x, y) || PropClickAllowed(x, y))) || (btn == 3 && PackClickAllowed(x, y));
+}
+
 // A left press the gate stopped: say why, once per reason and turn (hero_say.h).
 // Not while loading or held for a player who is loading -- banners say those.
 void SayWhyBlocked() {
-    if (BarrierHolding() || GuestLoadHoldingImpl()) return;
+    if (BarrierHolding() || GuestLoadHoldingImpl()) {
+        LogV("input gate: a click was held back -- %s", BarrierHolding() ? "a player is loading" : "the join is running");
+        return;
+    }
     if (GuestFollowingImpl()) SayWhyIgnored(kIgnoredFollowing);
     else if (CurrentTurnInput() == TurnInput::Remote) SayWhyIgnored(kIgnoredOthersTurn);
 }
@@ -370,7 +387,7 @@ int HookPollEvent(void* event) {
             memcpy(&type, event, sizeof(type));
             bool drop = false;
             if (type == kSdlMouseButtonDown) {
-                gated_press_blocked = ShouldBlock();
+                gated_press_blocked = ShouldBlock() && !CampPress(event);
                 if (gated_press_blocked) SayWhyBlocked(); else ClickAccepted();
                 drop = gated_press_blocked;
             } else if (type == kSdlMouseButtonUp) {
@@ -474,7 +491,7 @@ int HookPollEvent(void* event) {
             continue;
         }
 
-        const bool block = ShouldBlock();
+        const bool block = ShouldBlock() && !(type == kSdlMouseButtonDown && CampPress(event));
 
         // SAY WHY (hero_say.h): a left press the player made that was ignored.
         if (type == kSdlMouseButtonDown) {

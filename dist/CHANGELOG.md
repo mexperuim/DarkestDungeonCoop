@@ -1,5 +1,21 @@
 # DD Co-op changelog
 
+## 1.5.0 (2026-12-30)
+- **Every player needs this version** -- it will not connect to 1.4.0 or older.
+- **Guests take part outside fights, with their own heroes.**
+  - **Camping:** use your own heroes' camping skills in the game's own camp screen.
+  - **Curios:** use a curio by hand or with an item from the pack.
+  - **Traps:** disarm a scouted trap.
+
+  The host's game does each of these once and every game follows. If two players want the same thing at the
+  same moment, the first gets it; if something can't be done, your hero says why. Walking, doors, obstacles,
+  resting and loot stay with the host. The host can switch it off in the panel (*Teams*).
+- **Guests can use items from the pack outside fights without pressing F10 first:** right-click one, as in
+  the normal game. A guest's screen now also shows one of their own heroes selected.
+- **Fixed: an item the host used on a curio was also used on the hero in the other players' games.** Holy
+  water on an altar, for example, gave that hero a bonus only the guests could see.
+- A curio or trap that has been used now looks used on every player's screen.
+
 ## 1.4.0 (2026-12-29)
 - **Every player needs this version** -- it will not connect to 1.3.0 or older.
 - **Fixed: a saved bug report contained your Steam invite code.** "Save a bug report" in 1.2.1 to 1.3.0

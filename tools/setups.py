@@ -146,6 +146,41 @@ def cove_event(point):
     print("setup: this week's town event is embark_party_buff_cove_buff")
 
 
+def curio(name):
+    """This curio in the first corridor (coNO, one step from the start room, no fight), where a
+    discarded pack stood. The curio's id is a 4-byte value in the map, in place."""
+    return lambda point: put_curio(point, name)
+
+
+def put_curio(point, name):
+    m = Save(os.path.join(point, "persist.map.json"))
+    old = string_hash("discarded_pack")
+    spots = {f["abs"]: f for area in dsave.find(m.tree, "coNO") for tile in dsave.find(area, "tile1")
+             for f in dsave.find(tile, "curio_prop") if dsave.value(f) == old}
+    if len(spots) != 1:
+        raise SystemExit("setup: expected one curio in coNO, found %d" % len(spots))
+    dsave.write_number(m.buf, list(spots.values())[0], string_hash(name), "i")
+    m.save()
+    print("setup: %s stands in coNO" % name)
+
+
+def trap(point):
+    """coNO's own trap (tile 6) moved to tile 1, where the curio stood -- one step from the start,
+    known to the party like the curio was, so it can be disarmed."""
+    m = Save(os.path.join(point, "persist.map.json"))
+    area = dsave.find(m.tree, "coNO")
+
+    def field(tile, name):
+        return next(f for a in area for t in dsave.find(a, tile) for f in dsave.find(t, name))
+    kind = dsave.value(field("tile6", "trap"))
+    for name, value in (("content", 3), ("trap", kind), ("curio_prop", 0)):
+        dsave.write_number(m.buf, field("tile1", name), value, "i")
+    for name in ("content", "trap"):
+        dsave.write_number(m.buf, field("tile6", name), 0, "i")
+    m.save()
+    print("setup: a known trap in coNO, one step in")
+
+
 SETUPS = {
     # name: (base save point, edit, what it is for)
     "deathsdoor": ("beginning_dungeon", deathsdoor,
@@ -154,6 +189,10 @@ SETUPS = {
                  "the Cove party at 99 stress: resolve checks (affliction or virtue) in the first fight"),
     "hound": ("beginning_dungeon", hound,
               "Buci the Houndmaster in the Cove party, with Dog Treats"),
+    "trap": ("beginning_dungeon", trap, "a known trap one step from the start"),
+    "altar": ("beginning_dungeon", curio("altar_of_light"), "a curio with a sure effect one step from the start"),
+    "stash": ("beginning_dungeon", curio("secret_stash"), "a curio with a window and sure loot"),
+    "crate": ("beginning_dungeon", curio("crate"), "a curio without a window, mostly loot"),
     "cove_event": ("hamlet", cove_event,
                    "the Hamlet with the Cove embark-buff town event: its bonuses on every game"),
 }

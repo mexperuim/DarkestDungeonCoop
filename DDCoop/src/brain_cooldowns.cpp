@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <cstring>
 
+#include "dd_offsets.h"
 #include "log.h"
 #include "resolve.h"
 
@@ -38,6 +39,16 @@ bool IsNil(uintptr_t node) {
     return !node || !SafeRead(node + kNode_IsNil, &nil) || nil != 0;
 }
 
+// Only monsters have a brain. A hero keeps something else at +0x1330, and it was read as
+// this table on every hero's turn: usually empty, but after a camp it is not (2026-12-30).
+bool IsPartyHero(uintptr_t actor) {
+    uintptr_t raid = 0, p = 0, end = 0, h = 0;
+    const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    if (!SafeRead(base + off::kGlobal_Raid, &raid) || !raid || !SafeRead(raid + 0x08, &p) || !SafeRead(raid + 0x10, &end)) return false;
+    for (int i = 0; i < 8 && p && p < end; ++i, p += 8) if (SafeRead(p, &h) && h == actor) return true;
+    return false;
+}
+
 int* Index(uintptr_t map, int key) {
     __try {
         return g_index(reinterpret_cast<void*>(map), &key);
@@ -62,7 +73,7 @@ bool InstallBrainCooldowns(const Resolver& res) {
 }
 
 int ReadBrainCooldowns(uintptr_t actor, int32_t* keys, int32_t* vals, int max) {
-    if (!actor || !keys || !vals || max <= 0) return 0;
+    if (!actor || !keys || !vals || max <= 0 || IsPartyHero(actor)) return 0;
     uintptr_t head = 0, node = 0;
     if (!SafeRead(actor + kActor_BrainCooldowns, &head) || !head) return 0;
     if (!SafeRead(head + kNode_Left, &node)) return 0;   // leftmost
@@ -95,7 +106,7 @@ int ReadBrainCooldowns(uintptr_t actor, int32_t* keys, int32_t* vals, int max) {
 
 int WriteBrainCooldowns(uintptr_t actor, const char* name, const int32_t* keys,
                         const int32_t* vals, int n) {
-    if (!g_index || !actor || n <= 0) return 0;
+    if (!g_index || !actor || n <= 0 || IsPartyHero(actor)) return 0;
     int32_t hk[kMaxEntries] = {}, hv[kMaxEntries] = {};
     const int have = ReadBrainCooldowns(actor, hk, hv, kMaxEntries);
     int changed = 0;

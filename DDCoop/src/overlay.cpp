@@ -36,6 +36,8 @@
 #include "battle_probe.h"
 #include "bug_report.h"
 #include "shared_log.h"
+#include "camp_ask.h"
+#include "prop_ask.h"
 #include "controller.h"
 #include "desync.h"
 #include "log.h"
@@ -1320,6 +1322,12 @@ void DrawStatusPanel() {
 
     if (CurrentRole() != Role::None && ImGui::CollapsingHeader("Teams")) {
         TeamsPanel();
+        if (CurrentRole() == Role::Host) {
+            bool camp = GuestsMayCamp();
+            if (ImGui::Checkbox("Players use their own heroes' camping skills", &camp)) SetGuestsMayCamp(camp);
+            bool props = GuestsMayUseProps();
+            if (ImGui::Checkbox("Players use curios and disarm traps with their own heroes", &props)) SetGuestsMayUseProps(props);
+        }
     }
 
     // DISPLAY NAME (as in Menace Together): once this game hosts or joins. Shown

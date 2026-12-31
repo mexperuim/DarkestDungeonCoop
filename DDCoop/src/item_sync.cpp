@@ -18,6 +18,7 @@
 #include "resolve.h"
 #include "seats.h"
 #include "hero_say.h"
+#include "prop_ask.h"
 
 namespace ddc {
 namespace {
@@ -400,6 +401,7 @@ uint64_t UseDetour(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot,
         // THE HOST and not done here: the host checks the hero is this player's, uses
         // it as its own use, and its item sync applies it on every game, this one
         // included -- one game decides, so the inventories and buffs cannot part.
+        if (CurioTakesItem(ItemAt(inv, slot))) return 0;     // for the open curio, not the hero
         AskHostToUse(hero, inv, slot, mode);
         return 0;
     }
@@ -440,6 +442,13 @@ uint64_t UseDetour(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot,
              "(mode %d)", m.name[0] ? m.name : "item", who[0] ? who : "this hero", mode);
     }
     if (!(r & 0xFF) || !it || !hero) return r;   // nothing was used
+    if (CurrentRole() == Role::Host && !BattleIsLive() && CurioHasItem()) {
+        // SPENT ON THE CURIO, NOT ON THE HERO (2026-12-30). This went out as a use on the
+        // hero, and the guests' heroes drank the holy water: a buff only they had. The
+        // curio's result reaches them by effect sync, the spent item with the supplies.
+        Logf("item sync: %s went on the curio -- not a use on a hero", m.name);
+        return r;
+    }
 
     if (guest_use) {
         // To the host, which uses it on its own copy of the hero and passes it on
@@ -1286,6 +1295,31 @@ void TestGuestUseOutsideFight() {
         return;
     }
     Logf("item sync: TEST -- no \"%s\" in the party inventory to try outside a fight", want);
+}
+
+namespace {
+int SlotOf(uint32_t type_hash, uint32_t id_hash) {
+    const uintptr_t raid = Raid();
+    uintptr_t b = 0, e = 0;
+    if (!raid || !Read(raid + kRaid_Inventory + kInv_ItemsBegin, &b, 8) || !Read(raid + kRaid_Inventory + kInv_ItemsEnd, &e, 8)) return -1;
+    for (uintptr_t it = b; b && it < e; it += kItem_Stride) {
+        int32_t count = 0;
+        uint32_t type = 0, id = 0;
+        Read(it + kItem_Count, &count, 4);
+        Read(it + kItem_TypeHash, &type, 4);
+        Read(it + kItem_Id, &id, 4);
+        if (count > 0 && type == type_hash && id == id_hash) return static_cast<int>((it - b) / kItem_Stride);
+    }
+    return -1;
+}
+} // namespace
+
+bool PartyHasItem(uint32_t type_hash, uint32_t id_hash) { return SlotOf(type_hash, id_hash) >= 0; }
+
+bool UseItemAsClicked(uintptr_t hero, uint32_t type_hash, uint32_t id_hash) {
+    const int slot = SlotOf(type_hash, id_hash);
+    if (slot < 0 || !g_ctrl || !hero) return false;
+    return (reinterpret_cast<UseFn>(g_base + kHeroUseItem)(g_ctrl, hero, Raid() + kRaid_Inventory, static_cast<uint32_t>(slot), 1) & 0xFF) != 0;
 }
 
 void PollItemSync() {

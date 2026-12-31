@@ -19,7 +19,7 @@ bool Listened(const char* section, const char* key) {
                                          Is(key, "invite_code");
     if (Is(section, "coop")) {
         return Is(key, "teams") || Is(key, "width") || Is(key, "height") ||
-               Is(key, "player_name");
+               Is(key, "player_name") || Is(key, "guest_camp") || Is(key, "guest_props");
     }
     return true;        // [ui], and the sections of the mod's other files
 }

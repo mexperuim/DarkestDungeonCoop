@@ -244,18 +244,6 @@ void IntroDetour(uintptr_t screen, uintptr_t display) {
         const int phase = ReadCampPhase();
         if (phase > 0 && phase != g_sent_phase) {
             g_sent_phase = phase;
-#ifdef DDCOOP_DEV
-            // [diag] test_camp_dice=N: the night's rolls start from N (tools/camp_test.py
-            // ambush: a number whose first draws are all low).
-            if (phase == kPhaseLeave) {
-                char ini[MAX_PATH] = {};
-                GetModuleFileNameA(nullptr, ini, sizeof(ini));
-                if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
-                strcat_s(ini, "ddcoop.ini");
-                const int dice = GetPrivateProfileIntA("diag", "test_camp_dice", 0, ini);
-                if (dice > 0 && SetRulesStreamState(dice)) Logf("camp: TEST -- the night's dice start at %d", dice);
-            }
-#endif
             CampStateMsg m{};
             m.open = 1;
             m.phase = phase;
@@ -293,6 +281,23 @@ bool HookOne(uintptr_t fn, void* detour, void** original, const char* what) {
 } // namespace
 
 void PollCamp() {
+#ifdef DDCOOP_DEV
+    // [diag] test_ambush=1, on every test game: the camp end (0x7721D0) rolls against
+    // ambush_camping_base_chance (rules.json, 0.33) plus the skills' effects; make it certain.
+    static int certain = -1;
+    if (certain < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        certain = GetPrivateProfileIntA("diag", "test_ambush", 0, ini) == 1;
+    }
+    float* chance = reinterpret_cast<float*>(g_base + 0x2ADD5EC);
+    if (certain && g_base && ReadCampPhase() > 0 && *chance > 0.3f && *chance < 0.4f) {
+        *chance = 1.0f;
+        Logf("camp: TEST -- the night's ambush is certain");
+    }
+#endif
     PollCampAsk(ReadCampPhase());
     // Guest: the host is camping, and the replay of its firewood here said this
     // game's campfire will not open by itself (camp check refused, or no firewood).

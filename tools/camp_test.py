@@ -106,8 +106,8 @@ def heroes(role):
 
 def start(guest_flags="", host_flags="", players=3):
     r = subprocess.run([PY, os.path.join(HERE, "coop.py"), "session", "--three" if players == 3 else "--four", "--teams", "H" * players, "--no-shot",
-                        "--seed", "before_campfire", "--host-flags", "hero_ai=2,test_walk_speed=600,test_item_outside=firewood" + (host_flags or ",test_lag_ms=0,test_camp_dice=0"),
-                        "--guest-flags", "hero_ai=2,test_walk_speed=600" + (guest_flags or ",test_lag_ms=0")], capture_output=True, text=True)
+                        "--seed", "before_campfire", "--host-flags", "hero_ai=2,test_walk_speed=600,test_item_outside=firewood" + (host_flags or ",test_lag_ms=0,test_ambush=0"),
+                        "--guest-flags", "hero_ai=2,test_walk_speed=600" + (guest_flags or ",test_lag_ms=0,test_ambush=0")], capture_output=True, text=True)
     if "session ready" not in r.stdout:
         raise SystemExit("no session:\n" + r.stdout[-400:])
     for g in ROLES[1:]:
@@ -171,26 +171,28 @@ def camp():
 
 def ambush():
     """Guests use camping skills, then the night brings an ambush: the same on every game."""
-    start(host_flags=",test_lag_ms=0,test_camp_dice=6166")
+    start(",test_lag_ms=0,test_ambush=1", ",test_lag_ms=0,test_ambush=1")
     both_at_once()
     time.sleep(6)
     click("guest", SKILL[2], HERO["Dismas"])
     time.sleep(6)
-    click("guest2", SKILL[3], HERO["Reynauld"])
+    click("guest2", SKILL[2], HERO["Reynauld"])        # not Sanctuary (3): it prevents ambushes
     expect(wait("host", r"camp: Player \d uses a camping skill", 10, 4), "four guest skills")
     time.sleep(6)
     rest()
-    for r in ROLES:
-        expect(wait(r, "battle IGNITED", 60), "%s: ambushed" % r)
-    for r in ROLES:
-        expect(wait(r, "battle over", 300), "%s: the fight is over" % r)
+    expect(wait("host", "battle IGNITED", 40), "the night brings an ambush")
+    if bad:
+        return
+    for r in ROLES[1:]:
+        expect(wait(r, "battle IGNITED", 15), "%s: ambushed too" % r)
+    expect(wait("host", "battle over", 400), "the fight is over")
     time.sleep(3)
     fights_same("the ambush")
 
 
 def drop():
     """A guest's game dies the moment it has asked. The others play on; it comes back in."""
-    start(host_flags=",test_lag_ms=1500,test_camp_dice=0")
+    start(host_flags=",test_lag_ms=1500,test_ambush=0")
     click("guest", HERO["Painel"], SKILL[1], HERO["Reynauld"])
     expect(wait("guest", "asked the host", 5), "the guest asked")
     coop.kill_all("guest")

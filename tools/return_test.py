@@ -89,6 +89,8 @@ def new():                  # before `full`: there guest3 gets a place of its ow
     coop.kill_all("guest")
     back("guest3", 4)
     back("guest", 2)
+    coop.kill_all("guest3")
+    t.expect(t.wait("host", r"Player 4 lost", 30), "guest3 has left")
 
 
 def owners():
@@ -111,7 +113,8 @@ def after_host(want):
     t.expect(owners() == want, "the same heroes for everyone: %s" % want)
     seat = {g: str({"Host": 0}.get(who, int(who[-1]) - 1 if who[-1].isdigit() else -1))
             for g, who in re.findall(r"seats: unit guid=(\d+) -> (Host|Player \d)", t.log("host"))}
-    t.expect({g: seat.get(g) for g in want} == want, "and they play them: %s" % seat)
+    here = {g: p if p in "012" else "0" for g, p in want.items()}      # the host plays an away player's
+    t.expect({g: seat.get(g) for g in want} == here, "and they play them: %s" % seat)
     teams = re.findall(r"seats: teams -- (.*)", t.log("host"))[-1]
     t.expect("Player 2 Heroes, Player 3 Monsters" in teams, "teams as before")
 

@@ -238,8 +238,8 @@ void DumpMonsterStructs(uintptr_t actor, uintptr_t skill_begin, int skill_count,
         // live fight ("munch", "melee"). Printed directly now; the head dump
         // stays because the numbers around them are still unidentified.
         char nm[32] = {}, cat[24] = {};
-        if (Readable(sk + 0x08, sizeof(nm))) memcpy(nm, reinterpret_cast<const void*>(sk + 0x08), sizeof(nm) - 1);
-        if (Readable(sk + 0x50, sizeof(cat))) memcpy(cat, reinterpret_cast<const void*>(sk + 0x50), sizeof(cat) - 1);
+        if (Readable(sk + kSkill_Name, sizeof(nm))) memcpy(nm, reinterpret_cast<const void*>(sk + kSkill_Name), sizeof(nm) - 1);
+        if (Readable(sk + kSkill_Category, sizeof(cat))) memcpy(cat, reinterpret_cast<const void*>(sk + kSkill_Category), sizeof(cat) - 1);
         nm[sizeof(nm) - 1] = 0;
         cat[sizeof(cat) - 1] = 0;
         Logf("   skill[%d] name=\"%s\" category=\"%s\"", k, nm, cat);

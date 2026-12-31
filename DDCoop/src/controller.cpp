@@ -24,6 +24,7 @@
 #include "rtti.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 template <typename T>
@@ -84,7 +85,7 @@ void ReadName(uintptr_t actor, char* out, size_t n) {
     // and never reached this, which is why heroes logged as "?" even though
     // their names were sitting right here.
     {
-        const char* inl = reinterpret_cast<const char*>(actor + 0x08);
+        const char* inl = reinterpret_cast<const char*>(actor + kActor_Name);
         if (!IsBadReadPtr(inl, n) && inl[0] != ' ' &&
             Utf8CharLen(reinterpret_cast<const unsigned char*>(inl), n) > 0) {
             if (CopyUtf8Name(inl, out, n) > 0) return;

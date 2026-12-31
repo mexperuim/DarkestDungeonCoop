@@ -1946,8 +1946,8 @@ void ApplyHallwayMoves() {
     uintptr_t holder = 0;
     if (!SafeRead(g_module_base + off::kGlobal_BattleHolder, &holder) || !holder) return;
     uintptr_t b = 0, e = 0;
-    SafeRead(holder + 0x08, &b);
-    SafeRead(holder + 0x10, &e);
+    SafeRead(holder + kHolder_Begin, &b);
+    SafeRead(holder + kHolder_End, &e);
     for (int q = 0; q < g_hallway_queued; ++q) {
         const HallwayMoveMsg& m = g_hallway_queue[q];
         uintptr_t hero = 0;
@@ -2746,7 +2746,7 @@ void PollBattleState() {
                 for (int i = 0; i < g_controllers.count() && w < 560; ++i) {
                     const ActorSlot& c = g_controllers.slots()[i];
                     float stun = 0.0f;
-                    SafeRead(c.actor + 0x1090, &stun);    // "stunned", see NEXT-SESSION
+                    SafeRead(c.actor + kActor_Stunned, &stun);    // "stunned", see NEXT-SESSION
                     float init = 0.0f;
                     if (arr) SafeRead(arr + static_cast<uintptr_t>(c.index) * off::kBattleActorEntryStride + 8, &init);
                     w = AppendF(order, sizeof(order), w,

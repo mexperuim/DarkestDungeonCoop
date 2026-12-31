@@ -207,7 +207,7 @@ uint64_t PropDetour(uintptr_t display, uintptr_t prop, int which, char near_only
         const uintptr_t raid = Raid();
         if (which != 0 || At<int>(prop, kProp_Kind) != kCurio || !Reachable(raid, display, prop) || g_my_ask) return 0;
         const uintptr_t type = At<uintptr_t>(prop, kProp_Type);
-        const bool window = At<char>(prop, kProp_HasWindow) && (!type || At<char>(type, 0x649));
+        const bool window = At<char>(prop, kProp_HasWindow) && (!type || At<char>(type, kPropType_HasWindow));
         if (!window) { Ask(raid, prop, kByHand, 0, 0); return 0; }   // the game would act at once
         const uintptr_t me = MyHero(raid);
         if (!me) { ActorSay(At<uintptr_t>(raid, kRaid_CurrentHero), "ddcoop_prop", WhyText(kNotYours)); return 0; }
@@ -276,7 +276,7 @@ void Serve(uintptr_t raid, uintptr_t display) {
         ok = (g_trap_orig(display, prop) & 0xFF) != 0;
     } else {
         const uintptr_t type = At<uintptr_t>(prop, kProp_Type);
-        if (!(At<char>(prop, kProp_HasWindow) && (!type || At<char>(type, 0x649)))) {
+        if (!(At<char>(prop, kProp_HasWindow) && (!type || At<char>(type, kPropType_HasWindow)))) {
             ok = (g_prop_orig(display, prop, 0, 0) & 0xFF) != 0;
         } else {
             At<int>(display, kDisplay_State) = 3;
@@ -497,7 +497,7 @@ void PollPropAsk() {
         const uintptr_t event = display + kDisplay_Event, prop = At<uintptr_t>(event, kEvent_Curio);
         if (prop && At<int>(event, kEvent_State) == 2 && (BattleIsLive() || !Reachable(raid, display, prop))) {
             uintptr_t closure[2] = {g_base + kVtCurioLeave, event};
-            reinterpret_cast<void (*)(uintptr_t)>(At<uintptr_t>(closure[0], 0x10))(reinterpret_cast<uintptr_t>(closure));
+            reinterpret_cast<void (*)(uintptr_t)>(At<uintptr_t>(closure[0], kFuncVt_Call))(reinterpret_cast<uintptr_t>(closure));
             Logf("prop: the party moved on -- the curio's window here is closed");
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {

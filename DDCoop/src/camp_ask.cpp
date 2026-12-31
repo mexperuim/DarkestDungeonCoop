@@ -80,9 +80,9 @@ uintptr_t FindSkill(uintptr_t hero, int32_t place) {
 unsigned UsesSoFar(uintptr_t raid, unsigned hero_id, unsigned skill_id) {
     const uintptr_t head = At<uintptr_t>(raid, kRaid_CampUses);
     uintptr_t n = head ? At<uintptr_t>(head, 8) : 0;    // MSVC std::map: the root is the head's parent
-    for (int guard = 0; n && !At<char>(n, 0x19) && guard < 64; ++guard) {
-        const unsigned a = At<unsigned>(n, 0x1C), b = At<unsigned>(n, 0x20);
-        if (a == hero_id && b == skill_id) return At<unsigned>(n, 0x28);
+    for (int guard = 0; n && !At<char>(n, kNode_IsNil) && guard < 64; ++guard) {
+        const unsigned a = At<unsigned>(n, kNode_Key), b = At<unsigned>(n, kNode_Key2);
+        if (a == hero_id && b == skill_id) return At<unsigned>(n, kNode_ValueAfterKey2);
         const bool less = a < hero_id || (a == hero_id && b < skill_id);
         n = At<uintptr_t>(n, less ? 0x10 : 0x00);
     }

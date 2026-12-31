@@ -95,20 +95,20 @@ int LogCampCheck(const char* who) {
     int camping = -1, mode = -1, alt = -1, area_kind = -1;
     uint8_t debug_flag = 0;
     uintptr_t area = 0;
-    Read(raid + 0x5118, &camping, sizeof(camping));
-    Read(disp + 0x40B0, &mode, sizeof(mode));
-    Read(disp + 0x36DC, &alt, sizeof(alt));
+    Read(raid + kRaid_CampPhase, &camping, sizeof(camping));
+    Read(disp + kDisplay_State, &mode, sizeof(mode));
+    Read(disp + kDisplay_AltMode, &alt, sizeof(alt));
     Read(g_base + kDebugCampAnywhere, &debug_flag, 1);
-    if (Read(raid + 0x55D0, &area, sizeof(area)) && area) Read(area + 0x1C, &area_kind, 4);
+    if (Read(raid + kRaid_Area, &area, sizeof(area)) && area) Read(area + kArea_Kind, &area_kind, 4);
 
     int open_entries = 0, entries = 0;
     uintptr_t holder = 0, lb = 0, le = 0;
-    if (Read(raid + 0x52C0, &holder, 8) && holder && Read(holder + 0x2F0, &lb, 8) &&
-        Read(holder + 0x2F8, &le, 8) && lb && le >= lb && (le - lb) / 8 < 64) {
+    if (Read(raid + kRaid_Quest, &holder, 8) && holder && Read(holder + kQuest_CampEntriesBegin, &lb, 8) &&
+        Read(holder + kQuest_CampEntriesEnd, &le, 8) && lb && le >= lb && (le - lb) / 8 < 64) {
         for (uintptr_t p = lb; p < le; p += 8) {
             uintptr_t e = 0;
             uint8_t used = 1;
-            if (Read(p, &e, 8) && e && Read(e + 0x10, &used, 1)) {
+            if (Read(p, &e, 8) && e && Read(e + kCampEntry_Used, &used, 1)) {
                 ++entries;
                 if (used == 0) ++open_entries;
             }
@@ -118,17 +118,17 @@ int LogCampCheck(const char* who) {
     int rooms_state3 = 0, rooms = 0;
     uint32_t current_id = 0;
     uintptr_t rb = 0, re = 0;
-    Read(raid + 0x758, &current_id, 4);
-    if (Read(raid + 0x740, &rb, 8) && Read(raid + 0x748, &re, 8) && rb && re >= rb &&
+    Read(raid + kRaid_RoomId, &current_id, 4);
+    if (Read(raid + kRaid_AreasBegin, &rb, 8) && Read(raid + kRaid_AreasEnd, &re, 8) && rb && re >= rb &&
         (re - rb) / 8 < 256) {
         for (uintptr_t p = rb; p < re; p += 8) {
             uintptr_t r = 0;
             int kind = -1, state = -1;
             uint32_t id = 0;
             if (!Read(p, &r, 8) || !r) continue;
-            Read(r + 0x1C, &kind, 4);
-            Read(r + 0x18, &id, 4);
-            Read(r + 0x110, &state, 4);
+            Read(r + kArea_Kind, &kind, 4);
+            Read(r + kArea_Index, &id, 4);
+            Read(r + kArea_State, &state, 4);
             if (kind != 0) continue;
             ++rooms;
             if (id != current_id && state == 3) ++rooms_state3;
@@ -831,7 +831,7 @@ bool AddItemLikeEngine(uintptr_t inv, const char* type, const char* name, int32_
         // The engine's own give-item adds to controller+0x320; this adds to Raid+0x218.
         said_inv = true;
         Logf("supplies: the dungeon controller's inventory %s the raid's party inventory",
-             g_ctrl + 0x320 == inv ? "is" : "is NOT");
+             g_ctrl + kController_Inventory == inv ? "is" : "is NOT");
     }
     if (item && block) {
         __try {

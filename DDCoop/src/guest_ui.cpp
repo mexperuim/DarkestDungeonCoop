@@ -135,7 +135,7 @@ void HeroInfoDetour(uintptr_t self) {
     // at +0xC8; pass that on so the substitution can recognise its own call.
     int selected = -1;
     __try {
-        selected = *reinterpret_cast<const int*>(self + 0xC8);
+        selected = *reinterpret_cast<const int*>(self + kHeroPanel_Tab);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         selected = -1;
     }
@@ -273,8 +273,8 @@ void HostLootDetour(uintptr_t self, uintptr_t rd) {
             return;
         }
         TestDismissDialogs(true);
-        volatile uint8_t* take = reinterpret_cast<volatile uint8_t*>(self + 0x218);
-        volatile uint8_t* close = reinterpret_cast<volatile uint8_t*>(self + 0x219);
+        volatile uint8_t* take = reinterpret_cast<volatile uint8_t*>(self + kLootScreen_Take);
+        volatile uint8_t* close = reinterpret_cast<volatile uint8_t*>(self + kLootScreen_Close);
         if (took != self) {
             took = self;
             *take = 1;
@@ -324,20 +324,20 @@ uintptr_t g_base_ui = 0;
 bool QuestAllowsContinuing() {
     uintptr_t raid = 0, quest = 0;
     if (!Read(g_base_ui + kGlobal_RaidForQuest, &raid, 8) || !raid ||
-        !Read(raid + 0x52C0, &quest, 8) || !quest) return true;
+        !Read(raid + kRaid_Quest, &quest, 8) || !quest) return true;
     uint8_t plot = 0;
-    if (!Read(quest + 0x104, &plot, 1) || !plot) return true;
+    if (!Read(quest + kQuest_IsPlot, &plot, 1) || !plot) return true;
     int32_t id = 0;
     uintptr_t db = 0, b = 0, e = 0;
-    if (!Read(quest + 0x40, &id, 4) || !Read(g_base_ui + kGlobal_PlotQuests, &db, 8) || !db ||
-        !Read(db + 0x48, &b, 8) || !Read(db + 0x50, &e, 8)) return true;
+    if (!Read(quest + kQuest_PlotId, &id, 4) || !Read(g_base_ui + kGlobal_PlotQuests, &db, 8) || !db ||
+        !Read(db + kPlotDb_Begin, &b, 8) || !Read(db + kPlotDb_End, &e, 8)) return true;
     uintptr_t found = 0;
     for (uintptr_t q = b; q && q < e; q += 0x780) {
         int32_t qid = 0;
-        if (Read(q + 0x40, &qid, 4) && qid == id) found = q;
+        if (Read(q + kPlotQuest_Id, &qid, 4) && qid == id) found = q;
     }
     uint8_t can = 1;
-    if (found) Read(found + 0x584, &can, 1);
+    if (found) Read(found + kPlotQuest_CanRetreat, &can, 1);
     return can != 0;
 }
 
@@ -346,10 +346,10 @@ void QuestPresentationDetour(uintptr_t qi) {
     if (CurrentRole() != Role::Guest || !NetPeerConnected() || !qi) return;
     static uintptr_t waiting_said = 0;
     __try {
-        const int state = *reinterpret_cast<volatile int*>(qi + 0x148);
+        const int state = *reinterpret_cast<volatile int*>(qi + kQuestInfo_State);
         if (state != 1 && state != 2) { waiting_said = 0; return; }
-        const int fade = *reinterpret_cast<volatile int*>(qi + 0x150);
-        const float alpha = *reinterpret_cast<volatile float*>(qi + 0x15C);
+        const int fade = *reinterpret_cast<volatile int*>(qi + kQuestInfo_Fade);
+        const float alpha = *reinterpret_cast<volatile float*>(qi + kQuestInfo_Alpha);
         if (fade != 1 && alpha != 1.0f) return;
         if (!QuestAllowsContinuing()) {
             if (waiting_said != qi) {

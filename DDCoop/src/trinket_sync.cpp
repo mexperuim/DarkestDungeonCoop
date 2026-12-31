@@ -78,7 +78,7 @@ int PartyActorsImpl(uintptr_t* out, int cap) {
 // One hero's equipped trinkets, as ids (and names, for the log).
 int HeroTrinkets(uintptr_t hero, int32_t* ids, char (*names)[32], int cap) {
     uintptr_t b = 0, e = 0;
-    if (!Read(hero + kHero_ItemsBegin, &b, 8) || !Read(hero + kHero_ItemsEnd, &e, 8) ||
+    if (!Read(hero + kHero_TrinketsBegin, &b, 8) || !Read(hero + kHero_TrinketsEnd, &e, 8) ||
         !b || e < b || (e - b) / kItem_Stride > 16) return 0;
     int n = 0;
     for (uintptr_t it = b; it < e && n < cap; it += kItem_Stride) {
@@ -172,8 +172,8 @@ void Apply() {
             int32_t type_hash = 0;
             Read(g_base + kGlobal_TrinketTypeHash, &type_hash, sizeof(type_hash));
             uintptr_t b = 0, e = 0;
-            Read(heroes[i] + kHero_ItemsBegin, &b, 8);
-            Read(heroes[i] + kHero_ItemsEnd, &e, 8);
+            Read(heroes[i] + kHero_TrinketsBegin, &b, 8);
+            Read(heroes[i] + kHero_TrinketsEnd, &e, 8);
             for (int p = pairs; p < nm && type_hash && b && e > b; ++p) {
                 uintptr_t empty = 0;
                 for (uintptr_t it = b; it < e; it += kItem_Stride) {
@@ -214,8 +214,8 @@ void Apply() {
             int32_t type_hash = 0;
             Read(g_base + kGlobal_TrinketTypeHash, &type_hash, sizeof(type_hash));
             uintptr_t b = 0, e = 0, slot = 0;
-            Read(heroes[i] + kHero_ItemsBegin, &b, 8);
-            Read(heroes[i] + kHero_ItemsEnd, &e, 8);
+            Read(heroes[i] + kHero_TrinketsBegin, &b, 8);
+            Read(heroes[i] + kHero_TrinketsEnd, &e, 8);
             for (uintptr_t it = b; type_hash && b && e > b && it < e; it += kItem_Stride) {
                 int32_t amount = 0, th = 0, id = 0;
                 Read(it + kItem_Amount, &amount, sizeof(amount));

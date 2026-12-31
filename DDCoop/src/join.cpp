@@ -21,6 +21,7 @@
 #include "hamlet_mirror.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 int g_mode = 0;
@@ -190,7 +191,7 @@ int FindSlotForCampaign(int profile) {
         // `record[0x145] != 0` before treating a slot as having a campaign. That
         // is the question worth asking.
         unsigned char occupied = 0;
-        SafeCopy(rec + 0x145, &occupied, 1);
+        SafeCopy(rec + kSaveSlot_Occupied, &occupied, 1);
         if (name[0]) {
             LogV("   slot %d = \"%s\"  occupied[+0x145]=%u  region=\"%s\"", i, name,
                  occupied, region[0] ? region : "<empty>");
@@ -264,10 +265,10 @@ void WorkshopCounts(int* installed, int* pending) {
         return;
     }
     uintptr_t v[2] = {};
-    if (SafeCopy(services + 0x20, v, sizeof(v)) && v[1] >= v[0]) {
+    if (SafeCopy(services + kServices_InstalledMods, v, sizeof(v)) && v[1] >= v[0]) {
         *installed = static_cast<int>((v[1] - v[0]) / 8);
     }
-    if (SafeCopy(services + 0x80, v, sizeof(v)) && v[1] >= v[0]) {
+    if (SafeCopy(services + kServices_PendingMods, v, sizeof(v)) && v[1] >= v[0]) {
         *pending = static_cast<int>((v[1] - v[0]) / 8);
     }
 }

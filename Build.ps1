@@ -172,6 +172,16 @@ if (-not (Get-Command vswhere.exe -ErrorAction SilentlyContinue)) {
 
 $cmd = "$pathPrefix" + "call `"$vcvars`" >nul && cl $args"
 
+# The rules the source has to keep: addresses in one file, a new protocol number for a
+# changed network message (tools\check_source.py says which and what to do).
+$python = Get-Command python -ErrorAction SilentlyContinue
+if ($python) {
+    & $python.Source (Join-Path $root 'tools\check_source.py')
+    if ($LASTEXITCODE -ne 0) { throw 'source check failed -- see above' }
+} else {
+    Write-Warning 'python not found -- the source check was skipped'
+}
+
 Write-Host "building $Config -> $dll"
 $log = & cmd.exe /c $cmd 2>&1
 $code = $LASTEXITCODE

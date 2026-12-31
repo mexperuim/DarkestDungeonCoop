@@ -14,6 +14,7 @@
 #include "window_label.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 using BarkFn = float (*)(uintptr_t display, uintptr_t actor, const char* key, char skip_check,
@@ -83,7 +84,7 @@ uintptr_t ReadPtr(uintptr_t at) {
 uintptr_t FirstPartyHero() {
     const uintptr_t raid = ReadPtr(Base() + off::kGlobal_Raid);
     if (!raid) return 0;
-    const uintptr_t b = ReadPtr(raid + 8), e = ReadPtr(raid + 0x10);
+    const uintptr_t b = ReadPtr(raid + kRaid_PartyBegin), e = ReadPtr(raid + kRaid_PartyEnd);
     if (!b || e <= b || e - b > 8 * sizeof(uintptr_t)) return 0;
     return ReadPtr(b);
 }

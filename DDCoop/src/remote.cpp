@@ -209,7 +209,7 @@ void Enqueue(const std::string& line) {
     } else if (v == "save") {
         // The engine's own save, now: tests compare the games' files.
         Step m{Step::Mark, 0, 0};
-        m.fn = [](int) { reinterpret_cast<void (*)()>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + 0x60D610)(); };
+        m.fn = [](int) { reinterpret_cast<void (*)()>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + kSaveGame)(); };
         g_queue.push_back(m);
     } else if (v == "gclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
         // A click the co-op input gate judges as a player's (2026-12-29): tests
@@ -746,7 +746,7 @@ bool CallStoredFunction(uintptr_t impl) {
     using DoCall = void (*)(uintptr_t);
     __try {
         const uintptr_t vt = *reinterpret_cast<uintptr_t*>(impl);
-        reinterpret_cast<DoCall>(*reinterpret_cast<uintptr_t*>(vt + 0x10))(impl);   // _Do_call
+        reinterpret_cast<DoCall>(*reinterpret_cast<uintptr_t*>(vt + kFuncVt_Call))(impl);   // _Do_call
         return true;
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -840,7 +840,7 @@ void ShowCurioDetour(uintptr_t self, uintptr_t raid_display) {
     g_show_curio_orig(self, raid_display);
     if (CurrentRole() != Role::Host || !self) return;
     int state = 0;
-    __try { state = *reinterpret_cast<volatile int*>(self + 0xD88); }
+    __try { state = *reinterpret_cast<volatile int*>(self + kEvent_State); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     if (state != 2) { g_curio_left = 0; return; }
     static int keep = -1;                 // [diag] test_keep_curio=1: a test answers it by clicks

@@ -266,7 +266,7 @@ uintptr_t PickDetour(uintptr_t wave, uint32_t idx) {
     // Which of the wave's areas: an index means the same on both machines, a
     // pointer does not.
     int32_t which = -1;
-    const uintptr_t b = Get<uintptr_t>(wave + 0x20), e = Get<uintptr_t>(wave + 0x28);
+    const uintptr_t b = Get<uintptr_t>(wave + kWave_ListBegin), e = Get<uintptr_t>(wave + kWave_ListEnd);
     for (uintptr_t p = b; chosen && b && p < e && which < 64; p += 0x10) {
         const uintptr_t entry = Get<uintptr_t>(p);
         if (entry && Get<uintptr_t>(entry + 8) == chosen) { which = static_cast<int32_t>((p - b) / 0x10); break; }

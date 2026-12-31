@@ -103,9 +103,9 @@ bool AdvanceCamp(uintptr_t screen, int to_phase, bool clear_0x24) {
         const uintptr_t raid = *reinterpret_cast<uintptr_t*>(g_base + kGlobal_Raid);
         if (!raid || !screen) return false;
         *reinterpret_cast<int*>(raid + kRaid_CampPhase) = to_phase;
-        *reinterpret_cast<uint8_t*>(screen + 0x08) = 0;
+        *reinterpret_cast<uint8_t*>(screen + kCampScreen_Choosing) = 0;
         reinterpret_cast<void (*)()>(g_base + kSaveGame)();
-        if (clear_0x24) *reinterpret_cast<uint8_t*>(screen + 0x24) = 0;
+        if (clear_0x24) *reinterpret_cast<uint8_t*>(screen + kCampScreen_Leaving) = 0;
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -284,7 +284,7 @@ void PollCamp() {
         strcat_s(ini, "ddcoop.ini");
         certain = GetPrivateProfileIntA("diag", "test_ambush", 0, ini) == 1;
     }
-    float* chance = reinterpret_cast<float*>(g_base + 0x2ADD5EC);
+    float* chance = reinterpret_cast<float*>(g_base + kGlobal_AmbushChance);
     if (certain && g_base && ReadCampPhase() > 0 && *chance > 0.3f && *chance < 0.4f) {
         *chance = 1.0f;
         Logf("camp: TEST -- the night's ambush is certain");

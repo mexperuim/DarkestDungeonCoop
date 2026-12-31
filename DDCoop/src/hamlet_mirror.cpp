@@ -569,8 +569,8 @@ bool EngineSaveInFlight() {
     if (!st) return false;
     uint64_t a = 0, b = 0;
     __try {
-        a = *reinterpret_cast<volatile uint64_t*>(st + 0x110);
-        b = *reinterpret_cast<volatile uint64_t*>(st + 0x150);
+        a = *reinterpret_cast<volatile uint64_t*>(st + kStorage_QueueA);
+        b = *reinterpret_cast<volatile uint64_t*>(st + kStorage_QueueB);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -646,8 +646,8 @@ bool TownBuilding(int* id) {
     const uintptr_t t = g_town;
     if (!t || !g_base || Readable(reinterpret_cast<void*>(t)) < 0x6068) return false;
     if (*reinterpret_cast<uintptr_t*>(t) != g_base + kTownDisplayVtable) return false;
-    if (!*reinterpret_cast<uint8_t*>(t + 0x6064)) return false;
-    *id = *reinterpret_cast<int*>(t + 0x6050);
+    if (!*reinterpret_cast<uint8_t*>(t + kTown_BuildingOpen)) return false;
+    *id = *reinterpret_cast<int*>(t + kTown_BuildingId);
     return true;
 }
 
@@ -698,7 +698,7 @@ uintptr_t MenuDtorDetour(uintptr_t m) {
 
 int PanelState(uintptr_t panel, uintptr_t vtable) {
     if (*reinterpret_cast<uintptr_t*>(panel) != g_base + vtable) return 0;
-    return *reinterpret_cast<int*>(panel + 0x58);
+    return *reinterpret_cast<int*>(panel + kPanel_State);
 }
 
 // 0 neither, 1 the quest map, 2 provisions. A panel opening counts, one closing
@@ -708,14 +708,14 @@ int EmbarkStage() {
     if (!t || !g_base || Readable(reinterpret_cast<void*>(t)) < 0x6068) return 0;
     if (*reinterpret_cast<uintptr_t*>(t) != g_base + kTownDisplayVtable) return 0;
     auto up = [](int st) { return st == 2 || st == 4; };
-    const int quest = PanelState(t + 0x3478, kQuestSelectVtable);
-    const int prov = PanelState(t + 0x3770, kProvisionVtable);
+    const int quest = PanelState(t + kTown_QuestSelect, kQuestSelectVtable);
+    const int prov = PanelState(t + kTown_Provision, kProvisionVtable);
     if (up(prov)) return 2;
     if (up(quest)) return 1;
     // Between the two, one panel closes a few frames before the other opens. The
     // party slots stay up through both and close only on the way back to the
     // town, so they say where this is heading.
-    if (up(PanelState(t + 0x3640, kEmbarkPartyVtable))) {
+    if (up(PanelState(t + kTown_EmbarkParty, kEmbarkPartyVtable))) {
         if (quest == 6) return 2;
         if (prov == 6) return 1;
     }
@@ -729,20 +729,20 @@ bool EmbarkParty(uint32_t guid[4], char names[4][16]) {
     memset(names, 0, 4 * 16);
     const uintptr_t t = g_town;
     if (!t || !g_base || Readable(reinterpret_cast<void*>(t)) < 0x6068) return false;
-    const uintptr_t p = t + 0x3640;
+    const uintptr_t p = t + kTown_EmbarkParty;
     if (*reinterpret_cast<uintptr_t*>(p) != g_base + kEmbarkPartyVtable) return false;
-    const uintptr_t* w0 = *reinterpret_cast<uintptr_t* const*>(p + 0x88);
-    const uintptr_t* w1 = *reinterpret_cast<uintptr_t* const*>(p + 0x90);
+    const uintptr_t* w0 = *reinterpret_cast<uintptr_t* const*>(p + kEmbarkParty_SlotsBegin);
+    const uintptr_t* w1 = *reinterpret_cast<uintptr_t* const*>(p + kEmbarkParty_SlotsEnd);
     if (!w0 || w1 < w0 || w1 - w0 > 8 ||
         Readable(w0) < static_cast<size_t>(w1 - w0) * sizeof(uintptr_t)) {
         return false;
     }
     for (int k = 0; k < 4 && w0 + k < w1; ++k) {
         const uintptr_t w = w0[k];
-        if (!w || Readable(reinterpret_cast<void*>(w + 0x158)) < 8) continue;
-        const uintptr_t d = *reinterpret_cast<uintptr_t*>(w + 0x158);
-        if (!d || Readable(reinterpret_cast<void*>(d + 0x28)) < 8) continue;
-        const uintptr_t hero = *reinterpret_cast<uintptr_t*>(d + 0x28);
+        if (!w || Readable(reinterpret_cast<void*>(w + kEmbarkSlot_Drop)) < 8) continue;
+        const uintptr_t d = *reinterpret_cast<uintptr_t*>(w + kEmbarkSlot_Drop);
+        if (!d || Readable(reinterpret_cast<void*>(d + kDropTarget_Hero)) < 8) continue;
+        const uintptr_t hero = *reinterpret_cast<uintptr_t*>(d + kDropTarget_Hero);
         if (!hero || Readable(reinterpret_cast<void*>(hero)) < 0x20) continue;
         guid[k] = ActorGuid(hero);
         char name[48] = {};
@@ -1045,8 +1045,8 @@ size_t DialogsOpen() {
     const void* at = reinterpret_cast<const void*>(g_base + kDialogSystem);
     if (Readable(at) < 8) return 0;
     const uintptr_t sys = *reinterpret_cast<const uintptr_t*>(at);
-    if (!sys || Readable(reinterpret_cast<void*>(sys + 0x20)) < 8) return 0;
-    return *reinterpret_cast<const size_t*>(sys + 0x20);
+    if (!sys || Readable(reinterpret_cast<void*>(sys + kDialogSystem_Count)) < 8) return 0;
+    return *reinterpret_cast<const size_t*>(sys + kDialogSystem_Count);
 }
 
 bool RunDialogButton(uintptr_t button) {
@@ -1054,7 +1054,7 @@ bool RunDialogButton(uintptr_t button) {
     if (!callable) return false;           // a button that only closes the dialog
     __try {
         const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(callable);
-        reinterpret_cast<void (*)(uintptr_t)>(*reinterpret_cast<const uintptr_t*>(vt + 0x10))(
+        reinterpret_cast<void (*)(uintptr_t)>(*reinterpret_cast<const uintptr_t*>(vt + kFuncVt_Call))(
             callable);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -1146,7 +1146,7 @@ void TestEmbarkWarning(int own_stage, int host_stage, bool host_known) {
         *reinterpret_cast<uintptr_t*>(t) != g_base + kTownDisplayVtable) {
         return;
     }
-    const int quest = PanelState(t + 0x3478, kQuestSelectVtable);
+    const int quest = PanelState(t + kTown_QuestSelect, kQuestSelectVtable);
     if (quest != 0 && quest != 4) return;
     if (CurrentRole() == Role::Host) {
         static DWORD since = 0;
@@ -1187,8 +1187,8 @@ void CatchUpEmbark() {
     }
     if (g_caught_up_from == own.stage) return;          // pressed; the panel is opening
     const uintptr_t t = g_town;
-    const int quest = PanelState(t + 0x3478, kQuestSelectVtable);
-    const int prov = PanelState(t + 0x3770, kProvisionVtable);
+    const int quest = PanelState(t + kTown_QuestSelect, kQuestSelectVtable);
+    const int prov = PanelState(t + kTown_Provision, kProvisionVtable);
     if ((quest != 0 && quest != 4) || (prov != 0 && prov != 4) || EngineTweensRunning() != 0) {
         return;                                          // still moving; next frame
     }
@@ -1237,16 +1237,16 @@ void CatchUpBuilding() {
         *reinterpret_cast<uintptr_t*>(t) != g_base + kTownDisplayVtable) {
         return;
     }
-    if (*reinterpret_cast<int*>(t + 0x58A8) != 0 || EngineTweensRunning() != 0) return;
-    const uintptr_t* it = *reinterpret_cast<uintptr_t* const*>(t + 0x5548);
-    const uintptr_t* end = *reinterpret_cast<uintptr_t* const*>(t + 0x5550);
+    if (*reinterpret_cast<int*>(t + kTown_Busy) != 0 || EngineTweensRunning() != 0) return;
+    const uintptr_t* it = *reinterpret_cast<uintptr_t* const*>(t + kTown_BuildingsBegin);
+    const uintptr_t* end = *reinterpret_cast<uintptr_t* const*>(t + kTown_BuildingsEnd);
     if (!it || end < it || end - it > 64) return;
     for (; it != end; ++it) {
         const uintptr_t w = *it;
         if (!w || Readable(reinterpret_cast<void*>(w)) < 0xF8) continue;
-        if (*reinterpret_cast<const int*>(w + 0xE4) != g_host_screen.building) continue;
+        if (*reinterpret_cast<const int*>(w + kBuildingWidget_Id) != g_host_screen.building) continue;
         unsigned char desc[0x54] = {};
-        memcpy(desc, reinterpret_cast<const void*>(w + 0xA4), sizeof(desc));
+        memcpy(desc, reinterpret_cast<const void*>(w + kBuildingWidget_Desc), sizeof(desc));
         g_opened_for = g_host_screen.building;
         char host[48] = {};
         DescribeScreen(g_host_screen, host, sizeof(host));
@@ -1273,19 +1273,19 @@ void InstallHamletMirror(uintptr_t base) {
     static const unsigned char kA[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8B, 0x1D};
     static const unsigned char kB[] = {0x48, 0x83, 0xEC, 0x38, 0x48, 0x8B, 0x05};
     void* o = nullptr;
-    if (HookChecked(base + 0x6DFB40, kA, sizeof(kA), reinterpret_cast<void*>(&EmbarkDetourA), &o,
+    if (HookChecked(base + kEmbarkA, kA, sizeof(kA), reinterpret_cast<void*>(&EmbarkDetourA), &o,
                     "the embark")) {
         g_embark_a = reinterpret_cast<EmbarkFn>(o);
     }
     o = nullptr;
-    if (HookChecked(base + 0x6E7C70, kB, sizeof(kB), reinterpret_cast<void*>(&EmbarkDetourB), &o,
+    if (HookChecked(base + kEmbarkB, kB, sizeof(kB), reinterpret_cast<void*>(&EmbarkDetourB), &o,
                     "the second embark")) {
         g_embark_b = reinterpret_cast<EmbarkFn>(o);
     }
     static const unsigned char kWrite[] = {0x40, 0x53, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57,
                                            0x48, 0x83, 0xEC, 0x28};
     o = nullptr;
-    if (HookChecked(base + 0x2487E0, kWrite, sizeof(kWrite), reinterpret_cast<void*>(&WriteFileDetour),
+    if (HookChecked(base + kStorage_WriteFile, kWrite, sizeof(kWrite), reinterpret_cast<void*>(&WriteFileDetour),
                     &o, "the game's save writer",
                     "the Hamlet is shown but not checked against the host's saves")) {
         g_write_file = reinterpret_cast<WriteFileFn>(o);
@@ -1293,7 +1293,7 @@ void InstallHamletMirror(uintptr_t base) {
     static const unsigned char kWritePath[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x55, 0x56, 0x57,
                                                0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x30};
     o = nullptr;
-    if (HookChecked(base + 0x248AA0, kWritePath, sizeof(kWritePath),
+    if (HookChecked(base + kStorage_WritePath, kWritePath, sizeof(kWritePath),
                     reinterpret_cast<void*>(&WritePathDetour), &o, "the game's second save writer",
                     "saves written by path are not checked against the host's")) {
         g_write_path = reinterpret_cast<WritePathFn>(o);
@@ -1301,12 +1301,12 @@ void InstallHamletMirror(uintptr_t base) {
     static const unsigned char kMatch[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x57, 0x48, 0x81, 0xEC, 0xC0};
     static const unsigned char kOffline[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x7C, 0x24, 0x10};
     o = nullptr;
-    if (HookChecked(base + 0x6D9E40, kMatch, sizeof(kMatch), reinterpret_cast<void*>(&EnterMatchDetour),
+    if (HookChecked(base + kTown_EnterMatch, kMatch, sizeof(kMatch), reinterpret_cast<void*>(&EnterMatchDetour),
                     &o, "the Circus match")) {
         g_enter_match = reinterpret_cast<MatchFn>(o);
     }
     o = nullptr;
-    if (HookChecked(base + 0x6DFE00, kOffline, sizeof(kOffline),
+    if (HookChecked(base + kTown_GoOffline, kOffline, sizeof(kOffline),
                     reinterpret_cast<void*>(&OfflineMatchDetour), &o, "the offline Circus match")) {
         g_offline_match = reinterpret_cast<OfflineFn>(o);
     }
@@ -1346,7 +1346,7 @@ void InstallHamletMirror(uintptr_t base) {
     static const unsigned char kTown[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89,
                                           0x70, 0x18, 0x57, 0x48, 0x81, 0xEC, 0x00, 0x01};
     o = nullptr;
-    if (HookChecked(base + 0x6E58E0, kTown, sizeof(kTown), reinterpret_cast<void*>(&TownUpdateDetour),
+    if (HookChecked(base + kTown_Update, kTown, sizeof(kTown), reinterpret_cast<void*>(&TownUpdateDetour),
                     &o, "the town's building camera", kNoScreen)) {
         g_town_update = reinterpret_cast<TownUpdateFn>(o);
     }
@@ -1358,22 +1358,22 @@ void InstallHamletMirror(uintptr_t base) {
                                           0xEC, 0x38, 0x48, 0x8B, 0xF9};
     // All three or none: a menu seen opening and never closing would hold a
     // guest's input for good.
-    if (!memcmp(reinterpret_cast<void*>(base + 0x80E340), kShow, sizeof(kShow)) &&
-        !memcmp(reinterpret_cast<void*>(base + 0x80E5A0), kHide, sizeof(kHide)) &&
-        !memcmp(reinterpret_cast<void*>(base + 0x80DF20), kDtor, sizeof(kDtor))) {
+    if (!memcmp(reinterpret_cast<void*>(base + kGameMenu_Show), kShow, sizeof(kShow)) &&
+        !memcmp(reinterpret_cast<void*>(base + kGameMenu_Hide), kHide, sizeof(kHide)) &&
+        !memcmp(reinterpret_cast<void*>(base + kGameMenu_Destroy), kDtor, sizeof(kDtor))) {
         o = nullptr;
-        if (HookChecked(base + 0x80E5A0, kHide, sizeof(kHide), reinterpret_cast<void*>(&MenuHideDetour),
+        if (HookChecked(base + kGameMenu_Hide, kHide, sizeof(kHide), reinterpret_cast<void*>(&MenuHideDetour),
                         &o, "the game menu's close", kNoScreen)) {
             g_menu_hide = reinterpret_cast<MenuFn>(o);
         }
         o = nullptr;
-        if (HookChecked(base + 0x80DF20, kDtor, sizeof(kDtor), reinterpret_cast<void*>(&MenuDtorDetour),
+        if (HookChecked(base + kGameMenu_Destroy, kDtor, sizeof(kDtor), reinterpret_cast<void*>(&MenuDtorDetour),
                         &o, "the game menu's teardown", kNoScreen)) {
             g_menu_dtor = reinterpret_cast<MenuDtorFn>(o);
         }
         o = nullptr;
         if (g_menu_hide && g_menu_dtor &&
-            HookChecked(base + 0x80E340, kShow, sizeof(kShow), reinterpret_cast<void*>(&MenuShowDetour),
+            HookChecked(base + kGameMenu_Show, kShow, sizeof(kShow), reinterpret_cast<void*>(&MenuShowDetour),
                         &o, "the game menu's open", kNoScreen)) {
             g_menu_show = reinterpret_cast<MenuFn>(o);
         }
@@ -1534,7 +1534,7 @@ void OnPeerHamletSave(const HamletSaveMsg& m) {
 
 int EngineTweensRunning() {
     if (!g_base) return -1;
-    const void* at = reinterpret_cast<const void*>(g_base + 0x2625100);
+    const void* at = reinterpret_cast<const void*>(g_base + kGlobal_Tweens);
     if (Readable(at) < 8) return -1;
     return static_cast<int>(*reinterpret_cast<const uint64_t*>(at));
 }

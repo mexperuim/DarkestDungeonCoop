@@ -41,7 +41,7 @@ bool IsNil(uintptr_t node) {
 bool IsPartyHero(uintptr_t actor) {
     uintptr_t raid = 0, p = 0, end = 0, h = 0;
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    if (!SafeRead(base + off::kGlobal_Raid, &raid) || !raid || !SafeRead(raid + 0x08, &p) || !SafeRead(raid + 0x10, &end)) return false;
+    if (!SafeRead(base + off::kGlobal_Raid, &raid) || !raid || !SafeRead(raid + kRaid_PartyBegin, &p) || !SafeRead(raid + kRaid_PartyEnd, &end)) return false;
     for (int i = 0; i < 8 && p && p < end; ++i, p += 8) if (SafeRead(p, &h) && h == actor) return true;
     return false;
 }

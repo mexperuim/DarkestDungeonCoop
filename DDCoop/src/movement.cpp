@@ -117,7 +117,7 @@ int IndexOfArea(uintptr_t area) {
 // The party's hero actors, in the raid's order (Raid+0x08..+0x10).
 int PartyHeroes(uintptr_t raid, uintptr_t* out, int cap) {
     uintptr_t b = 0, e = 0;
-    if (!raid || !SafeCopy(raid + 0x08, &b, 8) || !SafeCopy(raid + 0x10, &e, 8) || !b || e < b)
+    if (!raid || !SafeCopy(raid + kRaid_PartyBegin, &b, 8) || !SafeCopy(raid + kRaid_PartyEnd, &e, 8) || !b || e < b)
         return 0;
     int n = 0;
     for (uintptr_t p = b; p < e && n < cap; p += 8) {
@@ -224,8 +224,8 @@ void ReportAreaTiles(uintptr_t area, const char* when) {
     for (uintptr_t t = b; b && t + 200 <= e && w < 360; t += 200) {
         int type = 0;
         unsigned id = 0;
-        SafeCopy(t + 0xA0, &type, sizeof(type));
-        SafeCopy(t + 0x50, &id, sizeof(id));
+        SafeCopy(t + kTile_Type, &type, sizeof(type));
+        SafeCopy(t + kTile_CurioId, &id, sizeof(id));
         if (id) w += sprintf_s(line + w, sizeof(line) - static_cast<size_t>(w), " %d:%08X", type, id);
         else    w += sprintf_s(line + w, sizeof(line) - static_cast<size_t>(w), " %d", type);
     }
@@ -394,9 +394,9 @@ void PollMovement() {
         if (raid) {
             unsigned char flag = 0;
             uintptr_t qb = 0, qe = 0;
-            SafeCopy(raid + 0x440, &flag, sizeof(flag));
-            SafeCopy(raid + 0x220, &qb, sizeof(qb));
-            SafeCopy(raid + 0x228, &qe, sizeof(qe));
+            SafeCopy(raid + kRaid_WalkFlag, &flag, sizeof(flag));
+            SafeCopy(raid + kRaid_InventoryBegin, &qb, sizeof(qb));
+            SafeCopy(raid + kRaid_InventoryEnd, &qe, sizeof(qe));
             const long long queue = (qb && qe >= qb) ? static_cast<long long>((qe - qb) / 0x5A8) : 0;
             if (flag != last_flag || queue != last_queue) {
                 char nm[16] = {};
@@ -567,8 +567,8 @@ void PlaceHero(uintptr_t h, float x) {
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     uint64_t zero8 = 0;
     uint32_t zero4 = 0;
-    SafeCopy(base + 0x2C3A080, &zero8, sizeof(zero8));
-    SafeCopy(base + 0x2C3A088, &zero4, sizeof(zero4));
+    SafeCopy(base + kGlobal_NoTarget, &zero8, sizeof(zero8));
+    SafeCopy(base + kGlobal_NoTarget3, &zero4, sizeof(zero4));
     *reinterpret_cast<volatile float*>(h + kHero_DrawX) = x;
     *reinterpret_cast<volatile float*>(h + kHero_PosX) = x;
     *reinterpret_cast<volatile uint64_t*>(h + kHero_VelX) = zero8;
@@ -661,13 +661,13 @@ void ActorMoveDetour(uintptr_t actor, float dt) {
         }
     }
     if (g_test_walk_speed > 0 && CurrentGameState() == 8 && !BattleIsLive() &&
-        !IsBadWritePtr(reinterpret_cast<void*>(actor + 0xAB4), 4)) {
+        !IsBadWritePtr(reinterpret_cast<void*>(actor + kActor_WalkSpeed), 4)) {
         const uintptr_t raid = RaidObject();
         uintptr_t heroes[4] = {};
         const int hn = raid ? PartyHeroes(raid, heroes, 4) : 0;
         for (int i = 0; i < hn; ++i) {
             if (heroes[i] == actor) {
-                *reinterpret_cast<volatile float*>(actor + 0xAB4) =
+                *reinterpret_cast<volatile float*>(actor + kActor_WalkSpeed) =
                     static_cast<float>(g_test_walk_speed);
             }
         }
@@ -816,8 +816,8 @@ bool StandHeroAt(uintptr_t h, float x) {
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     uint64_t sent8 = 0;
     uint32_t sent4 = 0;
-    SafeCopy(base + 0x2C3A080, &sent8, sizeof(sent8));
-    SafeCopy(base + 0x2C3A088, &sent4, sizeof(sent4));
+    SafeCopy(base + kGlobal_NoTarget, &sent8, sizeof(sent8));
+    SafeCopy(base + kGlobal_NoTarget3, &sent4, sizeof(sent4));
     *reinterpret_cast<volatile float*>(h + kHero_DrawX) = x;
     *reinterpret_cast<volatile float*>(h + kHero_PosX) = x;
     *reinterpret_cast<volatile uint64_t*>(h + kHero_VelX) = sent8;
@@ -876,7 +876,7 @@ void ApplyPendingPartyPos() {
         float before = 0.0f, target = 0.0f;
         if (hn) {
             SafeCopy(heroes[0] + kHero_PosX, &before, sizeof(before));
-            SafeCopy(heroes[0] + 0xA7C, &target, sizeof(target));
+            SafeCopy(heroes[0] + kActor_WalkTarget, &target, sizeof(target));
         }
         // Not while this side's own rank-swap tween is still playing: it heads for
         // the same place, and fighting it frame by frame only makes them jitter.
@@ -956,17 +956,17 @@ constexpr size_t kTileBytes = 200;
 void TurnCorridorLikeTheEngine(uintptr_t from, uintptr_t corridor) {
     int from_type = -1, to_type = -1;
     if (!from || !corridor || from == corridor) return;
-    if (!SafeCopy(from + 0x1C, &from_type, 4) || from_type != 0) return;       // a room
-    if (!SafeCopy(corridor + 0x1C, &to_type, 4) || to_type != 1) return;       // a corridor
+    if (!SafeCopy(from + kArea_Kind, &from_type, 4) || from_type != 0) return;       // a room
+    if (!SafeCopy(corridor + kArea_Kind, &to_type, 4) || to_type != 1) return;       // a corridor
     uintptr_t b = 0, e = 0;
     if (!SafeCopy(corridor, &b, 8) || !SafeCopy(corridor + 8, &e, 8)) return;
     if (!b || e <= b || (e - b) % kTileBytes != 0) return;
     const int n = static_cast<int>((e - b) / kTileBytes);
     if (n < 2 || n > 40) return;
     int room = 0, first = 0, last = 0;
-    SafeCopy(from + 0x18, &room, 4);
-    SafeCopy(b + 0x18, &first, 4);
-    SafeCopy(b + static_cast<size_t>(n - 1) * kTileBytes + 0x18, &last, 4);
+    SafeCopy(from + kArea_Index, &room, 4);
+    SafeCopy(b + kTile_RoomId, &first, 4);
+    SafeCopy(b + static_cast<size_t>(n - 1) * kTileBytes + kTile_RoomId, &last, 4);
     if (!room || first == room || last != room) return;    // already starts here, or not its corridor
 
     static const unsigned char kCopyPrologue[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x4C,
@@ -999,24 +999,24 @@ void TurnCorridorLikeTheEngine(uintptr_t from, uintptr_t corridor) {
         for (int i = 0; i < n / 2; ++i) {
             const uintptr_t a = b + static_cast<size_t>(i) * kTileBytes;
             const uintptr_t z = b + static_cast<size_t>(n - 1 - i) * kTileBytes;
-            const uint64_t keep_a = *reinterpret_cast<uint64_t*>(a + 0x3C);
-            const uint64_t keep_z = *reinterpret_cast<uint64_t*>(z + 0x3C);
+            const uint64_t keep_a = *reinterpret_cast<uint64_t*>(a + kTile_MapPos);
+            const uint64_t keep_z = *reinterpret_cast<uint64_t*>(z + kTile_MapPos);
             alignas(16) unsigned char tmp[kTileBytes];
             memset(tmp, 0, sizeof(tmp));
             copy(tmp, reinterpret_cast<void*>(a));
             assign(reinterpret_cast<void*>(a), reinterpret_cast<void*>(z));
             assign(reinterpret_cast<void*>(z), tmp);
-            *reinterpret_cast<uint64_t*>(a + 0x3C) = keep_a;
-            *reinterpret_cast<uint64_t*>(z + 0x3C) = keep_z;
+            *reinterpret_cast<uint64_t*>(a + kTile_MapPos) = keep_a;
+            *reinterpret_cast<uint64_t*>(z + kTile_MapPos) = keep_z;
             int h0 = 0, h1 = 0;
-            memcpy(&h0, tmp + 0xB0, 4);
-            memcpy(&h1, tmp + 0xB4, 4);
+            memcpy(&h0, tmp + kTile_Handle, 4);
+            memcpy(&h1, tmp + kTile_Handle2, 4);
             if (h0 >= 0 && h1 >= 0) {
                 void* mgr = *reinterpret_cast<void**>(base + kGlobal_HandleMgr);
-                if (mgr) release(mgr, tmp + 0xB0);
+                if (mgr) release(mgr, tmp + kTile_Handle);
             }
         }
-        unsigned char* reversed = reinterpret_cast<unsigned char*>(corridor + 0x188);
+        unsigned char* reversed = reinterpret_cast<unsigned char*>(corridor + kArea_Reversed);
         *reversed = *reversed ? 0 : 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         ok = false;
@@ -1044,7 +1044,7 @@ bool g_retreat_left_exploring = false;
 int DisplayState() {
     const uintptr_t rd = RaidDisplayPtr();
     int st = -1;
-    if (rd) SafeCopy(rd + 0x40B0, &st, sizeof(st));    // tile_fight.cpp kRaidDisplay_State
+    if (rd) SafeCopy(rd + kDisplay_State, &st, sizeof(st));    // tile_fight.cpp kRaidDisplay_State
     return st;
 }
 
@@ -1149,10 +1149,10 @@ void ApplyPendingMove() {
         // the way the UI does. Without these the party is in the right room at
         // the wrong place, which matters for where a fight forms up.
         int32_t a = 0, b = 0, c = 0, d = 0;
-        SafeCopy(target + 0x28, &a, sizeof(a));   // area[5] low half
-        SafeCopy(target + 0x2C, &b, sizeof(b));
-        SafeCopy(target + 0x30, &c, sizeof(c));   // area[6] low half
-        SafeCopy(target + 0x34, &d, sizeof(d));
+        SafeCopy(target + kArea_DoorSlots, &a, sizeof(a));   // area[5] low half
+        SafeCopy(target + kArea_Field2C, &b, sizeof(b));
+        SafeCopy(target + kArea_Field30, &c, sizeof(c));   // area[6] low half
+        SafeCopy(target + kArea_Field34, &d, sizeof(d));
         const uintptr_t coords = raid + off::kRaid_PartyTileX;
         if (!IsBadWritePtr(reinterpret_cast<void*>(coords), 16)) {
             *reinterpret_cast<volatile int32_t*>(coords + 0) = a;
@@ -1181,7 +1181,7 @@ void ApplyPendingMove() {
         }
 
         unsigned int count = 0;
-        SafeCopy(target + 0xA8, &count, sizeof(count));
+        SafeCopy(target + kArea_ContentCount, &count, sizeof(count));
         if (g_applied <= 8) {
             Logf("movement: \"%s\" now holds %u content item(s)", g_pending_name,
                  count);

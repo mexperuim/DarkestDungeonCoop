@@ -468,8 +468,8 @@ void DumpTrinketsOnce() {
     done = true;
     for (int h = 0; h < n; ++h) {
         uintptr_t b = 0, e = 0;
-        Read(heroes[h] + 0x1288, &b, 8);
-        Read(heroes[h] + 0x1290, &e, 8);
+        Read(heroes[h] + kHero_TrinketsBegin, &b, 8);
+        Read(heroes[h] + kHero_TrinketsEnd, &e, 8);
         const int items = (b && e > b) ? static_cast<int>((e - b) / 0x5A8) : 0;
         LogV("TRINKETS hero guid=%u: %d item record(s)", ActorGuid(heroes[h]), items);
         for (int i = 0; i < items && i < 4; ++i) {
@@ -672,9 +672,9 @@ void ApplyPendingTileFight() {
     }
     if (test_mismatch > 0 && type == g_msg.type && IsFightType(type)) {
         __try {
-            *reinterpret_cast<volatile int32_t*>(tile + 0x50) = 0x3072A60D;
-            *reinterpret_cast<volatile int32_t*>(tile + 0x54) = -1;
-            *reinterpret_cast<volatile int32_t*>(tile + 0x58) = 7;
+            *reinterpret_cast<volatile int32_t*>(tile + kTile_CurioId) = 0x3072A60D;
+            *reinterpret_cast<volatile int32_t*>(tile + kTile_MashIndex) = -1;
+            *reinterpret_cast<volatile int32_t*>(tile + kTile_MashType) = 7;
             *reinterpret_cast<volatile int32_t*>(tile + kTile_Type) = 7;
             type = 7;
             Logf("tile fight: DEVELOPER TEST -- this side's tile %d made into used, "

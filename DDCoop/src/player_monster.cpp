@@ -19,6 +19,7 @@
 #include "seats.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // vtable slot 4: "who controls me?". Hero returns this, Monster returns null.
@@ -426,10 +427,10 @@ uintptr_t ControllerDetour(uintptr_t actor) {
     {
         unsigned char f12a0 = 0, f1296 = 0;
         int f1028 = 0, f102c = 0;
-        SafeRead(actor + 0x1310, &f12a0);
-        SafeRead(actor + 0x1306, &f1296);
-        SafeRead(actor + 0x1098, &f1028);
-        SafeRead(actor + 0x109C, &f102c);
+        SafeRead(actor + kActor_Field1310, &f12a0);
+        SafeRead(actor + kActor_Field1306, &f1296);
+        SafeRead(actor + kActor_ControlA, &f1028);
+        SafeRead(actor + kActor_ControlB, &f102c);
         const bool passes = (f12a0 == 0) && ((f1028 == 0) || (f102c == 0) || (f1296 != 0));
         static unsigned said_guid[32] = {};
         static int said_n = 0;

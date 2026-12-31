@@ -80,6 +80,19 @@ def save_dir(role):
     return os.path.join(coop.COOP_ROOT, "joined", n, "profile_%d" % slot)
 
 
+def pack(role):
+    """How many of each item the party has, from this game's own raid save."""
+    d = save_dir(role)
+    tree = dsave.load(os.path.join(d, "persist.raid.json"))
+    out = {}
+    for inv in dsave.find(tree, "inventory"):
+        for items in dsave.find(inv, "items"):
+            for it in items.get("children") or []:
+                f = {c["name"]: dsave.value(c) for c in it["children"] if not c.get("children")}
+                out[f.get("id")] = out.get(f.get("id"), 0) + (f.get("amount") or 0)
+    return out
+
+
 def rest():
     """The host rests. The Respite panel with its button is away while a skill plays out, so
     this clicks as a person would: until the button is there. Says how many clicks it took."""
@@ -158,6 +171,11 @@ def camp():
     for r in ROLES:
         expect(wait(r, r"campfire screen CLOSED", 40), "%s: the camp ended" % r)
     time.sleep(5)
+    for r in ROLES:
+        do(r, "save", "sleep 1200")
+    p = {r: pack(r) for r in ROLES}
+    expect(p["host"] == p["guest"] == p["guest2"], "the same pack on every game: %s" % p["host"])
+    expect(sum(p["host"].values()) == 8, "firewood and one meal of 4 paid, once (12 things before the meal, 8 now): %d" % sum(p["host"].values()))
     h = {r: heroes(r) for r in ROLES}
     expect(h["host"] == h["guest"] == h["guest2"] and len(h["host"]) == 4, "health, stress and buffs the same on every game")
     if "IGNITED" not in log("host"):

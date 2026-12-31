@@ -75,9 +75,34 @@ bool TakeHostState(uint32_t clock, uint32_t sub, ResolveRngMsg* out) {
 }
 
 uintptr_t Detour(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d) {
-    if (!g_enabled || CurrentRole() == Role::None || !NetPeerConnected() || !BattleIsLive() ||
-        !hero) {
+    if (!g_enabled || CurrentRole() == Role::None || !NetPeerConnected() || !hero) {
         return g_original ? g_original(a, hero, c, d) : 0;
+    }
+    if (!BattleIsLive()) {
+        // OUTSIDE A FIGHT ONLY THE HOST ROLLS (2026-12-30). A trap's stress is replayed on the
+        // guests (effect_sync.cpp), it took their Reynauld to 100, and their own games then
+        // rolled: paranoid there, nothing on the host. The host's result comes with the party
+        // state, and its save brings the hero's changes (trinket_sync.cpp ApplyParty). The
+        // function returns nothing; skipping it only leaves the hero at 100 until then.
+        constexpr ptrdiff_t kStress = 0x12FC, kAffliction = 0x1250, kPending = 0x1258;
+        float stress = 0.0f;
+        __try { stress = *reinterpret_cast<const float*>(hero + kStress); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        const bool guest = CurrentRole() == Role::Guest;
+        char who[48] = {};
+        ActorName(hero, who, sizeof(who));
+        if (guest) {
+            if (stress >= 100.0f) LogV("resolve check: %s is at %.0f stress outside a fight -- the host rolls it", who, stress);
+            return 0;
+        }
+        const uintptr_t r = g_original ? g_original(a, hero, c, d) : 0;
+        if (stress >= 100.0f) {
+            int now[4] = {};
+            __try { memcpy(now, reinterpret_cast<const void*>(hero + kAffliction), 8); memcpy(now + 2, reinterpret_cast<const void*>(hero + kPending), 8); }
+            __except (EXCEPTION_EXECUTE_HANDLER) {}
+            LogV("resolve check: %s at %.0f stress outside a fight -- affliction %d, virtue %d, about to show %d / %d",
+                 who, stress, now[0], now[1], now[2], now[3]);
+        }
+        return r;
     }
     uint32_t clock = 0, sub = 0;
     NextKey(&clock, &sub);

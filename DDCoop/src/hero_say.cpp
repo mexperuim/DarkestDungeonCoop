@@ -133,7 +133,7 @@ void NoteTurn(uintptr_t actor, uint8_t seat, unsigned turn_key) {
 
 void SayWhyIgnored(IgnoredWhy why) {
     if (CurrentGameState() != 8) return;
-    const unsigned key = why == kIgnoredOthersTurn ? g_turn_key * 4u + 1u : 2u;
+    const unsigned key = why == kIgnoredOthersTurn ? g_turn_key * 4u + 1u : static_cast<unsigned>(why);
     if (key == g_said_key) return;
     g_said_key = key;
     char text[96] = {};
@@ -147,7 +147,8 @@ void SayWhyIgnored(IgnoredWhy why) {
         }
     } else {
         who = FirstPartyHero();
-        strcpy_s(text, "The host leads outside of fights.");
+        strcpy_s(text, why == kIgnoredLeaving ? "The host takes us home."
+                                              : "The host leads outside of fights.");
     }
     if (who) ActorSay(who, "ddcoop_click_ignored", text);
 }

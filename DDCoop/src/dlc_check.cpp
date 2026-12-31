@@ -21,7 +21,9 @@ struct Dlc {
 
 // The install's dlc folder is one directory per DLC, "<appid>_<token>", and the
 // save names the same tokens. `districts` and `flagellant` are Crimson Court
-// content, which is why they map to its app id.
+// content, which is why they map to its app id (a DLC's `features` folder names them).
+// NOT HERE: "arena_mp", The Butcher's Circus. Every campaign lists it when the host has it, but
+// it is the free player-against-player mode: without it a guest plays the same fights and Hamlet.
 constexpr Dlc kDlc[] = {
     {445700u,  "musketeer",        "The Musketeer"},
     {580100u,  "crimson_court",    "The Crimson Court"},
@@ -29,7 +31,9 @@ constexpr Dlc kDlc[] = {
     {580100u,  "flagellant",       "The Crimson Court"},
     {702540u,  "shieldbreaker",    "The Shieldbreaker"},
     {735730u,  "color_of_madness", "Color of Madness"},
-    {1117860u, "arena_mp",         "The Butcher's Circus"},
+    {4964110u, "fires_edge",       "The Fire's Edge"},
+    {4964110u, "duelist",          "The Fire's Edge"},
+    {4964110u, "runaway",          "The Fire's Edge"},
 };
 
 char g_title[80] = "";
@@ -152,6 +156,13 @@ bool MissingDlcForCampaign(const char* profile_dir, char* text, size_t cap) {
         if (!Has(have, n_have, needs[i])) missing[n_missing++] = needs[i];
     }
     if (n_missing == 0) return false;
+#ifdef DDCOOP_DEV
+    // DEVELOPER TEST ONLY: join without them, to see what the game does.
+    if (GetEnvironmentVariableA("DD_TEST_IGNORE_DLC", nullptr, 0)) {
+        Logf("dlc: DEVELOPER TEST -- %d DLC missing here, joining anyway", n_missing);
+        return false;
+    }
+#endif
 
     char list[160] = {};
     int w = 0;

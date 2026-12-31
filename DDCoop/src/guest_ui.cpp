@@ -48,6 +48,8 @@
 #include "../../third_party/minhook/include/MinHook.h"
 #include "controller.h"
 #include "log.h"
+#include "join.h"
+#include "hero_say.h"
 #include "monster_tooltip.h"
 #include "net.h"
 #include "resolve.h"
@@ -346,6 +348,42 @@ void QuestPresentationDetour(uintptr_t qi) {
     }
 }
 
+// ONLY THE HOST TAKES THE PARTY HOME. A guest whose input is its own (F10) can reach the two
+// buttons that end the expedition: the quest panel's leave question answered yes, and "return
+// to the Hamlet" on the quest-complete screen. Pressed first by a guest, its game went home
+// alone and neither side noticed. So on a guest that follows the host they work only once the
+// host's own report says it is no longer in the dungeon.
+using ButtonFn = uintptr_t (*)(uintptr_t functor, uintptr_t b);
+ButtonFn g_leave_original = nullptr;
+ButtonFn g_return_original = nullptr;
+
+bool HostStillInDungeon() {
+    if (CurrentRole() != Role::Guest || !NetPeerConnected() || !JoinFollowing()) return false;
+    GameStateMsg host{};
+    if (!PeerGameState(&host)) return true;                       // not reported yet
+    return (host.state >= 5 && host.state <= 8) || host.state == 25;   // 25: its loading screen
+}
+
+uintptr_t LeaveDetour(uintptr_t functor, uintptr_t b) {
+    if (HostStillInDungeon()) {
+        Logf("guest UI: leaving the dungeon is the host's decision -- not done here, the host is "
+             "still in it");
+        SayWhyIgnored(kIgnoredLeaving);
+        return 0;
+    }
+    return g_leave_original(functor, b);
+}
+
+uintptr_t ReturnDetour(uintptr_t functor, uintptr_t b) {
+    if (HostStillInDungeon()) {
+        Logf("guest UI: going home is the host's decision -- not done here, the host is still in "
+             "the dungeon");
+        SayWhyIgnored(kIgnoredLeaving);
+        return 0;
+    }
+    return g_return_original(functor, b);
+}
+
 bool HookOne(uintptr_t fn, void* detour, void** original, const char* what) {
     if (MH_CreateHook(reinterpret_cast<void*>(fn), detour, original) != MH_OK ||
         MH_EnableHook(reinterpret_cast<void*>(fn)) != MH_OK) {
@@ -443,6 +481,17 @@ bool InstallGuestUi(const Resolver& res, int hide_hero_ui, int panel_mask) {
     if (HookOne(base + kQuestPresentation, reinterpret_cast<void*>(&QuestPresentationDetour),
                 &o, "QuestInfo::DrawQuestCompletePresentation")) {
         g_quest_original = reinterpret_cast<QuestPresentationFn>(o);
+    }
+
+    o = nullptr;
+    if (HookOne(base + off::kFnLeaveDungeon, reinterpret_cast<void*>(&LeaveDetour), &o,
+                "the leave-the-dungeon button")) {
+        g_leave_original = reinterpret_cast<ButtonFn>(o);
+    }
+    o = nullptr;
+    if (HookOne(base + off::kQuestReturnHome, reinterpret_cast<void*>(&ReturnDetour), &o,
+                "the return-to-the-Hamlet button")) {
+        g_return_original = reinterpret_cast<ButtonFn>(o);
     }
 
     if (g_enabled) {

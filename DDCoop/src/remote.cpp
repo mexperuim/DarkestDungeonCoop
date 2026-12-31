@@ -670,7 +670,9 @@ int LeaveStep() {
         return 0;
     }
     const uintptr_t fn = GameBase() + kFnLeaveDungeon;
-    if (memcmp(reinterpret_cast<void*>(fn), kPrologue, sizeof(kPrologue)) != 0) {
+    // Or a jump: on a guest the mod itself decides there (guest_ui.cpp LeaveDetour).
+    if (*reinterpret_cast<unsigned char*>(fn) != 0xE9 &&
+        memcmp(reinterpret_cast<void*>(fn), kPrologue, sizeof(kPrologue)) != 0) {
         Logf("route: leave -- the game's leave-the-dungeon code is not where this build has it");
         return -1;
     }

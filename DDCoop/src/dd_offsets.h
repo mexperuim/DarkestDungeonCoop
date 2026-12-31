@@ -832,6 +832,7 @@ constexpr ptrdiff_t kProcessEffects = 0x60BD40;      // Raid::ProcessEffectQueue
 constexpr uintptr_t kProgressForward = 0x6E2150;     // [hamlet_mirror]
 constexpr uintptr_t kProvisionVtable = 0xEBDDE8;     // [hamlet_mirror]
 constexpr ptrdiff_t kQuestContinue = 0x7504E0;       // [guest_ui]
+constexpr ptrdiff_t kQuestReturnHome = 0x7506C0;     // the same screen's "return to the Hamlet"  [guest_ui]
 constexpr ptrdiff_t kQuestPresentation = 0x74E880;   // [guest_ui]
 constexpr uintptr_t kQuestSelectVtable = 0xEBE530;   // [hamlet_mirror]
 constexpr ptrdiff_t kQueueEffect = 0x60B400;         // Raid::QueueEffect  [effect_sync]

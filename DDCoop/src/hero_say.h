@@ -24,7 +24,8 @@ void NoteTurn(uintptr_t actor, uint8_t seat, unsigned turn_key);
 // SAY WHY A CLICK WAS IGNORED (input_gate): once per reason and turn.
 //   kIgnoredOthersTurn  in a fight, another player's unit acts: it says who moves it
 //   kIgnoredFollowing   in the dungeon outside fights: a hero says the host leads
-enum IgnoredWhy { kIgnoredOthersTurn = 1, kIgnoredFollowing = 2 };
+//   kIgnoredLeaving     a guest wants to end the expedition while the host is still in it
+enum IgnoredWhy { kIgnoredOthersTurn = 1, kIgnoredFollowing = 2, kIgnoredLeaving = 3 };
 void SayWhyIgnored(IgnoredWhy why);
 void ClickAccepted();     // a click got through: the next ignored one is said again
 

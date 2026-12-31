@@ -216,31 +216,18 @@ void ViewDetour(uintptr_t self, uintptr_t rd) {
     if (g_view_original) g_view_original(self, rd);
 }
 
-// THE GUEST DOES NOT LOOT (2026-09-24, the player's call). Its inventory
-// already follows the host's (item_sync.cpp's supplies sync adds and removes to
-// match), so a victory or curio loot screen on the guest only lets it take
-// things the host is also taking. OverlayLoot::ShowScreen (0x715610, RTTI
-// lambdas) is immediate-mode; its buttons, built in
-// RenderCloseAndTakeAllButtons 0x717700, only set a byte on the overlay:
-//     <lambda_1> 0x717D80: +0x218 = 1  -> Take All (adds the items, 0x5E0460)
-//     <lambda_2> 0x717D40: +0x219 = 1  -> Close    (0x717620, leaves the loot)
+// THE GUEST DOES NOT LOOT. Its inventory already follows the host's (item_sync.cpp adds what it
+// lacks and removes its surplus), so a loot screen on the guest would only let it take things the
+// host is also taking.
 //
-// PRESSING THOSE BUTTONS LEFT GUESTS STUCK (player report, 2026-10-20: "the
-// victory after a fight thing can't be closed"). Close first counts the loot's
-// QUEST items and, if there are any, opens the "cant_discard_quest_item_confirm"
-// popup instead of closing -- a popup the held guest cannot click. Take All,
-// the old fallback, does not close a screen whose items do not fit (a full
-// inventory, the normal state mid-dungeon). Every saved guest log shows Close
-// never closing (Take All always followed 0.5 s later); the harness inventory
-// was simply never full.
+// The screen's own buttons cannot be pressed for it. Close first counts the loot's QUEST items and,
+// if there are any, opens a confirm popup the held guest cannot click. Take All does not close a
+// screen whose items do not fit, and a full inventory is normal mid-dungeon.
 //
-// So the guest closes the screen with the routine both buttons end in,
-// 0x717620, called right after the engine's own frame of the screen -- where
-// ShowScreen itself calls it -- and only while the screen is OPEN. The screen's
-// state is its first int (decomp addr_1407091a0.txt): 0 idle, 1 opening, 2 open
-// (buttons live), 3 closing, 4 the next batch of loot is due. Nothing is taken:
-// the guest's inventory follows the host's (item_sync.cpp adds what it lacks
-// and removes its surplus).
+// So the guest closes the screen with the routine both buttons end in, called right after the
+// engine's own frame of the screen -- where OverlayLoot::ShowScreen itself calls it -- and only
+// while the screen is OPEN. The screen's state is its first int: 0 idle, 1 opening, 2 open (buttons
+// live), 3 closing, 4 the next batch of loot is due. Nothing is taken.
 constexpr int       kLootStateOpen  = 2;
 ShowInvFn g_loot_original = nullptr;
 uintptr_t g_loot_close = 0;

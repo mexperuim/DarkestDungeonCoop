@@ -239,29 +239,20 @@ uintptr_t ControllerDetour(uintptr_t actor) {
         return g_monster_original ? g_monster_original(actor) : 0;
     }
 
-    // Any monster whose turn a PLAYER decides -- either player.
+    // Any monster whose turn a PLAYER decides -- either player. The claim and the answer are
+    // separate questions: what matters here is only whether a human decides this turn. WHICH human
+    // decides where the answer comes from, and ParkMonsterSkill handles both. (On the host every
+    // player's monster is Remote, never Local.)
     //
-    // This read "Controller::Local" while the feature was guest-only, and that
-    // silently kept the host on the old path: on the host every monster is
-    // Remote, so the claim was declined, the AI selector ran, and the host sat
-    // in the blocking turn gate for six seconds with a stale frame. The claim
-    // and the answer are separate questions. What matters here is only whether
-    // a human decides this turn; WHICH human decides where the answer comes
-    // from, and ParkMonsterSkill already handles both.
-    //
-    // A monster left to the AI is still declined, so co-op keeps its ordinary
-    // monster turns.
+    // A monster left to the AI is still declined, so co-op keeps its ordinary monster turns.
     // THE GAME STANDS STILL FOR A PLAYER WHO IS LOADING -- AND KEEPS RUNNING.
     //
-    // While the hold lasts, EVERY monster's turn is claimed the way a player's
-    // monster is: the engine waits in skill selection for an answer, drawing and
-    // animating as usual, and nothing gives it one (ParkTurnSkill leaves it be).
-    // When the hold ends the claim is simply not made again and the turn goes to
-    // whoever plays it. The first version of the hold stopped the turn INSIDE the
-    // engine's selector instead (battle_probe.cpp HoldTurnWhileLoading), which
-    // stops the whole game: the host's picture froze and flickered for the twenty
-    // seconds three guests took to load (hand test 2026-10-10 15:18). That block
-    // is still there for a turn this claim cannot hold; it should not be reached.
+    // While the hold lasts, EVERY monster's turn is claimed the way a player's monster is: the
+    // engine waits in skill selection for an answer, drawing and animating as usual, and nothing
+    // gives it one (ParkTurnSkill leaves it be). When the hold ends the claim is simply not made
+    // again and the turn goes to whoever plays it. Holding the turn INSIDE the engine's selector
+    // (battle_probe.cpp HoldTurnWhileLoading) would freeze the whole picture; that block is still
+    // there for a turn this claim cannot hold, and should not be reached.
     if (BarrierHolding()) {
         static bool said = false;
         if (!said) {
@@ -280,18 +271,14 @@ uintptr_t ControllerDetour(uintptr_t actor) {
         return g_monster_original ? g_monster_original(actor) : 0;
     }
 
-    // AUTO-BATTLE ON THE GUEST: its monsters are the game's to play, so the turn is
-    // not claimed and the engine's own monster AI runs where it always runs. The
-    // first version claimed the turn and called the brain from the frame poll
-    // instead; the guest died inside target selection right after one of those,
-    // with no exception to catch.
+    // AUTO-BATTLE ON THE GUEST: its monsters are the game's to play, so the turn is not claimed and
+    // the engine's own monster AI runs where it always runs. (Calling the brain from the frame poll
+    // instead crashes inside target selection.)
     //
-    // THE SAME FOR ONE MONSTER THE GAME STILL HAS while a Monsters player exists:
-    // a monster changes hands only after its own turn (seats.cpp HandOver), so
-    // the one acting at the moment a Monsters player arrives stays the game's for
-    // that turn. Asking only "does the game play the monsters" claimed it for a
-    // player on the host, where nobody commands monsters: the fight stood still
-    // on it (2026-10-10, Player 3 returning on the Madman's turn).
+    // THE SAME FOR ONE MONSTER THE GAME STILL HAS while a Monsters player exists: a monster changes
+    // hands only after its own turn (seats.cpp HandOver), so the one acting at the moment a
+    // Monsters player arrives stays the game's for that turn. Asking only "does the game play the
+    // monsters" would claim it with nobody to play it, and the fight would stand still.
     if (mine->controller == Controller::Local &&
         (MonsterAutoBattle() || ActorSeat(*mine) == kGameSeat)) {
         ++g_declined;

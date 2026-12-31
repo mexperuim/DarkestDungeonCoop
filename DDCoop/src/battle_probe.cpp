@@ -127,21 +127,17 @@ bool g_joining_fight = false;
 
 // A LOADED FIGHT RESUMES A TURN BACK FOR EVERY UNIT THAT DIED EARLIER IN THE ROUND.
 //
-// The engine's own doing, measured twice (2026-10-09 21:46, 2026-10-10 09:57): the
-// live turn list keeps a dead unit's place until the round ends, the saved one
-// does not, and the saved turn number is moved down twice for it. The host had
-// just finished the Cultist Brawler's turn (place 6 of 8, a dead Madman at 4);
-// the guest loaded that save -- the Brawler's damage in it -- standing on the
-// Pelagic Grouper (place 4 of 7) with the Brawler about to act AGAIN. In single
-// player that is a free extra turn after a reload. Here it is two games on
-// different turns, and reloading again loads the same thing.
+// The engine's own doing: the live turn list keeps a dead unit's place until the round ends, the
+// saved one does not, and the saved turn number is moved down twice for it. In single player that
+// is a free extra turn after a reload. Here it is two games on different turns, and reloading again
+// loads the same thing.
 //
-// So the host says which place the save's last finished turn really has, counted
-// over living units (the only ones a loaded list holds), and the guest puts its
-// turn number there while the loaded fight is still at its first state -- the
-// point the engine's loader wrote it, with the value it should have written.
-// Host: the engine index of the unit whose turn the last bs_save closed, and
-// whether a new round's order has been rolled since.
+// So the host says which place the save's last finished turn really has, counted over living units
+// (the only ones a loaded list holds), and the guest puts its turn number there while the loaded
+// fight is still at its first state -- the point the engine's loader wrote it, with the value it
+// should have written.
+// Host: the engine index of the unit whose turn the last bs_save closed, and whether a new round's
+// order has been rolled since.
 bool g_save_seen = false;
 unsigned g_save_turn_index = 0;
 bool g_roll_since_save = false;
@@ -424,22 +420,18 @@ SkillList DumpActorSkills(uintptr_t actor) {
     return out;
 }
 
-// THE FIGHT STANDS STILL WHILE A PLAYER LOADS IT -- every turn, not only the
-// ones that wait for a click.
+// THE FIGHT STANDS STILL WHILE A PLAYER LOADS IT -- every turn, not only the ones that wait for a
+// click.
 //
-// The sync barrier holds INPUT. That stopped the host's own heroes; it did not
-// stop the monsters the game plays, nor a turn of the loading player's own unit
-// (its owner "is not in the fight", so it was decided here). Measured 2026-10-09:
-// the save went out at action 5 and the host played four more actions before the
-// guest was back, which then numbered a fight four actions old as "action 9" --
-// out of step from its first turn, repaired, and out of step again. Every turn's
-// choice comes through one of the two selectors below, so that is where it waits:
-// until everyone has arrived, the loading player is gone, or F10 (the same three
-// events that end the hold).
+// The sync barrier holds INPUT. That stops this player's own units, but not the monsters the game
+// plays, nor the loading player's own units (decided here while it is away). Were those played, the
+// returning player would load a fight that is already several actions old. Every turn's choice
+// comes through one of the two selectors below, so that is where it waits: until everyone has
+// arrived, the loading player is gone, or F10 (the same three events that end the hold).
 //
-// ON EVERY MACHINE (2026-10-10). A guest holds when the host says it is holding
-// (GameStateMsg.held): a guest whose turn it was could still decide while the
-// host stood still, and the player coming back never saw that decision.
+// ON EVERY MACHINE: a guest holds when the host says it is holding (GameStateMsg.held). Otherwise a
+// guest whose turn it is could still decide, and the player coming back would never see that
+// decision.
 bool g_turn_held = false;
 // The unit one of the engine's two selectors is choosing for, and the action count
 // it was asked at: from here that turn is on its way (see BattleStandsStill).
@@ -992,20 +984,15 @@ uintptr_t ResolveActorByGuid(uintptr_t battle, unsigned guid) {
     return 0;
 }
 
-// A TARGET LIST OF OUR OWN, FOR WHEN THE HOST'S IS LONGER (2026-11-12, a
-// player's report). Skills with .extra_targets_chance (Pelagic Shaman 25-35%,
-// Crone, Prophet, Swinetaur, Crocodilian, Falconer's Talon Mother...) add a
-// random extra target. When the host's game rolled it and this one did not, the
-// selector's vector here has room for one, the second hero was dropped ("1 of 2
-// applied (vector too small for all)"), and that hero missed the damage and
-// stress on this side only -- a desync, every few casts.
-// The engine's own vector is never grown (its allocator is not ours: this DLL
-// links its own CRT). The three methods take the list as std::vector<Actor*>
-// const& and only read it, so the original is handed this one instead -- the
-// same three pointers (first, last, end of storage) the engine's vector has --
-// and the engine's own list is left exactly as the engine made it. Static: it
-// outlives the call until the next substituted action, which only starts once
-// this one has resolved.
+// A TARGET LIST OF OUR OWN, FOR WHEN THE HOST'S IS LONGER. Skills with .extra_targets_chance
+// (Pelagic Shaman, Crone, Prophet, Swinetaur, Crocodilian, the Talon Mother...) add a random extra
+// target. When the host's game rolled it and this one did not, the selector's vector here has room
+// for one, and the second hero would miss the damage and stress on this side only.
+// The engine's own vector is never grown (its allocator is not ours: this DLL links its own CRT).
+// The three methods take the list as std::vector<Actor*> const& and only read it, so they are
+// handed this one instead -- the same three pointers (first, last, end of storage) -- and the
+// engine's list is left as the engine made it. Static: it outlives the call until the next
+// substituted action, which only starts once this one has resolved.
 struct ActorVec { uintptr_t first, last, end; };
 ActorVec g_long_targets = {};
 uintptr_t g_long_buf[kMaxTargets] = {};
@@ -1991,7 +1978,7 @@ void OnFightOver() {
         g_battle_dumped_this_battle = false;
         // Decisions still waiting belong to the fight that just ended here --
         // a guest reloading mid-fight kept the ones it never reached and met
-        // them again, stale, in the fight it came back to (2026-10-09).
+        // them again, stale, in the fight it came back to.
         ForgetRemoteActions();
         // The last action of a fight never reaches bs_prepare_next_turn.
         if (g_outcome_pending) {
@@ -2049,7 +2036,7 @@ void OfferMonsterTurns(uintptr_t battle, int state) {
 
     unsigned cur_idx = 0;
     SafeRead(battle + off::kBattle_CurrentActorIndex, &cur_idx);
-    // THE ENGINE'S INDEX SPACE, NOT OUR COUNT (2026-09-23). cur_idx and
+    // THE ENGINE'S INDEX SPACE, NOT OUR COUNT. cur_idx and
     // ActorSlot::index are positions in the engine's actor array, which keeps a
     // corpse's slot; our table skips the dead. Stepping "% count()" wrapped past
     // the last living actor once anything had died: with 7 of 8 alive, the
@@ -2090,22 +2077,16 @@ void OfferMonsterTurns(uintptr_t battle, int state) {
     // starting at step 0 instead of 1. The look-ahead stays for the blocking
     // path, which still needs it.
     const bool waits_for_us = PlayerControlledMonstersActive();
-    // ONLY WHILE THE ENGINE IS ACTUALLY CHOOSING (2026-09-23).
+    // ONLY WHILE THE ENGINE IS ACTUALLY CHOOSING.
     //
-    // Battle+CurrentActorIndex moves on as soon as a turn ends, well before the
-    // engine starts the next one -- attack animations, death checks, DOT ticks
-    // and the round's initiative roll all run with the index already pointing at
-    // someone. Asking then asked about a monster whose turn might never come
-    // (stunned, killed by a bleed, reshuffled by the new round's initiative), and
-    // the checks below tore that question down again a second later: the
-    // player's half-made choice went with it ("the question was on guid=254 but
-    // it is Carrion Eater's turn", "... is gone -- dropping the question"), a
-    // question reopened for a monster that had just acted, and the watchdog fired
-    // during our own monster's attack animation.
+    // Battle+CurrentActorIndex moves on as soon as a turn ends, well before the engine starts the
+    // next one -- attack animations, death checks, DOT ticks and the round's initiative roll all
+    // run with the index already pointing at someone. Asking then would ask about a monster whose
+    // turn might never come (stunned, killed by a bleed, reshuffled by the new round), and take the
+    // player's half-made choice away again.
     //
-    // The engine's own signal that a turn has started is the selection state.
-    // Outside it, leave any open question alone: don't open, don't cancel,
-    // don't let the watchdog run.
+    // The engine's own signal that a turn has started is the selection state. Outside it, leave any
+    // open question alone: don't open, don't cancel, don't let the watchdog run.
     const ActorSlot* const acting_now = g_controllers.At(static_cast<int>(cur_idx));
     if (g_answered_guid && (!acting_now || acting_now->guid != g_answered_guid)) {
         g_answered_guid = 0;                        // someone else's turn now
@@ -2133,29 +2114,20 @@ void OfferMonsterTurns(uintptr_t battle, int state) {
     }
     // THE WATCHDOG: a turn nobody is being asked about.
     //
-    // When the engine waits on us, the loop below runs exactly ONE iteration --
-    // the acting monster -- so any skip leaves no question open. Nothing is
-    // queued, the park path returns empty every frame, and the fight stops dead
-    // with the guest unable to act. That is the "can't fight with guest at all"
-    // report, and it happened in a fight where the two machines numbered actors
-    // differently ("2 numbered differently here"), which is the most likely way
-    // a stale queued answer ends up keyed to the wrong creature.
+    // When the engine waits on us, the loop below runs exactly ONE iteration -- the acting monster
+    // -- so any skip leaves no question open, nothing is queued, and the fight stops dead.
     //
-    // Rather than bet on one cause, this watches the outcome: OUR monster is
-    // acting, it is alive, and after a few seconds nobody has asked the player
-    // anything. Then whatever is queued for it is wrong by definition -- the
-    // turn would have consumed it already -- so drop it and let the question
-    // open. Worst case the player answers a monster they had already answered
-    // for, which is a question they can see; the alternative is a dead session.
+    // This watches the outcome, whatever the cause: OUR monster is acting, it is alive, and nobody
+    // has been asked. Then whatever is queued for it is wrong by definition -- the turn would have
+    // consumed it already -- so drop it and let the question open. Worst case the player answers a
+    // monster they had already answered for; the alternative is a dead session.
     //
-    // Only in a selection state: during the monster's own attack animation the
-    // index still points at it with nothing asked, and that is not a stall.
-    // WHEN IT LOOKS (2026-12-07): not "after 2.5 s". In every log where it ever fired
-    // (the 10-10 hand tests) a player had just dropped or the hold for a loading
-    // player had just ended -- the two events that throw away a question or leave an
-    // answer keyed to a turn that is gone. So it arms on those events, lets the turn
-    // have one pass at the queue, and only then clears a queued answer the turn
-    // still has not taken, with no question open.
+    // Only in a selection state: during the monster's own attack animation the index still points
+    // at it with nothing asked, and that is not a stall.
+    // WHEN IT LOOKS: on the two events that throw away a question or leave an answer keyed to a
+    // turn that is gone -- a player dropped, or the hold for a loading player ended. It arms on
+    // those, lets the turn have one pass at the queue, and only then clears a queued answer the
+    // turn still has not taken, with no question open. Never after a number of seconds.
     {
         static unsigned seen_drops = ~0u;            // constant init: no guard in this function
         if (seen_drops == ~0u) seen_drops = NetDropCount();
@@ -2934,18 +2906,11 @@ bool InstallBattleProbe(const Resolver& res, const RttiIndex& rtti, int force_sk
     for (size_t which = 1; which < 8; ++which) {
         const uintptr_t cand = res.ResolveByStringAnchor(kAnchor, which);
         if (!cand || cand == fn) continue;
-        // cand is GetNetworkAISelectSkill. It was hooked to watch whether hero
-        // turns pass through it (they do not); now it only locates the selector
-        // below. Removed with the other answered probes, 2026-11-10.
-        // The hero autobattle selector is the .pdata entry immediately BEFORE the
-        // network one. Derived from a string-anchored address rather than
-        // hardcoded, so it moves with the build: FunctionContaining(cand - 1)
-        // lands on the last byte of the preceding function and returns its
-        // entry point.
-        // Step back over the alignment padding between functions. cand-1 lands
-        // in the gap (the preceding function ends at 0x5A8552, the next starts
-        // at 0x5A8560) and .pdata has no entry there, so a single step back
-        // silently found nothing at all.
+        // cand is GetNetworkAISelectSkill, used only to locate the hero autobattle selector: that
+        // is the .pdata entry immediately BEFORE it. Found from a string-anchored address, so it
+        // moves with the build.
+        // Step back over the alignment padding between functions: cand-1 lands in the gap, where
+        // .pdata has no entry, so a single step back finds nothing.
         uintptr_t auto_fn = 0;
         for (uintptr_t back = 1; back <= 64 && !auto_fn; ++back) {
             const uintptr_t f = res.FunctionContaining(cand - back);
@@ -3091,7 +3056,7 @@ uint8_t CurrentTurnReport() {
     if (!cur) return kTurnBusy;
     NoteActingUnit(cur->guid);
     // A monster with nothing it can use is nobody's decision: the engine passes it on
-    // every machine (2026-12-07). Reported as "waiting" for the one frame before this
+    // every machine. Reported as "waiting" for the one frame before this
     // game's brain passed it, it made a guest that had already passed it call a stall.
     if (!cur->is_hero && !MonsterHasUsableSkill(battle, cur->actor)) return kTurnBusy;
     if (cur->controller == Controller::Local) return kTurnDeciding;
@@ -3238,7 +3203,7 @@ void CheckRemoteWait(unsigned guid) {
 
     const ActorSlot* slot = (g_controllers.count() > 0) ? g_controllers.ByGuid(guid) : nullptr;
     if (!slot || slot->controller != Controller::Remote) return;
-    // A MONSTER WITH NOTHING IT CAN USE IS NOBODY'S DECISION (2026-12-07). The engine's
+    // A MONSTER WITH NOTHING IT CAN USE IS NOBODY'S DECISION. The engine's
     // brain passes it on every machine (player_monster.cpp) and no player sends
     // anything. The game that got there first had already passed it and was on the
     // next unit at the SAME action count, and the host -- a frame before its own
@@ -3255,7 +3220,7 @@ void CheckRemoteWait(unsigned guid) {
         w_asked_gen = 0;
         g_stall_text[0] = 0;
     }
-    // ASKED, AND THE FIGHT HAS NOT BEEN REPLACED YET (2026-10-24): the host's
+    // ASKED, AND THE FIGHT HAS NOT BEEN REPLACED YET: the host's
     // barrier can let go for a moment before this game starts unloading, and the
     // same, unreloaded fight was then judged "one reload did not cure it" a second
     // after asking. Judge again only in the fight the reload brings.
@@ -3344,28 +3309,21 @@ void CheckRemoteWait(unsigned guid) {
     }
 }
 
-// A PLAYER THE HOST'S FIGHT NEVER REACHED (player report 2026-10-20: "hit the
-// Collector and friend has to resync to get into the battle"). Guests are put
-// into a fight by the tile the host stepped on (tile_fight.cpp). A fight that
-// does not start from a tile -- a wandering boss, the Farmstead's waves -- never
-// reached them: the host played their heroes for them (SeatInBattle) and they
-// stood outside until someone pressed FIX DESYNC.
+// A PLAYER THE HOST'S FIGHT NEVER REACHED. Guests are put into a fight by the tile the host stepped
+// on (tile_fight.cpp). A fight that does not start from a tile -- a wandering boss such as the
+// Collector, the Farmstead's waves -- does not reach them that way.
 //
-// Proven from the player's report, never from a clock: it is in the dungeon
-// (state 8), following, NOT in a battle, nothing is on its way into it
-// (GameStateMsg.arriving), and nothing is in flight either way (NetLinkQuiet:
-// its report has counted every message sent to it, the tile fight included).
-// Then it is sent the fight as it stands -- the same mid-fight road a stalled
-// turn's repair takes (ResyncNowFor holds the fight still while it loads). Once
-// per player per fight: a second miss is said, not looped on.
+// Proven from the player's report, never from a clock: it is in the dungeon (state 8), following,
+// NOT in a battle, nothing is on its way into it (GameStateMsg.arriving), and nothing is in flight
+// either way (NetLinkQuiet: its report has counted every message sent to it, the tile fight
+// included). Then it is sent the fight as it stands -- the same mid-fight road a stalled turn's
+// repair takes (ResyncNowFor holds the fight still while it loads). Once per player per fight: a
+// second miss is said, not looped on.
 //
-// NEVER A PLAYER WHO WAS IN IT. A guest whose own hero lands the last blow ends
-// its fight first -- it plays its decision at once, the host only when the
-// decision arrives and the animation has run -- and then stands in the dungeon,
-// out of battle, with the link quiet, while the host's fight is still live. That
-// is "never brought in" by every other test, and it was sent a reload it did not
-// need. The rule needs the player NOT SEEN in this fight (the 2026-10-09 lesson:
-// "left the fight" needs it seen in the fight).
+// NEVER A PLAYER WHO WAS IN IT. A guest whose own hero lands the last blow ends its fight first,
+// and then stands in the dungeon, out of battle, with the link quiet, while the host's fight is
+// still live. That looks like "never brought in" by every other test, so the rule also needs the
+// player NOT SEEN in this fight.
 void CheckPlayersInFight() {
     static uint8_t sent_mask = 0;
     static uint8_t seen_mask = 0;

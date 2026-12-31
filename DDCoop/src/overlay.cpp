@@ -966,7 +966,7 @@ void DrawUnsupportedBuild() {
 // the engine draws its bars at that rank's fixed spot on the screen, so the rank
 // is all that is needed -- no camera. Positions are in the game's 1920x1080
 // layout units, bottom-centre anchored like the rest of the fight's interface.
-// Measured on a 1280x720 picture of a fight (2026-10-10): bars 67 px wide, 97 px
+// Measured on a 1280x720 picture of a fight: bars 67 px wide, 97 px
 // apart, hero rank 1 centred on x=517, monster rank 1 on 757.5, y=466.5.
 struct OwnerLabelPlaces {
     float hero_x1;      // centre of hero rank 1's health bar
@@ -1261,7 +1261,7 @@ void DrawStatusPanel() {
         // the town report -- the whole point of which is the stretch where the
         // guest has nothing to look at -- was never drawn.
         SnapshotMsg snap{};
-        // In its own folded section (2026-12-07): drawn open, this table
+        // In its own folded section: drawn open, this table
         // appeared the moment a fight began and the self-sizing panel spread over
         // half the screen in the middle of the fight.
         if (LastPeerSnapshot(&snap) && snap.count > 0 &&

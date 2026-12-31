@@ -215,21 +215,18 @@ void LogClose() {
     }
 }
 
-// A LIVE LOG WINDOW, opened with the game for every player ([log] window, on by
-// default; 2026-10-23 -- until then a test-only [diag] console=1).
+// A LIVE LOG WINDOW, opened with the game for every player ([log] window, on by default).
 //
-// Two ways a console attached to the game process can hurt the game, both
-// closed off here:
+// Two ways a console attached to the game process can hurt the game, both closed off here:
 //  - closing a console window ends the process that owns it -- the game. The
 //    window's Close item is removed; it goes away with the game.
 //  - QuickEdit: clicking into a console starts a text selection, and while it
 //    is up every write to the console BLOCKS -- every thread that logs would
 //    stall holding g_lock. QuickEdit is switched off for this console.
 //
-// SECOND, AFTER THE GAME'S OWN WINDOW (2026-10-23). Opened earlier, the
-// console was the process's first window: it took focus and the front, and the
-// mod's own search for the game window found it instead of the game. So it waits
-// for SDL_CreateWindow (window_label.cpp), and focus goes back to whatever had it.
+// SECOND, AFTER THE GAME'S OWN WINDOW. Opened earlier, the console would be the process's first
+// window: it would take focus, and the mod's own search for the game window would find it instead.
+// So it waits for SDL_CreateWindow (window_label.cpp), and focus goes back to whatever had it.
 volatile LONG g_con_wanted = 0, g_game_window = 0, g_con_opened = 0;
 
 void OpenConsoleNow();

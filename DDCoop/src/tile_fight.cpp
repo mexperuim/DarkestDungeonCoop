@@ -32,7 +32,7 @@ bool IsFightType(int t) {
 using HandleFn = uint64_t (*)(uintptr_t ui, uintptr_t tile, uint32_t knowledge);
 HandleFn g_orig = nullptr;
 
-// THE CONDITIONAL ENCOUNTER (2026-12-07). A hallway fight can become The Collector
+// THE CONDITIONAL ENCOUNTER. A hallway fight can become The Collector
 // (bag at least ~79% full) or the Shambler (darkness): dungeons\*\*.conditional.*.mash.
 // Battle setup (rva 0x5A3FD0, called from the step handler at 0x773458) asks the
 // picker at 0x5F7910, which rolls the chooser below ONLY while the tile's stored
@@ -154,7 +154,7 @@ uint64_t StepDetour(uintptr_t a1, uintptr_t a2, uintptr_t a3, uintptr_t a4,
             Logf("tile fight: guest's own step onto tile %d ignored -- traps, "
                  "curios, hunger and fights come from the host", static_cast<int>(a2));
         }
-        // BUT THE STEP IS OVER (2026-10-22). The screen keeps the party's tile at
+        // BUT THE STEP IS OVER. The screen keeps the party's tile at
         // RaidDisplay+0x40C8 and calls this every frame while the party's tile
         // differs; the handler's last act (0x774950) records it. Refused, it was
         // never recorded, so the step stayed pending -- and a corridor fight
@@ -180,16 +180,11 @@ uint64_t StepDetour(uintptr_t a1, uintptr_t a2, uintptr_t a3, uintptr_t a4,
 
 // THE GUEST DOES NOT BURN TORCH EITHER.
 //
-// FUN_140606d40(Raid, tile) is the per-step torch drain (tile type -> amount, times
-// the party's torch modifiers, applied through the engine's torch change). It has a
-// second caller besides HandleStepOnNewTile -- FUN_140765c60, the walking update's
-// "the party is on a new tile" -- so blocking the step handler never stopped it: the
-// guest's position writes crossed tiles and drained its own torch (94 -> 88 -> 76
-// while the host sat at 82). A room fight then began on the guest at 74 and on the
-// host at 80, across the 75 threshold of light buffs such as
-// TRINKET_lightabove_ACC_B1: the same 0.8575 hit roll hit on the host (chance 0.90)
-// and missed on the guest (0.85), and the fight parted (2026-09-13). The host owns
-// the light; the guest only ever takes it from the host.
+// The per-step torch drain (tile type -> amount, times the party's torch modifiers) has a second
+// caller besides HandleStepOnNewTile -- the walking update's "the party is on a new tile" -- so
+// blocking the step handler does not stop it. A guest that drained its own torch would start a
+// fight on the other side of a light threshold, where light buffs change a hit into a miss. The
+// host owns the light; the guest only ever takes it from the host.
 using DrainFn = void (*)(uintptr_t raid, uintptr_t tile);
 DrainFn g_drain_orig = nullptr;
 
@@ -352,7 +347,7 @@ void PlaceHeroes(const TileFightMsg& m) {
             if (placed == 0) SafeCopy(heroes[i] + kActor_PosX, &before, sizeof(before));
             // With the walk cleared, as the encounter starter does on the host: a hero
             // written to x alone kept walking from where it was, and the party's
-            // position followed it back onto the tile before the fight's (2026-10-24).
+            // position followed it back onto the tile before the fight's.
             __try {
                 if (StandHeroAt(heroes[i], m.heroes[k].x)) {
                     *reinterpret_cast<volatile float*>(heroes[i] + kActor_PosY) = m.heroes[k].y;
@@ -520,7 +515,7 @@ bool TileFightOnItsWay() {
     return here && here == AreaAt(g_msg.area_index);
 }
 
-// A FIGHT THAT CANNOT START HERE, PROVEN (2026-10-22). The encounter starter puts
+// A FIGHT THAT CANNOT START HERE, PROVEN. The encounter starter puts
 // the raid screen into "Battle!" (3) BEFORE it creates the battle, and the screen
 // goes on to 4; a battle sits in its creation states (1-4) only while the screen
 // takes it there. A battle in those states under a screen that is back to
@@ -587,7 +582,7 @@ void ApplyPendingTileFight() {
     {
         const int bs = OwnBattleState();
         const bool live = bs >= 5 && bs < off::kBattleStateCount;
-        // THAT FIGHT IS UNDER WAY HERE WITHOUT THE REPLAY (2026-10-24). A guest that
+        // THAT FIGHT IS UNDER WAY HERE WITHOUT THE REPLAY. A guest that
         // loaded the fight from the host's save (a mid-fight save point; a rejoin)
         // or whose own engine started it kept the tile, and the frame its fight
         // ended the host still read as fighting -- so the "host's fight is over"
@@ -688,7 +683,7 @@ void ApplyPendingTileFight() {
             g_pending = false;
             return;
         }
-        // 0x50 AS WELL (2026-10-10). Each game fills a corridor with its own
+        // 0x50 AS WELL. Each game fills a corridor with its own
         // contents when its party arrives, so the tile here may have been
         // something else entirely: it then carries that thing's id at +0x50
         // (3072A60D that day, where the host's fight tile has 0). With the id left
@@ -742,7 +737,7 @@ void ApplyPendingTileFight() {
                  mine, g_msg.torch);
         }
     }
-    // THE STEP ONTO THIS TILE IS OVER, as it is on the host (2026-10-24). PlaceHeroes
+    // THE STEP ONTO THIS TILE IS OVER, as it is on the host. PlaceHeroes
     // has just stood the party on the fight tile -- at walking speed 600 the guest
     // trails the host by ~15 and is still on the tile before -- so the screen saw a
     // new tile with its step not yet recorded (RaidDisplay+0x40C8, see StepDetour)

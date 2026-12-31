@@ -49,7 +49,7 @@ uint8_t g_fix_player = kNetAllPlayers;
 ULONGLONG g_fight_began = 0;
 // Which reason WaitAndCopy last gave for not sending yet (WaitingFor), so each is
 // said once per resync. A resync that waited silently held all three games still
-// for good (2026-10-24): nothing said what it was waiting for.
+// for good: nothing said what it was waiting for.
 int g_wait_said = 0;
 
 // The two moments worth copying at.
@@ -88,18 +88,12 @@ bool IsResyncBoundary(int from, int to, int* reason) {
         return true;
     }
 
-    // Entered a campaign at all. Keyed on CROSSING INTO a campaign rather than
-    // on reaching state 18, because the host went 2 -> 19 directly and skipped
-    // as_town_visit_start entirely -- so a boundary named after one specific
-    // state simply never fired. The crossing is the event; which town state it
-    // lands in is the engine's business.
-    // NOT ON THE WAY INTO A DUNGEON (2026-11-13: "players load 2-3 times per join").
-    // A campaign saved in a dungeon is entered through as_raid_start (6) and, after
-    // the loading screen (25, which is not counted as in a campaign), through
-    // as_raid_start_done_loading (7): two "entered a campaign" sends, then the raid
-    // one (8) a few seconds later -- the same save three times, each telling the
-    // guests to reload, the later ones while they were still loading the first.
-    // The raid boundary always follows those two, so it alone sends.
+    // Entered a campaign at all. Keyed on CROSSING INTO a campaign rather than on one town state:
+    // which state it lands in is the engine's business (it can skip as_town_visit_start).
+    // NOT ON THE WAY INTO A DUNGEON. A campaign saved in a dungeon is entered through as_raid_start
+    // (6) and, after the loading screen (25, which is not counted as in a campaign), through
+    // as_raid_start_done_loading (7), then the raid itself (8). The raid boundary always follows
+    // those two, so it alone sends: otherwise every guest would load the same save three times.
     if (!InCampaignState(from) && InCampaignState(to) && to != 8 && to != 6 && to != 7) {
         *reason = 0;
         return true;
@@ -478,7 +472,7 @@ void PollResync() {
         g_fight_began = BattleIsLive() ? NowFileTime() : 0;
     }
 
-    // HELD FOR A SAVE THAT HAS NOW BEEN WRITTEN (2026-10-24). A guest whose corridor
+    // HELD FOR A SAVE THAT HAS NOW BEEN WRITTEN. A guest whose corridor
     // fight never started asks at the fight's first frame, before the host's game
     // has saved it; the engine saves it a few seconds later (bs_save, before the
     // first turn). Waiting for the fight's END instead froze all three games: the
@@ -522,7 +516,7 @@ void PollResync() {
     g_pending = true;
     g_pending_reason = reason;
     g_armed_at = NowFileTime();
-    // A CAMPAIGN LOADED INTO THE HAMLET IS ALREADY ON DISK (2026-10-22). Loading
+    // A CAMPAIGN LOADED INTO THE HAMLET IS ALREADY ON DISK. Loading
     // writes nothing, so "wait for a save newer than the arm" waited for good and
     // the guests never got the campaign -- a host starting a session from a
     // campaign standing in the Hamlet, the usual way to start one. What was just
@@ -588,36 +582,24 @@ void WaitAndCopy() {
 
     // Two conditions, both required.
     //
-    // NEWER THAN THE ARM: the save on disk must have been written after the
-    // boundary fired, or it is the previous one. Copying without this check is
-    // what sent a guest the town save while the host was already in a dungeon.
+    // NEWER THAN THE ARM: the save on disk must have been written after the boundary fired, or it
+    // is the previous one.
     //
-    // SETTLED: Darkest writes ~17 files per save, and copying part way through
-    // that sequence produces exactly the torn set that cost a save earlier in
-    // this project. Waiting for the newest write to stop moving avoids reading
-    // a half-written profile.
+    // SETTLED: Darkest writes ~17 files per save, and copying part way through gives a torn set.
+    // Waiting for the newest write to stop moving avoids that.
     //
-    // A SAVE IS A SET, NOT A PILE OF FILES. A profile in town holds 15 files; a
-    // profile in a dungeon holds those plus persist.raid, persist.map and
-    // persist.loading_screen. Coming home DELETES those three -- so a copy that
-    // only ever writes is not a copy, it is a merge, and a merge of a town save
-    // onto a raid save leaves persist.raid behind, still saying "you are in a
-    // dungeon".
+    // A SAVE IS A SET, NOT A PILE OF FILES. A profile in a dungeon holds persist.raid, persist.map
+    // and persist.loading_screen on top of the town's files, and coming home DELETES those three. A
+    // copy that only ever writes would leave them behind, still saying "you are in a dungeon", and
+    // the guest would load the mixture and crash. The destination has to be made to MATCH, which
+    // means deleting as well as writing.
     //
-    // That is what killed the guest: 15 fresh town files landed on top, the
-    // stale raid trio survived underneath, and the guest loaded the mixture --
-    // went to as_raid_start while the host stood in the Hamlet, and died. The
-    // destination has to be made to MATCH, which means deleting as well as
-    // writing.
-    //
-    // Counting files cannot tell this apart from a half-written save and must
-    // not try: 15 files is complete in town and short in a dungeon. Only the
-    // set is meaningful, so only the set is checked.
-    // SAVED NOW, not a room ago (2026-12-30). In the dungeon the save on disk is from the
-    // last tile or room: a buff from a camping skill, a curio or an item since then is not
-    // in it, and the player it is sent to never got it. So the game saves first -- its own
-    // save, which it also makes on every tile, at camp and after loot. The barrier holds the
-    // host already, and the checks below wait until the files are written.
+    // Counting files cannot tell this apart from a half-written save and must not try: the town's
+    // files are complete in town and short in a dungeon. Only the set is checked.
+    // SAVED NOW, not a room ago. In the dungeon the save on disk is from the last tile or room: a
+    // buff from a camping skill, a curio or an item since then is not in it. So the game saves
+    // first -- its own save, which it also makes on every tile, at camp and after loot. The barrier
+    // holds the host already, and the checks below wait until the files are written.
     if (g_save_first) {
         g_save_first = false;
         if (DungeonStandsStill()) {
@@ -726,7 +708,7 @@ void WaitAndCopy() {
     // behind (2026-09-12 23:00). At a skill or target choice every earlier turn
     // has been written, and the barrier keeps the fight there.
     //
-    // AND THE FIGHT MUST BE STANDING STILL THERE (2026-10-10), not passing through:
+    // AND THE FIGHT MUST BE STANDING STILL THERE, not passing through:
     // a monster the game plays, or a turn whose decision had already arrived, went
     // on to act AFTER the save had gone, and the player came back one turn behind.
     // The hold stops the next turn at its choice (HoldTurnWhileLoading, the turn

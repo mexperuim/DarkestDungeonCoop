@@ -28,7 +28,7 @@ bool IsNil(uintptr_t node) {
 }
 
 // Only monsters have a brain. A hero keeps something else at +0x1330, and it was read as
-// this table on every hero's turn: usually empty, but after a camp it is not (2026-12-30).
+// this table on every hero's turn: usually empty, but after a camp it is not.
 bool IsPartyHero(uintptr_t actor) {
     uintptr_t raid = 0, p = 0, end = 0, h = 0;
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));

@@ -1,21 +1,19 @@
 // turn_dice_sync.cpp -- every machine rolls a turn's start (bleed, blight, and the death roll of a
 // hero at Death's Door) from the host's dice.
 //
-// WHY (2026-12-09, found by the new deathsdoor test setup: the Cove party at 1 HP). A decision
-// carries the deciding machine's dice and the round's initiative is rolled from the host's
-// (initiative_sync.cpp), but a TURN'S START sits outside both: bs_before_turn_DOT ticks the
+// WHY. A decision carries the deciding machine's dice and the round's initiative is rolled from the
+// host's (initiative_sync.cpp), but a TURN'S START sits outside both: bs_before_turn_DOT ticks the
 // actor's bleed and blight, and bs_before_turn_DOT_check_for_death rolls the death blow for a hero
-// at Death's Door. Each machine rolled from its own dice, and they had drifted since the decision
-// (host 1979643304, guest 2045046286): Dismas lived on the host and the Monsters player's game, and
-// died on the first guest -- for good; that fight never came back together.
+// at Death's Door. Rolled from each machine's own dice, a hero can die on one game and live on
+// another.
 //
 // HOW. The battle poll (battle_probe.cpp PollBattleState) runs once per logic tick BEFORE the
-// engine's update, and sees every step of a turn's start (bs_before_turn_DOT in all 26 turns of
-// the test, on all three games). When it first sees that step, the engine has not run it yet: the
-// host sends both dice streams (Battle and Rules) there, and each guest waits for them -- pumping
-// the network, bounded the way the initiative wait is -- and adopts them before its engine ticks.
-// The same stream writes the decision path makes, at one more point the engine reads them.
-// Keyed by (decision clock, turn starts since that decision), which every machine agrees on.
+// engine's update, and sees every step of a turn's start. When it first sees bs_before_turn_DOT,
+// the engine has not run it yet: the host sends both dice streams (Battle and Rules) there, and
+// each guest waits for them -- pumping the network, bounded the way the initiative wait is -- and
+// adopts them before its engine ticks. The same stream writes the decision path makes, at one more
+// point the engine reads them. Keyed by (decision clock, turn starts since that decision), which
+// every machine agrees on.
 
 #include "turn_dice_sync.h"
 

@@ -102,33 +102,23 @@ bool HookChecked(uintptr_t fn, const unsigned char* prologue, size_t n, void* de
            MH_EnableHook(reinterpret_cast<void*>(fn)) == MH_OK;
 }
 
-// THE ESTATE ITSELF IS CHECKED, NOT LEFT TO THE CLICKS (2026-10-23: "i don't
-// want critical things like sync handled by unreliable functions like GUI clicks
-// ... if we use gui clicks for anything, i want a more reliable function to
-// accompany it").
+// THE ESTATE ITSELF IS CHECKED, NOT LEFT TO THE CLICKS.
 //
-// The replayed input is the live view only, and it can miss: the same click, given
-// to both games, opened the Blacksmith on the guest while the host's game -- still
-// fading the town in -- took it as a hover (2026-10-23, twice). What the estate IS
-// comes from the engine's own saves. The game builds every save file on its main
-// thread and hands it to Storage::WriteFile (0x2487E0, which makes the
-// StorageWriteFileCommand -- RTTI -- that a worker thread then writes out). Hooked
-// there, a file's exact bytes are seen the moment the engine decides them: no
-// disk, no waiting for the worker.
+// The replayed input is the live view only, and it can miss: a game still fading the town in takes
+// a click as a hover. What the estate IS comes from the engine's own saves. The game builds every
+// save file on its main thread and hands it to Storage::WriteFile (which makes the
+// StorageWriteFileCommand that a worker thread then writes out). Hooked there, a file's exact bytes
+// are seen the moment the engine decides them: no disk, no waiting for the worker.
 //
-// Each machine fingerprints the estate files it saves in the Hamlet, and the host
-// sends its fingerprints. The guest pairs them in order, file by file: its n-th
-// save of persist.estate.json against the host's n-th. The same actions make the
-// same saves in the same order (measured 2026-10-23: a Blacksmith purchase wrote
-// estate + upgrades on both, data identical). A pair that differs, or a host save
-// with no partner once the guest has acted on every input sent before it (the
-// action never happened here -- a missed click), means this Hamlet is no longer
-// the host's: the guest asks for the host's save and reloads it, as FIX DESYNC
-// does.
+// Each machine fingerprints the estate files it saves in the Hamlet, and the host sends its
+// fingerprints. The guest pairs them in order, file by file: its n-th save of persist.estate.json
+// against the host's n-th. The same actions make the same saves in the same order. A pair that
+// differs, or a host save with no partner once the guest has acted on every input sent before it (a
+// missed click), means this Hamlet is no longer the host's. What happens then: "A DIFFERENT HAMLET"
+// below.
 //
-// Same data, different bytes: the field index carries an engine-internal flag (bit
-// 31 of each 12-byte entry's last word) that differed between two machines writing
-// identical saves. It is masked out of the fingerprint.
+// Same data, different bytes: the field index carries an engine-internal flag (bit 31 of each
+// 12-byte entry's last word) that differs between machines. It is masked out of the fingerprint.
 
 // int* Storage::WriteFile(Storage*, int* handle, const char* container,
 //                         const char* name, const void* data, uint32 size, ...)
@@ -369,18 +359,13 @@ bool CheckingHere() {
     return CurrentRole() != Role::None && NetPeerConnected() && CurrentGameState() == kHamlet;
 }
 
-// A DIFFERENT HAMLET NO LONGER SENDS A GUEST TO THE MAIN MENU (2026-10-25, user:
-// "they still keep going to the menu ... fix this now"). Each case found so far
-// was the check, not the Hamlet: map order, ids and counters that loading
-// advances, values a game makes for itself, a guest left on the town view, the
-// save a lost expedition writes early. Every one cost a trip to the main menu and
-// back, and there was always another.
+// A DIFFERENT HAMLET DOES NOT SEND A GUEST TO THE MAIN MENU.
 //
-// And a reload here buys nothing the game needs. A guest does not act in the
-// Hamlet (its input is held; the host runs the town), and the host's save reaches
-// every guest the moment the party embarks -- the raid always starts from it. So
-// a difference is now said (log + the guest's banner) and left to the embark to
-// put right; the panel's FIX DESYNC still reloads at once for a player who wants
+// A reload here buys nothing the game needs. A guest does not act in the Hamlet (its input is held;
+// the host runs the town), and the host's save reaches every guest the moment the party embarks --
+// the raid always starts from it. And a difference found here may be the check's, not the Hamlet's
+// (see SAME ESTATE, DIFFERENT BYTES). So a difference is said (log + the guest's banner) and left
+// to the embark to put right; the panel's FIX DESYNC still reloads at once for a player who wants
 // the view corrected now. Checking stops until the next arrival in the Hamlet.
 char g_differs[160] = {};
 
@@ -412,19 +397,17 @@ void PairSaves(int f) {
         AskForHostSave(what);
         return;
     }
-    // A host save is due once this game has acted on every input that came before
-    // it (the marker, below). The engine saves as it acts, so a due save with no
-    // save of this game's to pair it with is an action that did not happen here --
-    // a replayed click that missed. Ordered by the inputs, not timed.
+    // A host save is due once this game has acted on every input that came before it (the marker,
+    // below). The engine saves as it acts, so a due save with no save of this game's to pair it
+    // with is an action that did not happen here -- a replayed click that missed. Ordered by the
+    // inputs, not timed.
     //
-    // ...AND THE HOST HAS ACTED AGAIN. Some actions save only when the screen they
-    // start has finished animating (the Embark button: the roster is saved as the
-    // town gives way to the quest map, ~0.5 s after the click). This game runs that
-    // animation itself, starting when the replayed click lands, so its save comes
-    // behind the host's -- after the marker. The host's next press, key or wheel
-    // came after the host saw that screen; once this game has acted on it too, a
-    // save still missing here was never made (2026-10-23: decided at the marker,
-    // the Embark click reloaded every guest).
+    // ...AND THE HOST HAS ACTED AGAIN. Some actions save only when the screen they start has
+    // finished animating (the Embark button: the roster is saved as the town gives way to the quest
+    // map). This game runs that animation itself, starting when the replayed click lands, so its
+    // save comes behind the host's -- after the marker. The host's next press, key or wheel came
+    // after the host saw that screen; once this game has acted on it too, a save still missing here
+    // was never made.
     if (!g_host_saves[f].empty() && g_host_saves[f].front().seq < g_marks_reached[f] &&
         g_own_saves[f].empty() && g_press_marks > g_press_at_mark[f]) {
         char what[96] = {};
@@ -542,7 +525,7 @@ void CheckOwnSavesAlone() {
     }
 }
 
-// THE ENGINE'S SAVE QUEUE (2026-12-07). Storage::WriteFile queues a
+// THE ENGINE'S SAVE QUEUE. Storage::WriteFile queues a
 // StorageWriteFileCommand that keeps a POINTER to the caller's data; a worker
 // thread (0x370150 -> 0x24A180, WindowsStorageDevice) writes it out later. The
 // commands sit in two deques (the queue is double-buffered: Storage+0xF8 + slot*0x40,
@@ -588,28 +571,23 @@ uint8_t WritePathDetour(uintptr_t self, uint8_t device, const char* path, const 
     return g_write_path(self, device, path, data, size);
 }
 
-// WHICH SCREEN EACH GAME SHOWS (2026-10-23, hand test: "host clicks on
-// blacksmith. guest syncs. guest press escapes, desync. host press escapes, exits
-// them to the main menu").
+// WHICH SCREEN EACH GAME SHOWS.
 //
-// The replayed input only means the same thing on a game showing the same screen.
-// A guest whose Blacksmith had closed took the host's next Escape as "open the
-// game menu", and the host's next clicks landed on that menu's "Exit to Main Menu"
-// / "Exit to Desktop". So each game reads which screen it shows from the engine,
-// the host sends its own in order with its input, and a guest that differs stops
+// The replayed input only means the same thing on a game showing the same screen. A guest whose
+// Blacksmith had closed would take the host's next Escape as "open the game menu", and the host's
+// next clicks could land on that menu's "Exit to Desktop". So each game reads which screen it shows
+// from the engine, the host sends its own in order with its input, and a guest that differs stops
 // replaying the host's input until the two agree again.
 //
-// THE TOWN (TownUI::Screen::TownDisplay, vtable 0xEC37A8). Its per-frame zoom
-// update (0x6E58E0, (display, dt)) runs the building camera: +0x6064 is set when a
-// building is opened (0x6D8FC0 -- the click's own path) and cleared when its
-// panel is closed (0x6D9550); +0x6050 is which building; +0x58A8 the zoom
-// (0 town, 1 zooming in, 2 inside, 3 zooming out). The flag is the screen: it
-// changes the moment the click or the Escape is taken, before the camera moves.
+// THE TOWN (TownUI::Screen::TownDisplay). Its per-frame zoom update (display, dt) runs the building
+// camera: +0x6064 is set when a building is opened (the click's own path) and cleared when its
+// panel is closed; +0x6050 is which building; +0x58A8 the zoom (0 town, 1 zooming in, 2 inside, 3
+// zooming out). The flag is the screen: it changes the moment the click or the Escape is taken,
+// before the camera moves.
 //
-// THE GAME MENU (UI::Panel::Menu, vtable 0xEE3F10; one per screen, built inside
-// UI::Screen::Base). Its show (0x80E340, plays /ui/dungeon/pause) and hide
-// (0x80E5A0, /ui/dungeon/unpause) say when it is up -- the engine's own state,
-// where input_gate used to guess from Escape presses.
+// THE GAME MENU (UI::Panel::Menu; one per screen, built inside UI::Screen::Base). Its show (plays
+// /ui/dungeon/pause) and hide (/ui/dungeon/unpause) say when it is up -- the engine's own state,
+// not a guess from Escape presses.
 uintptr_t g_base = 0;
 
 using TownUpdateFn = void (*)(uintptr_t display, float dt);
@@ -874,7 +852,7 @@ void Unpart() {
 // screen can take the frame after its input to change); the next host input
 // decides then.
 void CompareScreens(bool may_part) {
-    // NOT skipped once a Hamlet difference was found (2026-12-29). It used to be:
+    // NOT skipped once a Hamlet difference was found. It used to be:
     // a guest that had gone ahead alone (a host click its own game ignored) saved
     // alone, the save check set g_reload_asked, and from then on no press was
     // compared -- the guest replayed the host's clicks on another screen, on to the
@@ -932,7 +910,7 @@ void CompareScreens(bool may_part) {
     }
 }
 
-// THE COMPARISON AT THE PRESS'S OWN TURN (2026-12-29). A host press that arrives
+// THE COMPARISON AT THE PRESS'S OWN TURN. A host press that arrives
 // while this game is still replaying earlier input (the mouse moves stream in just
 // before every click) used to skip the comparison -- CompareScreens wants Settled()
 // -- and was replayed unchecked. A press the host's own game ignored (its town-event
@@ -988,34 +966,27 @@ using ProgressFn = void (*)(uintptr_t town, uintptr_t unused);
 bool g_progress_ok = false;          // the routine and its vtable slot are this build's
 int g_caught_up_from = -1;           // the stage this game pressed forward from
 
-// THE EMBARK BUTTON'S CONFIRM DIALOGS (2026-12-06, player reports: "the second
-// player will get stuck on the embark screen ... that menu always stuck on screen
-// whenever we go into a dungeon"; "if the Host starts a mission before the team
-// has updated the guest will have three units and the popup that warns you will
-// be unclickable").
+// THE EMBARK BUTTON'S CONFIRM DIALOGS.
 //
-// ProgressForwardInternal (0x6E2150) checks the party on the quest map and the
-// supplies on the provisions panel; whatever it has to say goes to a
-// ConfirmDialog (ConfirmDialog::System::Show 0x7C7200; the system's pointer is at
-// 0x118E5D0) with Yes/No or a lone OK. A guest replays the host's Embark click, so
-// a guest whose party was not the host's yet (a drag not replayed: three heroes)
-// got a dialog the host never saw. A guest's own clicks are held in the Hamlet,
-// so nobody could answer it -- and the dialog system is global: the dialog
-// outlived the town and stayed over the dungeon.
+// ProgressForwardInternal checks the party on the quest map and the supplies on the provisions
+// panel; whatever it has to say goes to a ConfirmDialog with Yes/No or a lone OK. A guest replays
+// the host's Embark click, so a guest whose party is not the host's yet gets a dialog the host
+// never saw. A guest's own clicks are held in the Hamlet, so nobody could answer it -- and the
+// dialog system is global: the dialog would outlive the town and stay over the dungeon.
 //
-// Now a following guest never shows a dialog the Embark button raises; it takes
-// the host's answer through the engine's own button callbacks instead (a dialog
-// is text[0x200], then its buttons: a vector at +0x200/+0x208, 0x148 apart, each
-// with its std::function's callable at +0xB8 -- what the button's click runs):
+// So a following guest never shows a dialog the Embark button raises; it takes the host's answer
+// through the engine's own button callbacks instead (a dialog is text[0x200], then its buttons: a
+// vector at +0x200/+0x208, 0x148 apart, each with its std::function's callable at +0xB8 -- what the
+// button's click runs):
 //  - catching up (CatchUpEmbark: the host is already past this panel, so it said
 //    Yes or had nothing to answer): the first button runs, Yes. A lone OK (this
 //    party cannot set off at all) runs OK, which gives the party slots back.
 //  - the host's own click, replayed: the last button runs, No / OK, as a player
 //    backing out would -- it gives the party slots back. If the host went on,
 //    this game is now a panel behind and catches up as above.
-// The host's clicks on ITS embark dialog are not sent: on a guest, which has
-// none, they would land on the quest map or the provisions under it. The guests
-// follow the host's answer by the panel it leads to.
+// The host's clicks on ITS embark dialog are not sent: on a guest, which has none, they would land
+// on the quest map or the provisions under it. The guests follow the host's answer by the panel it
+// leads to.
 using DialogShowFn = void (*)(uintptr_t system, uintptr_t dialog);
 constexpr unsigned char kDialogShowPrologue[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57,
                                                  0x41, 0x54, 0x41, 0x55, 0x41, 0x56};
@@ -1196,20 +1167,15 @@ void CatchUpEmbark() {
     g_progress_catchup = false;
 }
 
-// A GUEST ON THE TOWN VIEW WHILE THE HOST IS IN A BUILDING (2026-10-25, release
-// 1.1.1 hand test: the guests reloaded after a recruit, came back on the town view
-// while the host was still in the Stage Coach, could not follow -- the host's
-// input only means the same thing on the same screen -- and the next recruit
-// happened on the host alone: another reload).
+// A GUEST ON THE TOWN VIEW WHILE THE HOST IS IN A BUILDING cannot follow the host's input, which
+// only means the same thing on the same screen.
 //
-// The guest opens the same building itself, by the engine's own click path. A
-// click on a building is the button callback 0x6E7930, which calls 0x6D8FC0
-// (TownDisplay, building descriptor): it stores the descriptor at +0x6010, sets
-// +0x6064 and starts the zoom; the town's own update (0x6E58E0) then opens the
-// panel (0x6D9370). The descriptor (0x54 bytes) is this game's own: each building
-// widget in the vector at TownDisplay+0x5548..+0x5550 holds one at +0xA4, with the
-// building's id at +0xE4 (= descriptor +0x40 = TownDisplay+0x6050, what the
-// screens compare). Only from rest: town view, no menu, no panel or tween moving.
+// So the guest opens the same building itself, by the engine's own click path: a click on a
+// building calls (TownDisplay, building descriptor), which stores the descriptor at +0x6010, sets
+// +0x6064 and starts the zoom; the town's own update then opens the panel. The descriptor (0x54
+// bytes) is this game's own: each building widget in the vector at TownDisplay+0x5548..+0x5550
+// holds one at +0xA4, with the building's id at +0xE4 (= descriptor +0x40 = TownDisplay+0x6050,
+// what the screens compare). Only from rest: town view, no menu, no panel or tween moving.
 constexpr unsigned char kTownOpenPrologue[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x57};
 bool g_open_ok = false;           // 0x6D8FC0 checked against this build
 int g_opened_for = 0;             // the building this game last opened to catch up

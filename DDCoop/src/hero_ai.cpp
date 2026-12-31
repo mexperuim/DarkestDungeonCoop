@@ -418,7 +418,7 @@ void HeroAiPollTurn(uintptr_t battle, uintptr_t actor) {
             w_polls = 0;
             return;
         }
-        // Not while another player loads this fight (2026-10-24): this path played
+        // Not while another player loads this fight: this path played
         // Dismas's turn 200 ms after the host sent its save, the loading guest
         // arrived on that turn while the host was on the next, and the turn order
         // parted (STALL, a second reload). A person could not click now either.
@@ -729,7 +729,7 @@ uintptr_t HeroAiChoose(uintptr_t battle, uintptr_t actor, bool allow_move) {
                 // THE ONE IN MOST DANGER FIRST -- the healer only when that is the
                 // healer. "Its own life first" (a Flagellant bled out healing allies
                 // who were fine) became a Vestal at 12% healing herself while an ally
-                // lay on Death's Door (2026-10-23). A heal for anyone under 40%
+                // lay on Death's Door. A heal for anyone under 40%
                 // outranks everything but a kill, as the healer's own did.
                 if (IsHealName(name) && low_ratio < 0.4f) {
                     urgent = true;

@@ -534,7 +534,7 @@ bool RejoinPending() { return g_rejoin_pending; }
 // guests of the 2026-10-23 hand test, until F10. Unloads from the dungeon and from
 // fights had never needed the wait.
 bool EngineStillAnimating(const char* who) {
-    // THE ENGINE IS STILL WRITING A SAVE (2026-12-07): its storage thread holds a
+    // THE ENGINE IS STILL WRITING A SAVE: its storage thread holds a
     // pointer into data the unload frees -- both guests crashed there. Nor before
     // the host's campaign, held for the same reason, is in place.
     if (EngineSaveInFlight() || SaveTransferHeld()) {
@@ -547,7 +547,7 @@ bool EngineStillAnimating(const char* who) {
         }
         return true;
     }
-    // A HERO HELD ON THE MOUSE (2026-10-25): unloading under a drag object crashed
+    // A HERO HELD ON THE MOUSE: unloading under a drag object crashed
     // both guests on a Stage Coach recruit (drag_watch.h). The town and the raid
     // both have drags; the guest's ends when the host's release is replayed.
     const int state = CurrentGameState();
@@ -602,7 +602,7 @@ void PollJoin() {
     // below takes over, so re-adopting a campaign is exactly the same code as
     // adopting one -- not a second, subtly different implementation.
     if (g_rejoin_pending && CurrentRole() == Role::Guest) {
-        // NO CLOCK DECIDES A REJOIN (2026-10-20). It gave up after 60 s and left
+        // NO CLOCK DECIDES A REJOIN. It gave up after 60 s and left
         // the guest in the old campaign, out of step -- and over the internet, a
         // modded game's load plus the Workshop wait (~20 s, join.cpp) can take
         // longer than that. A load in progress is progress; the one way this
@@ -624,7 +624,7 @@ void PollJoin() {
             // there. Finishing the load and THEN leaving costs a few seconds and
             // cannot crash.
             if (!g_leaving && state_now != 8 && state_now != 19) {
-                // ON THE LOADING SCREEN, PRESS CONTINUE HERE TOO (2026-11-13): this
+                // ON THE LOADING SCREEN, PRESS CONTINUE HERE TOO: this
                 // branch returns before the join's own press (ReportVerdict), so a
                 // guest asked to reload while it was still loading sat on "Press
                 // [SPACE] to Continue" -- 37 s and 52 s in the test runs, until

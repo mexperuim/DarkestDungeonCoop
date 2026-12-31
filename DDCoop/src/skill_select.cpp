@@ -1,32 +1,26 @@
-// Which combat skills each party hero has equipped -- watched on every game.
+// Which combat skills each party hero has equipped -- the same on every game.
 //
-// WHY (2026-12-29). In the
-// dungeon, outside a fight, a player can change which 4 of a hero's 7 combat skills
-// are equipped (the character sheet). Nothing in the mod sends that change, so the
-// suspicion is that only the game where it was made knows it, and the next fight
-// offers different skills on different games.
-//
-// FOUND TRUE (qt skill_swap, 2026-12-29): after the host swapped Reynauld's skills,
-// the host had slots 1,2,6,3 and both guests still 0,1,2,6, into the fight.
+// In the dungeon, outside a fight, a player can change which 4 of a hero's 7 combat skills are
+// equipped (the character sheet). Unsent, the next fight would offer different skills on different
+// games.
 //
 // What this does:
 //  - every game, in the raid: each party hero's equipped skill slots, logged when
 //    first seen and on every change ("skills: Reynauld has equipped slots ...");
-//  - THE FIX: the host sends a change made outside a fight (SkillSelect, protocol 63);
-//    each guest applies it outside a fight through the same toggle, removals first
-//    (the 4-skill limit), and logs whether it now matches;
+//  - the host sends a change made outside a fight (SkillSelect); each guest applies
+//    it outside a fight through the same toggle, removals first (the 4-skill
+//    limit), and logs whether it now matches;
 //  - [diag] test_skill_swap=1 (the host, tests only): once, outside a fight, the lead
 //    hero swaps one equipped skill for one it does not have equipped, through the
 //    game's own toggle -- what a click on the character sheet does.
 //
-// Engine facts (build 6AE4C882, found 2026-12-29 in Ghidra project DD1_6AE4C882):
-//  - Hero+0x13C8 / +0x13D0: vector<uint32> of the equipped skill SLOT numbers
-//    (written to the save as "selected_combat_skills", FUN_1405d1ad0).
-//  - Hero+0x1320 -> +0xBD0: the class's skill slots, 0x18 each; slot[0] -> the
-//    first upgrade level's Skill, whose id is a std::string at +0x8 (as the save writes it).
-//  - FUN_1405d4f70(hero, slot) -> bool: the toggle. Removes the slot if equipped,
-//    else adds it if FUN_1405d43e0 allows (the 4-skill limit), and resets
-//    Hero+0x1418 to -1. Returns 1 when it changed something.
+// Engine facts (offsets in dd_offsets.h):
+//  - A hero keeps a vector<uint32> of the equipped skill SLOT numbers (written to
+//    the save as "selected_combat_skills").
+//  - The class's skill slots are 0x18 each; slot[0] -> the first upgrade level's
+//    Skill, whose id is a std::string at +0x8 (as the save writes it).
+//  - The toggle (hero, slot) -> bool removes the slot if equipped, else adds it if
+//    the 4-skill limit allows, and returns 1 when it changed something.
 #include "skill_select.h"
 
 #include <windows.h>

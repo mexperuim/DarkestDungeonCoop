@@ -47,21 +47,17 @@ int g_party_count = 0;
 
 uint32_t g_last_sent_sig = 0;
 
-// THE SAME FIGHT, OR ANOTHER ONE? (2026-11-10, a player's report: "at the start of
-// every fight I need to re sync ... we see different enemies"). The host only tells
-// a guest that a fight starts on a tile; each game rolls the creatures itself, from
-// its own data -- so two games that disagree on what can spawn (another set of mods
-// is the usual way) start different fights, and nothing said so: the player found
-// out from the screen and pressed FIX DESYNC every time.
+// THE SAME FIGHT, OR ANOTHER ONE? The host only tells a guest that a fight starts on a tile; each
+// game rolls the creatures itself, from its own data -- so two games that disagree on what can
+// spawn (another set of mods is the usual way) start different fights.
 //
-// Checked once per fight, guest only, from the two line-ups this file already
-// keeps. ONE WAY ONLY: a creature this game has that the host's line-up does not
-// hold at all. The host's list may be longer -- it keeps a dead unit's place until
-// the round ends (see Rebuild), a summon may sit in its party entries -- so "the
-// host has more" proves nothing; "this game has one the host has not" cannot
-// happen in the same fight. Then this game asks for the host's save, as FIX DESYNC
-// does. Twice in a row, the save did not cure it (the cause is outside the fight:
-// mods, files): asking again would only loop, so it is said instead.
+// Checked once per fight, guest only, from the two line-ups this file already keeps. ONE WAY ONLY:
+// a creature this game has that the host's line-up does not hold at all. The host's list may be
+// longer -- it keeps a dead unit's place until the round ends (see Rebuild), a summon may sit in
+// its party entries -- so "the host has more" proves nothing; "this game has one the host has not"
+// cannot happen in the same fight. Then this game asks for the host's save, as FIX DESYNC does.
+// Twice in a row, the save did not cure it (the cause is outside the fight: mods, files): asking
+// again would only loop, so it is said instead.
 bool g_lineup_checked = false;
 int g_lineup_asked_in_a_row = 0;
 uintptr_t g_lineup_battle = 0;   // the fight checked: a reloaded fight is a new one
@@ -362,7 +358,7 @@ bool Rebuild() {
     }
     stale_rounds = 0;
 
-    // A PAIRING IS FOR THE WHOLE FIGHT (2026-09-23). A creature's guid never
+    // A PAIRING IS FOR THE WHOLE FIGHT. A creature's guid never
     // changes, so a pair stays true after it dies -- and the host's snapshot for
     // the action that killed it still lists it. Dropping the dead Madman's pair
     // (local 418 = host 416) let the host's "416" fall through untranslated onto
@@ -445,7 +441,7 @@ void GuidMapObserveLocal(const ControllerTable& t) {
     }
     // WHO COMMANDS EACH UNIT IS READ THROUGH THE PAIRING (seats.cpp WireGuid), and
     // this table was just built with the old one. A Farmstead wave's reinforcements
-    // (2026-10-23): the Monsters player's table, built before the new monsters
+    //: the Monsters player's table, built before the new monsters
     // were paired, gave it two Farmhands that were not its own and left its
     // Foreman to the host -- each waited on the other. So a changed pairing
     // builds the table again (that build finds the pairing unchanged).
@@ -466,20 +462,16 @@ void GuidMapSendIfHost(const ControllerTable& t) {
     if (CurrentRole() != Role::Host || !NetPeerConnected()) return;
     if (!TableStillLive(t)) return;
 
-    // Only when the line-up actually changes. The table is rebuilt several times
-    // a turn, and republishing an unchanged map every time would put more
-    // traffic on the wire than the decisions do.
+    // Only when the line-up actually changes. The table is rebuilt several times a turn, and
+    // republishing an unchanged map every time would put more traffic on the wire than the
+    // decisions do.
     //
-    // ...AND TO EVERY PLAYER WHO ARRIVES IN A FIGHT ALREADY UNDER WAY. A player
-    // who joined, rejoined or reloaded after the line-up was last published never
-    // received it: with no pairs its game cannot tell whose a monster is
-    // (seats.cpp WireGuid answers "unknown"), takes every monster for the host's,
-    // and waits for the host -- who is waiting for that player. Hand test
-    // 2026-10-10: Player 4, put on Monsters after rejoining, could do nothing.
-    // Players on Heroes never noticed, monsters being someone else's for them
-    // anyway. So: once per new connection (a fresh game keeps the map until its
-    // own table exists), and once more when a hold for a loading player ends --
-    // a game that reloaded in place threw its map away with the fight it left.
+    // ...AND TO EVERY PLAYER WHO ARRIVES IN A FIGHT ALREADY UNDER WAY. With no pairs its game
+    // cannot tell whose a monster is (seats.cpp WireGuid answers "unknown"), takes every monster
+    // for the host's, and waits for the host -- who is waiting for that player. So: once per new
+    // connection (a fresh game keeps the map until its own table exists), and once more when a hold
+    // for a loading player ends -- a game that reloaded in place threw its map away with the fight
+    // it left.
     static unsigned seen_connects = 0;
     static bool was_holding = false;
     const bool holding = BarrierHolding();

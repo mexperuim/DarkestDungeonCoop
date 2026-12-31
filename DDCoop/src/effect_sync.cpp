@@ -1,4 +1,4 @@
-// effect_sync.cpp -- curio and trap effects follow the host (2026-09-23).
+// effect_sync.cpp -- curio and trap effects follow the host.
 //
 // THE GAP. The guest never processes its own steps (tile_fight.cpp refuses them:
 // traps, curios, hunger and fights come from the host) and never interacts with
@@ -53,7 +53,7 @@ namespace ddc {
 using namespace off;   // dd_offsets.h
 namespace {
 
-// TRAPS (2026-10-24). A trap stepped on opens the event overlay; the outcome runs
+// TRAPS. A trap stepped on opens the event overlay; the outcome runs
 // later, from the overlay's closures, outside the host's step -- so its effects
 // were never forwarded: "Lurker Trap Debuff 1" (-SPD) sat on the host's Espec
 // only, the next fight's initiative parted (rooM, 3 players) and a reload was
@@ -69,7 +69,7 @@ const unsigned char kTrapDisarmedPrologue[]  = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x
                                                 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20};
 // ProcessEffectQueue rolls from Raid+0x4B88 when Raid+0x4B20 != 0, else from the
 // global Rules stream (0x2ADD250). An RngStream's state is the int at +0x08.
-// THE PER-STEP DOT TICK (2026-09-24). HandleStepOnNewTile loops over the party
+// THE PER-STEP DOT TICK. HandleStepOnNewTile loops over the party
 // (Raid+0x08..0x10) calling 0x60A350(raid, hero, flag, &0x2AB6AE0) -- which rolls
 // from the same Raid stream and reaches the bleed/poison tick display (0x778650,
 // "/general/status/bleed_dot"). It spends the DOT's DURATION. The guest refuses its
@@ -107,7 +107,7 @@ bool g_process_ready = false;   // guest: the host has processed; apply with its
 EffectProcessMsg g_process = {};
 DWORD g_pending_since = 0;
 
-// EVERYTHING FROM THE HOST, IN THE ORDER IT CAME (2026-10-22). The effects, the
+// EVERYTHING FROM THE HOST, IN THE ORDER IT CAME. The effects, the
 // roll they were processed with and the DOT ticks used to be kept apart: effects in
 // a list, the roll in ONE slot, ticks in another list. Two host steps arriving
 // before this game's next frame -- easy over a slow connection -- applied every

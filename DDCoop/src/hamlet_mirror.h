@@ -55,7 +55,7 @@ int EngineTweensRunning();
 
 // The engine has a save file queued or being written by its storage thread
 // (Storage+0x110 / +0x150, the two command deques). Never unload or overwrite the
-// save folder while this is true (2026-12-07).
+// save folder while this is true.
 bool EngineSaveInFlight();
 
 // A line for the player when a guest is not following the host's screen (on the

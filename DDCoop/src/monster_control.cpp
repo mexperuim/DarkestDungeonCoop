@@ -617,22 +617,16 @@ void MonsterControlPruneQueued(const unsigned* live_guids, int count) {
     }
 }
 
-// THE TURN COULD NOT BE HANDED TO THE PLAYER WHILE THE GAME RUNS -- ask through
-// the panel anyway (player report 2026-10-21: "the game freezes for a full 2
-// minutes every time an enemy goes to take an action").
+// THE TURN COULD NOT BE HANDED TO THE PLAYER WHILE THE GAME RUNS -- ask through the panel anyway.
 //
-// A monster this game commands normally waits for its answer in the engine's own
-// skill selection (player_monster.cpp claims the turn), with the game running.
-// When that claim is not made -- the engine would not take it for this unit, or
-// it was never installed -- the turn reaches the AI selector, and the answer has
-// to be collected here, inside it. That used to be the old keyboard prompt: it
-// asked in the window title only, ignored the co-op panel the player actually
-// uses, and gave up after 60 s for the skill and 60 s more for the target -- two
-// minutes of frozen game per monster turn, after which the AI played it anyway.
+// A monster this game commands normally waits for its answer in the engine's own skill selection
+// (player_monster.cpp claims the turn), with the game running. When that claim is not made -- the
+// engine would not take it for this unit, or it was never installed -- the turn reaches the AI
+// selector, and the answer has to be collected here, inside it.
 //
-// Now the question is the panel's ordinary one, answered by the panel or by the
-// number keys exactly as in the running game. No clock: it ends when the player
-// answers, presses ESC (the game chooses), or turns auto-battle on.
+// The question is the panel's ordinary one, answered by the panel or by the number keys exactly as
+// in the running game. No clock: it ends when the player answers, presses ESC (the game chooses),
+// or turns auto-battle on.
 bool WaitForPanelAnswer(unsigned guid, const char* name, int skill_count, unsigned legal_mask) {
     if (!g_enabled || AutoOn() || !guid) return false;
     if (HasQueuedFor(guid)) return true;

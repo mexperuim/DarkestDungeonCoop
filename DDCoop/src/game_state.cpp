@@ -126,7 +126,7 @@ void PollGameState() {
     // something as soon as there is somewhere to say it to.
     // EVERY connection, not "connected at all": with several guests a second one
     // arriving 134 ms after the first heard nothing for six minutes, and its join
-    // waited all that time for the host to say where it was (2026-10-04).
+    // waited all that time for the host to say where it was.
     static unsigned announced_for = 0;
     static int last_in_battle = -1;
     const bool connected = NetPeerConnected();
@@ -234,7 +234,7 @@ void PollGameState() {
         // different numbers for the SAME monster: the host waited on its 415 while
         // the guest played its 417 (the same creature, already paired by the guid
         // map), and the stall check called it 'the fights have parted' and forced a
-        // rejoin mid-fight -- a player lost their monster turn to it (2026-09-15).
+        // rejoin mid-fight -- a player lost their monster turn to it.
         m.acting_guid = ToWireGuid(acting);
         SendGameState(m);
     }

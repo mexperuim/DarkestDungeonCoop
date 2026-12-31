@@ -198,7 +198,7 @@ void Enqueue(const std::string& line) {
         g_queue.push_back({Step::Up, c, d});
     } else if (v == "mclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
         // A host click its own game IGNORES but the Hamlet mirror still sends
-        // (2026-12-29): what a click on a dialog that is still opening looks like.
+        //: what a click on a dialog that is still opening looks like.
         g_queue.push_back({Step::Move, a, b});   // the hover both games need; harmless here
         g_queue.push_back({Step::Sleep, 300});
         Step d{Step::Down, a, b}; d.mirror_only = true; g_queue.push_back(d);
@@ -213,7 +213,7 @@ void Enqueue(const std::string& line) {
         m.fn = [](int) { reinterpret_cast<void (*)()>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + kSaveGame)(); };
         g_queue.push_back(m);
     } else if (v == "gclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
-        // A click the co-op input gate judges as a player's (2026-12-29): tests
+        // A click the co-op input gate judges as a player's: tests
         // of "why was my click ignored". Every other scripted input skips the gate.
         g_queue.push_back({Step::Move, a, b});
         Step d{Step::Down, a, b}; d.gated = true; g_queue.push_back(d);
@@ -307,7 +307,7 @@ unsigned SdlTicks() {
     return fn ? fn() : GetTickCount();
 }
 
-// THE GAME'S WINDOW, ASKED OF SDL when no real event has told us (2026-09-23).
+// THE GAME'S WINDOW, ASKED OF SDL when no real event has told us.
 //
 // An automated game that never gets focus, a mouse or a window event never
 // learns its window id, and its scripted events went out as window 0. The game
@@ -461,22 +461,15 @@ void ReadRequest() {
     Logf("remote input: batch %lu, %d commands (window id %u)", g_batches, lines, g_window_id);
 }
 
-// THE ROUTE DRIVER: "travel" and "door" go through the engine's own calls, not
-// the screen (2026-09-24).
+// THE ROUTE DRIVER: "travel" and "door" go through the engine's own calls, not the screen, where a
+// map click depends on the open tab, the hover and a few pixels.
 //
-// The map click was the flakiest step in every automated walk: the right-hand
-// panel opened on the inventory tab, the hover had not caught up, the click
-// landed a few pixels off. None of that is the mod's to test. So "travel" does
-// what the gamepad does for a direction (0x42CF50 -> 0x42C3F0(area, slot)),
-// behind the same "may the party travel now" gate 0x42C290 the map click and
-// the stick both check, and "door" does what W does at a corridor's end
-// (0x7657A0: prop = 0x76E160(); 0x7747C0(RaidDisplay, prop, 0, 1)). Both run
-// here, on the game thread, from the SDL_PollEvent hook. Addresses and their
-// meaning: research\route_driver_findings.md.
+// "travel" does what the gamepad does for a direction, behind the same "may the party travel now"
+// gate the map click and the stick both check, and "door" does what W does at a corridor's end.
+// Both run here, on the game thread, from the SDL_PollEvent hook.
 //
-// A route step HOLDS THE QUEUE until the party has arrived somewhere else and
-// the display is back to exploring, so the next "keydown d" walks the new area
-// instead of the fade.
+// A route step HOLDS THE QUEUE until the party has arrived somewhere else and the display is back
+// to exploring, so the next "keydown d" walks the new area instead of the fade.
 constexpr int kNoDoor = 0x656E6F6E;   // 'none'
 constexpr int kStateExploring = 2;
 constexpr DWORD kRouteStartLimitMs = 15000;
@@ -719,7 +712,7 @@ int NextStep() {
 }
 
 // "obstacle": the item button of an obstacle dialog (the Shipwreck's shovel),
-// pressed through the engine's own handler (2026-09-24).
+// pressed through the engine's own handler.
 //
 // The dialog is immediate-mode: Overlay_Event::ShowObstacle 0x70F3C0 rebuilds,
 // every frame, a std::function holding its "use the item" closure (RTTI:
@@ -932,7 +925,7 @@ void RemoteInjectMirror(int kind, int a, int b) {
     // when the button goes down over one it has highlighted, and the highlight
     // follows the mouse a frame or more behind: a press that arrived 50 ms after
     // the mouse jumped onto the Blacksmith was a hover on one machine and a click
-    // on the other (2026-10-23). So a press somewhere new rests on its spot first.
+    // on the other. So a press somewhere new rests on its spot first.
     // And no motion between press and release where there was none -- a move
     // while the button is held is how a drag begins.
     const bool press = kind == kMirrorLeftDown || kind == kMirrorRightDown;

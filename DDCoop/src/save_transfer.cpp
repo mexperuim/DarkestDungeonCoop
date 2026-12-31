@@ -289,7 +289,7 @@ void OnSaveChunk(const SaveChunkHeader& h, const char* data, int len) {
     if (len) memcpy(buf.data() + h.offset, data, static_cast<size_t>(len));
 }
 
-// NOT OVER A SAVE THE ENGINE IS STILL WRITING (2026-12-07). The host's "next
+// NOT OVER A SAVE THE ENGINE IS STILL WRITING. The host's "next
 // save" lands just after the guest, following it, entered the same area -- whose
 // own save is then still queued on the engine's storage thread. Written now, the
 // engine's queued write lands after ours and puts this game's old file back over

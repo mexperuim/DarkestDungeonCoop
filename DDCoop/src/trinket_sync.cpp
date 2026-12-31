@@ -52,7 +52,7 @@ int PartyActorsImpl(uintptr_t* out, int cap) {
     // The overlay's owner labels (seats.cpp) ask from the first frame drawn, which
     // can come before InstallTrinketSync: with no base yet this read the raw RVA
     // and the crash reporter logged two red "!!! EXCEPTION" lines at a guest's
-    // start (2026-10-25).
+    // start.
     if (!g_base) return 0;
     uintptr_t raid = 0;
     SafeCopy(g_base + off::kGlobal_Raid, &raid, sizeof(raid));
@@ -298,25 +298,17 @@ void ApplyParty() {
 
     // PARTY ORDER, checked before anything else.
     //
-    // A hero moved back into position outside battle reorders the party, and
-    // nothing carried that across: the host had one hero in slot 0 and the guest
-    // another, so afterwards every turn belonged to a different hero on each
-    // screen -- HP corrections included, since those are matched by guid and
-    // would be applied to whoever now stood there.
+    // A hero moved outside battle reorders the party. With different orders every turn belongs to a
+    // different hero on each screen, and HP corrections go to whoever now stands there.
     //
-    // The guest cannot simply shuffle its own party: reordering outside battle
-    // is a UI action with rules (a hero can move only so far), and writing ranks
-    // by hand would leave the engine's own idea of the order untouched. What it
-    // CAN do is notice, say so plainly, and ask for the campaign again -- the
-    // same cure FIX DESYNC uses, which is known to work.
-    // NO CLOCK (2026-10-22; it ignored a disagreement for 10 s after a hallway move
-    // and asked again every 30 s). Messages arrive in the order they were sent, so
-    // this report comes after every move the host made before it: the one moment
-    // the orders may honestly differ is a move that has ARRIVED and is not applied
-    // yet. Then the comparison waits for it (g_party_dirty stays set) instead of
-    // guessing how long a move takes over a slow connection.
-    // One reload per disagreement; the same disagreement after it is said once,
-    // with what to do, rather than reloading in a loop.
+    // The guest cannot simply shuffle its own party: reordering outside battle is a UI action with
+    // rules, and writing ranks by hand would leave the engine's own idea of the order untouched.
+    // What it CAN do is notice, say so plainly, and ask for the campaign again, as FIX DESYNC does.
+    // NO CLOCK. Messages arrive in the order they were sent, so this report comes after every move
+    // the host made before it: the one moment the orders may honestly differ is a move that has
+    // ARRIVED and is not applied yet. Then the comparison waits for it (g_party_dirty stays set).
+    // One reload per disagreement; the same disagreement after it is said once, with what to do,
+    // rather than reloading in a loop.
     {
         static bool asked = false;
         static bool told = false;
@@ -398,18 +390,15 @@ void ApplyParty() {
             SafeCopy(heroes[i] + kHero_PendingVirtue, &mine[4], sizeof(int32_t));
             const int32_t want[5] = {w.trait, w.affliction, w.virtue,
                                      w.pending_affliction, w.pending_virtue};
-            // A VIRTUE OR AFFLICTION THIS GAME DID NOT ROLL (2026-11-13). Out of a fight
-            // the host alone rolls it -- a curio, an obstacle dug through, a corridor step
-            // -- and the guest's stress arrives as a number, so its game never runs the
-            // check or the reveal that turns pending into current, and that reveal is
-            // what puts the buffs on the hero. Copying the ids (as this did) gave the id
-            // without the buffs: a virtuous Dismas without its +SPD rolled 9 where the
-            // host's rolled 13, and the next fight split on its first turn (run8).
-            // Handing it over as PENDING was tried (run hand test 17:21): the guest's
-            // game never converts a pending it did not roll, and the fight split anyway.
-            // So: copy the ids, so the two games agree at once, and ask the host for its
-            // save -- loading it is the engine's own way of putting a hero together, buffs
-            // and all. Once per hero and state; a hero breaking out of a fight is rare.
+            // A VIRTUE OR AFFLICTION THIS GAME DID NOT ROLL. Out of a fight the host alone rolls it
+            // -- a curio, an obstacle dug through, a corridor step -- and the guest's stress
+            // arrives as a number, so its game never runs the reveal that puts the buffs on the
+            // hero. Copying the ids gives the id without the buffs, and the next fight's initiative
+            // splits. Handing it over as PENDING does not work either: the game never converts a
+            // pending it did not roll.
+            // So: copy the ids, so the two games agree at once, and ask the host for its save --
+            // loading it is the engine's own way of putting a hero together, buffs and all. Once
+            // per hero and state; a hero breaking out of a fight is rare.
             const bool aff_new = w.affliction != 0 && mine[1] != w.affliction;
             const bool vir_new = w.virtue != 0 && mine[2] != w.virtue;
             if ((aff_new || vir_new) && !BattleIsLive() &&

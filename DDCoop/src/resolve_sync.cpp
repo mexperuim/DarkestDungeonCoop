@@ -3,7 +3,7 @@
 //
 // WHY (2026-11-12, a player's report). A decision carries the deciding
 // machine's dice for both streams (Battle and Rules), so a resolve check INSIDE
-// an action has always rolled the same everywhere (2026-09-12). A
+// an action has always rolled the same everywhere. A
 // check with no decision in front of it did not: stress from a bleed or blight
 // ticking at the start of a turn, an afflicted hero's outburst. Each machine
 // rolled its own -- Selfish on one, Focused on the other -- and the snapshot then
@@ -81,7 +81,7 @@ uintptr_t Detour(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d) {
         return g_original ? g_original(a, hero, c, d) : 0;
     }
     if (!BattleIsLive()) {
-        // OUTSIDE A FIGHT ONLY THE HOST ROLLS (2026-12-30). A trap's stress is replayed on the
+        // OUTSIDE A FIGHT ONLY THE HOST ROLLS. A trap's stress is replayed on the
         // guests (effect_sync.cpp), it took their Reynauld to 100, and their own games then
         // rolled: paranoid there, nothing on the host. The host's result comes with the party
         // state, and its save brings the hero's changes (trinket_sync.cpp ApplyParty). The

@@ -5,7 +5,7 @@ namespace ddc {
 
 class Resolver;
 
-// GUESTS DISARM TRAPS AND USE CURIOS WITH THEIR OWN HEROES (2026-12-30). As with camping
+// GUESTS DISARM TRAPS AND USE CURIOS WITH THEIR OWN HEROES. As with camping
 // skills: the guest clicks in its own game, the click becomes a request, the host does it
 // for that hero and every game follows. Every request is answered. prop_ask.cpp.
 bool InstallPropAsk(const Resolver& res);

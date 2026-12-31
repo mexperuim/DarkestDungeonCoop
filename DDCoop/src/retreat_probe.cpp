@@ -148,19 +148,16 @@ void AttemptDetour(uintptr_t panel);
 volatile bool g_peer_retreated = false;
 bool g_replaying = false;
 
-// THE HOST'S FAILED RETREAT, played here (2026-11-10).
+// THE HOST'S FAILED RETREAT, played here. A failed roll spends the hero's turn.
 //
-// A failed roll spends the hero's turn. Tried and dropped, both ending in guest
-// crashes on the next retreat (Darkest+0x607A72 / 0x731D87: the dungeon screen
-// reading the turn's UI after the fight was gone):
-//   - writing what the failure branch writes (fails +1, state = bs_after_turn):
-//     the turn's UI never ended on the guest;
-//   - running AttemptBattleRetreat on the guest's own panel: the panel's update
-//     does not run on a turn the guest is not playing, so it never happened, and
-//     the owner of that hero (still choosing a skill) crashed the same way.
-// What every guest does now: at that hero's turn, the failure count becomes the
-// host's, and the turn ends through the engine's own pass (Actor_MoveSkill to the
-// rank it holds, sent nowhere) -- the normal turn end, UI and all.
+// What every guest does: at that hero's turn, the failure count becomes the host's, and the turn
+// ends through the engine's own pass (Actor_MoveSkill to the rank it holds, sent nowhere) -- the
+// normal turn end, UI and all.
+//
+// Two other ways do NOT work, both ending in a crash on the next retreat because the turn's UI
+// never ends: writing what the failure branch writes (fails +1, state = bs_after_turn), and running
+// AttemptBattleRetreat on the guest's own panel, whose update does not run on a turn the guest is
+// not playing.
 struct PendingFail {
     bool on = false;
     uint32_t guid = 0;

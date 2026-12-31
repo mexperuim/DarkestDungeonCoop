@@ -56,7 +56,7 @@ void* HookCreateWindowImpl(const char* title, int x, int y, int w, int h, unsign
 void* HookCreateWindow(const char* title, int x, int y, int w, int h, unsigned flags) {
     if (!g_original) return nullptr;
     void* made = HookCreateWindowImpl(title, x, y, w, h, flags);
-    // The log window comes SECOND, after the game's (2026-10-23).
+    // The log window comes SECOND, after the game's.
     if (made) LogGameWindowReady();
     return made;
 }
@@ -89,7 +89,7 @@ void HookSwapWindow(void* window) {
 // deliberately makes FindWindow return null in the guest process, which is the
 // very process that needs this.
 //
-// NOT THE LOG WINDOW (2026-10-23). The live log is a console, and a console
+// NOT THE LOG WINDOW. The live log is a console, and a console
 // counts as one of this process's visible top-level windows. When it was found
 // first, the mod measured the console instead of the game: the host's Hamlet
 // clicks were converted for the wrong size and the guest's game ignored them.
@@ -113,7 +113,7 @@ BOOL CALLBACK FindOurWindow(HWND h, LPARAM) {
 // DEVELOPER TEST ONLY ([diag] background_window=1, set by the test harness): keep this
 // game's windows out of the way of the person at the PC -- the game window BEHIND every
 // other window, never activated; the log console minimized.
-// NOT minimized and NOT off-screen (2026-12-08): a game whose window is not on any
+// NOT minimized and NOT off-screen: a game whose window is not on any
 // screen -- minimized, or moved past the screen's edge -- blocks inside the graphics
 // driver once the fight UI draws (glMapBufferRange under 0x72DAA1) and its turn never
 // comes; every game froze at the fight's first turn both ways. A window that is merely

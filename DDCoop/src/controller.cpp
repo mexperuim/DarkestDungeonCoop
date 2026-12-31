@@ -31,7 +31,7 @@ namespace {
 // Bytes of one UTF-8 character starting at p (printable ASCII, or a complete,
 // well-formed multi-byte sequence), or 0 if p does not start one.
 //
-// NAMES IN OTHER LANGUAGES (2026-11-12). The reader below used to keep printable
+// NAMES IN OTHER LANGUAGES. The reader below used to keep printable
 // ASCII only, which cut "Garde pelagique" (with its e-acute) to "Garde p" and left
 // Russian, Japanese, Korean and Chinese names empty. The rule was not only
 // fussiness: it is also what tells a name at Actor+0x08 from the heap pointer
@@ -350,7 +350,7 @@ const ActorSlot* ControllerTable::ByGuid(unsigned guid) const {
 }
 
 // THE ENGINE'S ACTING ACTOR, found in the table by pointer -- not the table's slot
-// at the engine's index (2026-10-24). The table is in the order of the round it was
+// at the engine's index. The table is in the order of the round it was
 // built in; a new round's initiative roll re-sorts the engine's array, and the
 // engine runs that round's first turn (states 17-29) inside one update -- the
 // hooks that ask "whose turn" run there, before the frame poll rebuilds. Slot 0

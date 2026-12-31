@@ -3,7 +3,7 @@
 
 namespace ddc {
 
-// THE OTHER PLAYERS' CURSORS IN THE HAMLET (2026-10-22).
+// THE OTHER PLAYERS' CURSORS IN THE HAMLET.
 // The host runs the town; everyone else watches it. A dot per player, in that
 // player's colour and labelled with their name, lets a guest point at a hero or
 // a building and the host see what they mean -- and the other way round.

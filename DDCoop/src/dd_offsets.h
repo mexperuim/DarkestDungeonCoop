@@ -1,38 +1,17 @@
 #pragma once
 #include <cstdint>
 
-// Struct offsets for Darkest.exe, build 2026-08-30 (19,339,776 bytes).
+// EVERY ADDRESS AND STRUCT OFFSET THE MOD USES, for one build of Darkest.exe (game_version.cpp says
+// which).
 //
-// EVERY VALUE HERE IS BUILD-SPECIFIC AND WILL MOVE WHEN THE GAME UPDATES.
-// Function addresses are never hardcoded (see rtti.h / resolve.h), but field
-// offsets have no equivalent trick -- they have to be re-derived. The previous
-// attempt's offsets, taken from the 2025-07-10 build, had all moved:
+// They all move when the game updates; docs/GAME-UPDATE.md says how they are carried over. This is
+// the only file where they are allowed (tools/check_source.py stops the build otherwise). What can
+// be found at run time -- by a unique string or a class name -- is not here: see resolve.h and
+// rtti.h.
 //
-//     field                  2025-07-10   2026-08-30
-//     Battle override flag      0x1D3        0x1EB
-//     Actor parked skill        0x880        0x8E0
-//     definition -> class      0x1378       0x13F8
-//     ActorCombatSkill stride   0x4E8        0x4F8
-//
-// So: re-derive after every game update, and let the runtime probe confirm them
-// before anything writes. `VerifyOffsets` in battle_probe.cpp does that.
-//
-// Derivation: all of these are read straight out of the decompilation of
-// Battle::GetMonsterAISelectSkill @ 0x14059d620, which is worth keeping open
-// alongside this file (research/decomp/name_GetMonsterAISelectSkill.c).
-//
-// CONFIRMED against a live battle (2026-09-04, tutorial raid, two monster
-// turns). battle_probe.cpp read every field below and the results were
-// self-consistent:
-//
-//   battle=000001BBA09B1E38 stable across turns; actorIndex 1 then 3 with
-//   distinct actor pointers; the actor -> definition -> class walk produced
-//   name="skeleton_arbalist_A"; two skills whose pointers differ by exactly
-//   0x4F8, confirming the stride; useParked/parked both 0 during normal play.
-//
-// One observation worth knowing: for these monsters the virtual "get
-// definition" call returns the actor itself (defn == actor), so the class
-// pointer is effectively Actor+0x13F8. The walk is still correct as written.
+// Many of the fields below were read out of the decompilation of Battle::GetMonsterAISelectSkill
+// and confirmed in a live fight. For monsters the virtual "get definition" call returns the actor
+// itself, so the class pointer is effectively the actor plus the definition's class offset.
 
 namespace ddc {
 namespace off {
@@ -504,7 +483,7 @@ constexpr ptrdiff_t kSkill_Id = 0x4C;        // int, a hashed id
 // showed needs_targets=0 for every skill.
 constexpr ptrdiff_t kSkill_NeedsTargets = 0x3AF;
 
-// Rank masks. CONFIRMED live (2026-09-04): bit N set means rank N+1.
+// Rank masks. CONFIRMED live: bit N set means rank N+1.
 //
 //   skeleton_arbalist_A in rank 4 -> actor mask 0x8
 //   skeleton_arbalist_A in rank 3 -> actor mask 0x4
@@ -888,7 +867,7 @@ constexpr ptrdiff_t kVtHungerButton2 = 0xEC8498;     // [remote]
 constexpr ptrdiff_t kVtObstacleUseItem = 0xEC8460;   // [remote]
 constexpr ptrdiff_t kWaveUpdate = 0x50CA10;          // WaveLogic::Update(this, float dt)  [wave_sync]
 
-// ---- Named from bare numbers in the code (2026-12-30) -------------------------
+// ---- Named from bare numbers in the code -------------------------
 constexpr ptrdiff_t kActor_Name = 0x8;               // char[], inline  [controller]
 constexpr ptrdiff_t kActor_WalkTarget = 0xA7C;       // [movement]
 constexpr ptrdiff_t kActor_WalkSpeed = 0xAB4;        // float  [movement]

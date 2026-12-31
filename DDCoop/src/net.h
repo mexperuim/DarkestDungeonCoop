@@ -556,7 +556,7 @@ struct PartyRetreatMsg {
 void SendPartyRetreat(const PartyRetreatMsg& m);
 
 // Host -> guests: the host pressed Retreat on this hero's turn and the roll FAILED
-// (2026-11-10). A failed retreat spends the hero's turn, and nothing crossed: the
+//. A failed retreat spends the hero's turn, and nothing crossed: the
 // host's game moved on while every guest still waited on that hero ("Player 3's
 // fight is on unit 2, this one on unit 419"). Each guest now runs the engine's own
 // attempt at that turn with the host's dice and failure count, so it fails the same
@@ -794,9 +794,9 @@ struct TileFightMsg {
     // after a fight starts, the battle screen reads the tile under it and goes back
     // to exploring unless that tile is a fight (decomp of RaidDisplay::Update,
     // display state 4 -> 5 -> 2). A guest trailing the host (walking speed 600)
-    // still stood on the tile before, and its fight never started (2026-10-24).
+    // still stood on the tile before, and its fight never started.
     float    party_pos;
-    // v56: THE HOST'S CONDITIONAL ENCOUNTER (2026-12-07). A hallway fight can be
+    // v56: THE HOST'S CONDITIONAL ENCOUNTER. A hallway fight can be
     // replaced by a "conditional" one (The Collector when the bag is full, the
     // Shambler in darkness): the chooser at rva 0x5F7250 rolls that on the RULES
     // stream from the bag's fill and the torch, and the engine stores the pick in
@@ -1139,7 +1139,7 @@ unsigned NetDropCount();
 // Host: why listening failed, in plain language; "" when it did not.
 const char* NetHostError();
 
-// HALF-LOADED GAMES DO NOT CONNECT (2026-12-29). Start-up (dllmain InitThread)
+// HALF-LOADED GAMES DO NOT CONNECT. Start-up (dllmain InitThread)
 // says at its end whether the mod is whole -- the frame hook, which runs every
 // per-frame job, is in. Until then, and for good if it is not, NetStart refuses
 // (host and guest alike): a game whose sync is half installed only desyncs.

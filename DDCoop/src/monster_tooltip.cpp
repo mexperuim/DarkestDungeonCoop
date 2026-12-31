@@ -239,7 +239,7 @@ uintptr_t CommandedMonster() {
         guid = g_last_asked;   // hold the last one rather than jumping
     }
     const ControllerTable& t = BattleControllers();
-    // ONLY A CREATURE THE ENGINE STILL HAS (2026-10-24). The table is rebuilt at
+    // ONLY A CREATURE THE ENGINE STILL HAS. The table is rebuilt at
     // turn boundaries, and a monster that dies is freed by the engine in between
     // (bs_after_turn_check_for_death): the last one asked about stayed in the
     // table, the hero strip was handed it, and the stat panel's buff check made a

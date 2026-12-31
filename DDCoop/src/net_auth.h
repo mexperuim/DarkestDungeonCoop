@@ -5,7 +5,7 @@
 
 namespace ddc {
 
-// A SESSION PASSWORD AND AN ENCRYPTED LINK (2026-10-23): players forward
+// A SESSION PASSWORD AND AN ENCRYPTED LINK: players forward
 // a port to host, and an open port must not be a way in.
 //
 // Before this the host took ANY connection on its port and trusted every
@@ -38,7 +38,7 @@ namespace ddc {
 // loud and typed by someone else). Derives the key once per password.
 void AuthSetPassword(const char* typed);
 bool AuthHavePassword();
-// The host's Steam invite code (2026-12-09): a second secret, accepted only on connections that
+// The host's Steam invite code: a second secret, accepted only on connections that
 // came through this host's own Steam link -- so the invite Steam shows to friends no longer carries
 // the password, and the code is useless for a direct-IP join.
 void AuthSetInvite(const char* code);

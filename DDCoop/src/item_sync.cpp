@@ -32,7 +32,7 @@ namespace {
 //   Inventory add(inventory, &item, 1)       -- merges into stacks, fires the event
 //   the vector's and the item's destructors
 // Its constructor call was confirmed in the disassembly at 0x140425703..738.
-// MOVING AN ITEM BETWEEN SLOTS THE WAY THE INVENTORY'S DRAG AND DROP DOES (2026-12-08).
+// MOVING AN ITEM BETWEEN SLOTS THE WAY THE INVENTORY'S DRAG AND DROP DOES.
 // 0x5DF8F0 Inventory::SetItemAtSlotIndex(inventory, slot, Item* io): the slot takes *io
 // and *io gets the slot's old item back; it keeps the filled-slot count (inventory+0x24)
 // right and fires the inventory event. The drop handler 0x7ED600 calls it with a copy of
@@ -270,7 +270,7 @@ void RunRequests() {
         g_requested = 0;
         return;
     }
-    // NOT WHILE SOMETHING IS OPEN ON THE HOST'S SCREEN (2026-12-30): with a curio's window up
+    // NOT WHILE SOMETHING IS OPEN ON THE HOST'S SCREEN: with a curio's window up
     // the game puts any item used on the CURIO, so a guest's holy water for its own hero went
     // on the altar the host was looking at. The request waits until that is closed.
     if (!DungeonStandsStill()) return;
@@ -411,7 +411,7 @@ uint64_t UseDetour(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot,
     }
     if (!(r & 0xFF) || !it || !hero) return r;   // nothing was used
     if (CurrentRole() == Role::Host && !BattleIsLive() && CurioHasItem()) {
-        // SPENT ON THE CURIO, NOT ON THE HERO (2026-12-30). This went out as a use on the
+        // SPENT ON THE CURIO, NOT ON THE HERO. This went out as a use on the
         // hero, and the guests' heroes drank the holy water: a buff only they had. The
         // curio's result reaches them by effect sync, the spent item with the supplies.
         Logf("item sync: %s went on the curio -- not a use on a hero", m.name);
@@ -438,7 +438,7 @@ uint64_t UseDetour(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot,
              "sent", m.name);
         return r;
     }
-    // IN A FIGHT TOO (2026-09-23). The use goes out now, before the hero's action
+    // IN A FIGHT TOO. The use goes out now, before the hero's action
     // is decided, so on the same connection it always arrives ahead of that
     // action; the guest applies it when it takes the action (TakeRemoteSkill ->
     // ItemSyncApplyInFight), i.e. at the same point of the same turn. Dice are not
@@ -1295,7 +1295,7 @@ void PollItemSync() {
     TestGuestUseOutsideFight();
     TestInventoryShuffle();
     RunRequests();
-    // THE USES BEFORE THE SUPPLIES (2026-12-06). A use is the cause, the supplies
+    // THE USES BEFORE THE SUPPLIES. A use is the cause, the supplies
     // count only its result: applied the other way round, a use that waited while
     // this game loaded found its item already taken away by the count, was never
     // used here, and its buff (Dog Treats) was missing on this game alone.

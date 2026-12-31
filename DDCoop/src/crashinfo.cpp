@@ -28,7 +28,7 @@ uintptr_t g_text_begin = 0;
 uintptr_t g_text_end = 0;
 long g_reported = 0;
 
-// THE CRASH CATCHER (2026-10-24). The reporter below logs a fault, and Windows
+// THE CRASH CATCHER. The reporter below logs a fault, and Windows
 // keeps a dump of a crash it sees -- but a guest died at the end of a fight with
 // neither: no "!!! EXCEPTION" line, no Windows crash record, no dump, its socket
 // closed a tenth of a second after its last log line. A game dies that quietly

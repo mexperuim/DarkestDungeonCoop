@@ -170,21 +170,10 @@ uintptr_t AreaAtIndex(int index) {
 
 } // namespace
 
-// EVERY room's contents, once, when the raid begins.
-//
-// The guest follows into rooms that hold nothing, so it never joins a fight it
-// walks into. The unanswered question is WHEN a room gets its contents: if the
-// map is populated at raid start, both sides should look identical -- they load
-// the same save and generate from the same seed -- and the guest's emptiness
-// would mean its raid was built differently. If instead rooms fill as the party
-// arrives, the host's map should look as sparse as the guest's here, and the
-// filling is something the driven move skips.
-//
-// Printing the whole map's counts on both sides answers that in one line each,
-// where per-room reporting only ever showed the room just entered.
-// One line per room entered or fought in. Was a hexdump of the Area object too,
-// removed 2026-11-10 with the other answered probes; tools\cove_full.py reads
-// the "entered" line to know the party arrived.
+// EVERY room's contents, once, when the raid begins: printed on every game, it shows at a glance
+// whether their maps are the same.
+// One line per room entered or fought in; tools\cove_full.py reads the "entered" line to know the
+// party arrived.
 void DumpArea(uintptr_t area, const char* when) {
     if (!area) return;
     char nm[16] = {};
@@ -924,21 +913,15 @@ void OnPeerAreaMove(const char* name, int index) {
 
 // A CORRIDOR STARTS AT THE ROOM THE PARTY LEAVES -- on the guest as on the host.
 //
-// The engine keeps a corridor's tiles in walking order. Its travel request (rva
-// 0x770080, what a map click or the stick calls) turns the tile array round when
-// the corridor is entered from its far end: if tile[0] connects to the DESTINATION
-// room, tiles i and n-1-i are swapped (copy 0x42C6B0, assign 0x5A1DA0 twice, each
-// place keeping its own +0x3C position), and Area+0x188 "reversed" is toggled.
-// The guest is moved by Raid::MoveToArea alone, which does none of that. So
-// whenever the host walked a corridor "backwards" the guest's copy was MIRRORED:
-// the fight the host met on tile 3 was on the guest's tile 1, the host's "tile 3"
-// was some other content there, and the guest never entered the fight
-// (2026-10-10 coHN; 2026-09-24 coHI "type 0 here, the host's was 1"; the first
-// "maps disagree" note of September is the same thing). Curios, traps and
-// obstacles were drawn at the wrong end too.
+// The engine keeps a corridor's tiles in walking order. Its travel request (what a map click or the
+// stick calls) turns the tile array round when the corridor is entered from its far end: if tile[0]
+// connects to the DESTINATION room, tiles i and n-1-i are swapped (each place keeping its own +0x3C
+// position), and Area+0x188 "reversed" is toggled. The guest is moved by Raid::MoveToArea alone,
+// which does none of that: left so, a corridor the host walks "backwards" is MIRRORED here, and its
+// fights, curios, traps and obstacles are at the wrong end.
 //
-// Done here the way the engine does it, before the move, with the engine's own
-// tile copy and assign. Only from a room into a corridor that ends at that room.
+// Done here the way the engine does it, before the move, with the engine's own tile copy and
+// assign. Only from a room into a corridor that ends at that room.
 constexpr size_t kTileBytes = 200;
 
 void TurnCorridorLikeTheEngine(uintptr_t from, uintptr_t corridor) {
@@ -1015,7 +998,7 @@ void TurnCorridorLikeTheEngine(uintptr_t from, uintptr_t corridor) {
     (void)rn;
 }
 
-// A GUEST'S OWN RETREAT WALK-OUT MUST FINISH FIRST (2026-11-10). After the host's
+// A GUEST'S OWN RETREAT WALK-OUT MUST FINISH FIRST. After the host's
 // retreat, the guest's engine ends the fight and walks the party back out of the
 // room, as the host's does. The host's "now in coOP" arrived in the same frames and
 // was applied on top: the party entered coOP twice, the dungeon screen kept the
@@ -1118,7 +1101,7 @@ void ApplyPendingMove() {
         TurnCorridorLikeTheEngine(CurrentArea(), target);
 
         // "WHERE THE PARTY CAME FROM" -- the write the driven move was missing
-        // (2026-12-29). Both engine travel paths set Raid+0x55D8 to the index of
+        //. Both engine travel paths set Raid+0x55D8 to the index of
         // the area being left, right before Raid_MoveToArea; the retreat walks the
         // party out to that area. Without it a guest kept the area from one move
         // earlier: after a retreat its engine walked to rooO while the host's

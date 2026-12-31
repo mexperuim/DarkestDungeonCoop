@@ -349,7 +349,7 @@ void ReleaseLagged(Peer& p) {
     for (size_t& e : p.lag_end) e -= bytes;
 }
 
-// NOT A CONNECTION FLOOD (2026-10-22). A refused dial fails within a frame, and
+// NOT A CONNECTION FLOOD. A refused dial fails within a frame, and
 // the next frame dialled again: up to ~30 attempts a second at a host that was
 // not up yet, or that kept turning this game away (a version mismatch, a full
 // game) -- the pattern firewalls and routers block as a flood. Each failure now
@@ -416,7 +416,7 @@ void FlushTx(Peer& p) {
     if (done) p.tx.erase(p.tx.begin(), p.tx.begin() + static_cast<ptrdiff_t>(done));
 }
 
-// TRAFFIC METER (2026-10-22): what this machine sends, by message type, written
+// TRAFFIC METER: what this machine sends, by message type, written
 // to the log once a minute while connected -- so a bug report shows whether
 // anything floods the connection, instead of us guessing.
 uint32_t g_tx_count[256] = {};

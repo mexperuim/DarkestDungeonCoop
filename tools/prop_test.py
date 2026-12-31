@@ -20,7 +20,7 @@ ROLES, do, log, wait, expect = t.ROLES, t.do, t.log, t.wait, t.expect
 
 def start(setup="altar", corridor="coNO", what="altar_of_light", flags="", host=""):
     r = t.subprocess.run([t.PY, os.path.join(t.HERE, "coop.py"), "session", "--three", "--teams", "HHH", "--no-shot",
-                          ] + (["--setup", setup] if setup else []) + ["--host-flags", "hero_ai=2,test_item_outside=none" + host, "--guest-flags", "hero_ai=2" + (flags or ",test_lag_ms=0")],
+                          ] + (["--setup", setup] if setup else []) + ["--host-flags", "hero_ai=2,test_item_outside=none" + (host or ",test_keep_curio=0"), "--guest-flags", "hero_ai=2" + (flags or ",test_lag_ms=0,test_bad_asks=0")],
                          capture_output=True, text=True)
     if "session ready" not in r.stdout:
         raise SystemExit("no session:\n" + r.stdout[-400:])
@@ -156,6 +156,55 @@ def crate():
     loot("crate", "crate", (PAINEL, "675 405"))
 
 
+def hostopen():
+    """The host has the altar's window open. A guest's holy water for its own hero must not go
+    on that altar, and a guest's own request waits its turn."""
+    start(host=",test_keep_curio=1")
+    t.click("host", THING)
+    do("guest", "grclick " + WATER, "sleep 900")
+    expect("asked the host to use holy_water" in log("guest"), "Player 2 asks to use holy water on its hero")
+    time.sleep(2)
+    expect("asked to use holy_water" not in log("host") and "went on the curio" not in log("host"),
+           "it waits while the host's window is open")
+    t.click("guest2", ESPEC, THING, HAND)
+    time.sleep(1)
+    expect("Player 3: Espec uses" not in log("host"), "so does Player 3's request for the altar")
+    t.click("host", LEAVE)
+    expect(wait("host", r"asked to use holy_water on their hero guid=7 -- used", 8), "window closed: the water goes on Player 2's Painel")
+    expect(wait("host", r"prop: Player 3: Espec uses", 10), "then Player 3 gets the altar")
+    same_after("after both")
+    h = t.heroes("host")
+    expect(h["Painel"][2] > 0 and h["Espec"][2] > 0 and h["Reynauld"][2] == 0, "each hero has its own bonus")
+
+
+def mixed():
+    """Two guests at once on the altar: one by hand, one with holy water."""
+    start()
+    ts = [t.threading.Thread(target=t.click, args=("guest", PAINEL, THING, HAND)),
+          t.threading.Thread(target=lambda: (t.click("guest2", ESPEC, THING), do("guest2", "grclick " + WATER, "sleep 700")))]
+    [x.start() for x in ts]
+    [x.join() for x in ts]
+    time.sleep(7)
+    done = re.findall(r"prop: Player \d: (\w+) uses \S+( with an item)?", log("host"))
+    expect(len(done) == 1, "used once, by %s" % done)
+    same_after("after two at once")
+    p = {r: pack(r) for r in ROLES}
+    left = p["host"].get("holy_water", 0)
+    expect(p["host"] == p["guest"] == p["guest2"], "the same pack on every game")
+    expect(left == (0 if done and done[0][1] else 1), "the holy water is %s" % ("spent" if not left else "still in the pack"))
+
+
+def badasks():
+    """Requests no honest game sends: all refused, the host stays well."""
+    start(flags=",test_lag_ms=0,test_bad_asks=1")
+    expect(wait("guest", "TEST -- sent 8 bad requests", 30) or wait("guest2", "TEST -- sent 8 bad requests", 5), "bad requests sent")
+    time.sleep(3)
+    expect(len(re.findall(r"request was not done", log("host"))) >= 14, "all refused: %d of 16" % len(re.findall(r"request was not done", log("host"))))
+    expect("prop: Player" not in "".join(re.findall(r"prop: Player \d: .*", log("host"))), "nothing was used")
+    t.click("guest", PAINEL, THING, HAND)
+    expect(wait("host", r"prop: Player 2: Painel uses", 8), "an honest request afterwards still works")
+
+
 TRAP = "lurker"
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "hand"
@@ -163,7 +212,7 @@ if __name__ == "__main__":
         start(*{"trap": ("trap", "coNO", TRAP), "stash": ("stash", "coNO", "secret_stash"), "crate": ("crate", "coNO", "crate")}.get(sys.argv[-1], ()))
         sys.exit(0)
     try:
-        {"loot": loot, "crate": crate, "pack": pack_item, "hand": hand, "item": item, "both": both, "gone": gone, "disarm": disarm}[which]()
+        {"hostopen": hostopen, "mixed": mixed, "badasks": badasks, "loot": loot, "crate": crate, "pack": pack_item, "hand": hand, "item": item, "both": both, "gone": gone, "disarm": disarm}[which]()
         for role in ROLES:
             for pat in ("ACCESS_VIOLATION", "DESYNC @", "raised an exception", "STALL:"):
                 if pat in log(role):

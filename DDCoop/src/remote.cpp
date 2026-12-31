@@ -861,6 +861,15 @@ void ShowCurioDetour(uintptr_t self, uintptr_t raid_display) {
     __try { state = *reinterpret_cast<volatile int*>(self + 0xD88); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     if (state != 2) { g_curio_left = 0; return; }
+    static int keep = -1;                 // [diag] test_keep_curio=1: a test answers it by clicks
+    if (keep < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        keep = GetPrivateProfileIntA("diag", "test_keep_curio", 0, ini) == 1;
+    }
+    if (keep) return;
     if (g_curio_left == self) return;
     g_curio_left = self;
     uintptr_t closure[2] = {GameBase() + kVtCurioLeave, self};

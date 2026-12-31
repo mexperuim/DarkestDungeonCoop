@@ -8,6 +8,8 @@ Works together with 1.5.0, but the host needs 1.5.1 for these fixes, so it is be
 - **Fixed: a player who joined, came back or pressed FIX DESYNC between rooms could miss bonuses** the
   heroes had just got, for example from a camping skill. The host's game now saves right before it sends
   the campaign.
+- **Fixed: an item a guest used on their hero could end up on a curio** if the host had that curio's window
+  open at the time. The guest's item now waits until the window is closed.
 
 ## 1.5.0 (2026-12-30)
 - **Every player needs this version** -- it will not connect to 1.4.0 or older.

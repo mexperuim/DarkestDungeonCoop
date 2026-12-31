@@ -309,6 +309,10 @@ void RunRequests() {
         g_requested = 0;
         return;
     }
+    // NOT WHILE SOMETHING IS OPEN ON THE HOST'S SCREEN (2026-12-30): with a curio's window up
+    // the game puts any item used on the CURIO, so a guest's holy water for its own hero went
+    // on the altar the host was looking at. The request waits until that is closed.
+    if (!DungeonStandsStill()) return;
     static int test_refuse = -1;   // [diag] test_refuse_items=1 (host, tests only)
     if (test_refuse < 0) {
         char ini[MAX_PATH] = {};
@@ -330,7 +334,10 @@ void RunRequests() {
         const uintptr_t hero = HeroByGuid(m.guid);
         const uintptr_t raid = Raid();
         const uintptr_t inv = raid ? raid + kRaid_Inventory : 0;
-        if (!hero || !inv || !g_ctrl) continue;
+        if (!hero || !inv || !g_ctrl) {
+            Refuse(g_requests[i], !hero ? kItemRefusedNotYours : kItemRefusedByGame);
+            continue;
+        }
         if (HeroSeatOutsideFight(m.guid) != from) {
             Logf("item sync: %s asked to use %s on a hero that is not theirs -- not used",
                  PlayerName(from), m.name);

@@ -260,6 +260,7 @@ When they reconnect, every game waits until they are back in, and they get their
 **v1.5.1** — works with 1.5.0; the host needs it for these fixes.
 - Fixed: over a very slow connection, the host's game could play a guest's hero at the start of a fight.
 - Fixed: a player who joined or came back between rooms could miss bonuses the heroes had just got.
+- Fixed: a guest's item could end up on a curio the host had open.
 
 **v1.5.0** — every player needs this version.
 - Guests take part outside fights with their own heroes: camping skills, curios and scouted traps. The host can

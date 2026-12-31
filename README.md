@@ -7,7 +7,7 @@
 <p align="center"><i>Ruin has come to our family... and this time, it brought friends.</i></p>
 
 <p align="center">
-DD Co-op v1.5.1 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
+DD Co-op v1.5.2 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
 <a href="https://www.nexusmods.com/darkestdungeon/mods/2282">Download on Nexus Mods</a> ·
 <a href="dist/CHANGELOG.md">Changelog</a> ·
 <a href="dist/README.md">Player guide</a> ·
@@ -256,6 +256,13 @@ When they reconnect, every game waits until they are back in, and they get their
 **Can we play with different languages?** Yes, since 1.1.3.
 
 ## Changelog
+
+**v1.5.2** — works with 1.5.0 and 1.5.1; best if everyone updates.
+- Joining works on PCs whose Windows user name or Documents folder has letters from another alphabet.
+- If a campaign can't be saved, the message gives the real reason. It used to say "disk full" and "missing DLC".
+- A friend without the free Butcher's Circus can join.
+- Fixed: a guest's hero could get a different affliction outside fights; a guest could leave the dungeon alone.
+- Joining is about 8 seconds faster.
 
 **v1.5.1** — works with 1.5.0; the host needs it for these fixes.
 - Fixed: over a very slow connection, the host's game could play a guest's hero at the start of a fight.

@@ -1,4 +1,4 @@
-# Darkest Dungeon Co-op v1.5.1
+# Darkest Dungeon Co-op v1.5.2
 
 > Mostly tested as several windows on one PC. See *Known limits* and *If something
 > goes wrong* below — logs from every player are the most useful thing you can send.

@@ -198,12 +198,13 @@ def main():
     ap.add_argument("old")
     ap.add_argument("new")
     ap.add_argument("-o", "--out", default="map_new.txt")
+    ap.add_argument("--only", help="a file with the addresses to carry over (hex, one per line), not the sources'")
     a = ap.parse_args()
 
     old, new = Image(a.old), Image(a.new)
     print("old %08X  %d funcs    new %08X  %d funcs" % (old.stamp, len(old.funcs),
                                                          new.stamp, len(new.funcs)))
-    where = scan_sources()
+    where = {int(x, 16): [] for x in open(a.only).read().split()} if a.only else scan_sources()
     # SizeOfImage literal in game_version.cpp is not an address
     where.pop(old.image_size, None)
     tgts = sorted(where)
@@ -293,8 +294,8 @@ def main():
 
     report.sort(key=lambda r: r[0])
     with open(a.out, "w", encoding="utf-8") as w:
-        for o, n, kind, how, note, _ in report:
-            w.write("%X %s %s %s %s\n" % (o, "%X" % n if n is not None else "?", kind, how, note))
+        for o, n, kind, how, note, look in report:
+            w.write("%X %s %s %s %s%s\n" % (o, "%X" % n if n is not None else "?", kind, how, note, " LOOK" if look else ""))
 
     print("\n%8s %8s %8s %4s %-20s %s" % ("old", "new", "delta", "kind", "how", "source"))
     for o, n, kind, how, note, look in report:

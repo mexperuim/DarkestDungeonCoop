@@ -46,8 +46,9 @@ def insns(img, b, e):
             ops = "<rel>"
         mems = MEM.findall(ops)
         masked = MEM.sub(lambda m: "[%s]" % DISP.sub("", m.group(1)).replace("rip +", "rip"), ops)
+        plain = [int(x, 0) for x in re.findall(r"\b(0x[0-9a-f]+|\d+)\b", MEM.sub("", ops))]   # record sizes are these
         masked = re.sub(r"\b(0x[0-9a-f]+|\d+)\b", "#", masked)
-        out.append((ins.address, ins.mnemonic + " " + masked, mems, ins.mnemonic + " " + ins.op_str))
+        out.append((ins.address, ins.mnemonic + " " + masked, mems, ins.mnemonic + " " + ins.op_str, plain))
     return out
 
 
@@ -83,6 +84,7 @@ def main():
                     j = k + 1
 
     moved = collections.defaultdict(collections.Counter)   # old disp -> Counter(new disp)
+    numbers = collections.defaultdict(collections.Counter)   # the same for plain numbers in the code
     sites = collections.defaultdict(list)
     for (ob, oe), (nb, ne) in pairs:
         x, y = insns(old, ob, oe), insns(new, nb, ne)
@@ -94,6 +96,9 @@ def main():
                 continue
             for k in range(i2 - i1):
                 p, q = x[i1 + k], y[j1 + k]
+                for no, nn in zip(p[4], q[4]):
+                    if no >= 0x40:
+                        numbers[no][nn] += 1
                 for mo, mn in zip(p[2], q[2]):
                     do, dn = disp_of(mo), disp_of(mn)
                     if do is None or dn is None or do < 0x10:
@@ -112,6 +117,11 @@ def main():
             continue
         print("%6X -> %s" % (do, ", ".join(
             ("=%X x%d" if d == do else "%X x%d") % (d, n) for d, n in c.most_common())), file=out)
+    for no in sorted(numbers):
+        c = numbers[no]
+        if set(c) != {no} and no < 0x10000:
+            print("number %X -> %s" % (no, ", ".join(
+                ("=%X x%d" if d == no else "%X x%d") % (d, n) for d, n in c.most_common())), file=out)
     for do in sorted(sites):
         print("\n== %X" % do, file=out)
         for s in sites[do]:

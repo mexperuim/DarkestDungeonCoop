@@ -62,6 +62,8 @@ bool TakeRemoteSkill(uint32_t actor_guid, int32_t* skill_id);
 // captures its state immediately before executing, so the receiver has to
 // restore it at exactly the same point.
 // rules_state, when given, receives the sender's Rules stream state too (0 = none).
+// The decision taken last did not end its turn (a refused move): the turn waits for another.
+void ForgetTakenDecision();
 int32_t TakeRngCorrection(int32_t* rules_state = nullptr);
 
 // Is a decision for this actor in hand that this turn can use (expected_seq 0 =

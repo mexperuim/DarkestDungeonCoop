@@ -91,6 +91,7 @@ const char** g_state_names = nullptr;
 // guessing.
 int g_state_select_skill = -1;
 int g_state_select_targets = -1;
+int g_state_turn_start = -1;
 // The point in a fight where the actor array is populated and ordered. Before
 // this the Battle exists but has nobody in it.
 int g_state_roll_initiative = -1;
@@ -1246,6 +1247,30 @@ using MoveSkillFn = void (*)(uintptr_t battle, uintptr_t actor, int amount);
 MoveSkillFn g_move_original = nullptr;
 unsigned long g_move_calls = 0;
 
+// The turn whose move was already sent as its decision: one move is sent once.
+uintptr_t g_move_sent_actor = 0;
+unsigned long g_move_sent_clock = ~0ul;
+unsigned long g_moves_refused = 0;
+
+void ApplyRngCorrection(const char* who);
+
+// Makes a move and sees what became of it. AN AFFLICTED HERO MAY REFUSE TO MAKE ROOM
+// (Actor::RollActOutReactionData, on the fight's dice): nobody moves and the engine starts the
+// same turn again, at the same action count. The next choice is then a decision of its own.
+void RunMove(uintptr_t battle, uintptr_t actor, int dest) {
+    if (!g_move_original) return;
+    g_move_original(battle, actor, dest);
+    int state = -1;
+    if (g_state_turn_start < 0 || !SafeRead(battle + off::kBattle_State, &state) ||
+        state != g_state_turn_start) {
+        return;
+    }
+    ++g_moves_refused;
+    g_move_sent_actor = 0;
+    ForgetTakenDecision();
+    Logf("   the move was refused -- the same turn starts again");
+}
+
 bool g_applying_hallway = false;
 HallwayMoveMsg g_hallway_queue[8] = {};
 int g_hallway_queued = 0;
@@ -1314,16 +1339,14 @@ void MoveSkillDetour(uintptr_t battle, uintptr_t actor, int amount) {
             // the skill in Actor+0x8E0 (UpdateBattleState case 0x20), so that is
             // the move skill -- send it as this turn's decision.
             const ActorSlot* acting = g_controllers.Current(b);
-            static uintptr_t sent_actor = 0;
-            static unsigned long sent_clock = ~0ul;
             if (acting && acting->actor == actor &&
-                !(sent_actor == actor && sent_clock == g_doattack_calls)) {
+                !(g_move_sent_actor == actor && g_move_sent_clock == g_doattack_calls)) {
                 uintptr_t skill = 0;
                 int32_t id = 0;
                 if (SafeRead(actor + off::kActor_ParkedSkill, &skill) && skill &&
                     SafeRead(skill + off::kSkill_Id, &id)) {
-                    sent_actor = actor;
-                    sent_clock = g_doattack_calls;
+                    g_move_sent_actor = actor;
+                    g_move_sent_clock = g_doattack_calls;
                     SendDecision(src->guid, id, ActionKind::Move, nullptr, 0, kNoTarget,
                                  static_cast<uint32_t>(g_doattack_calls + 1),
                                  static_cast<int8_t>(amount));
@@ -1332,8 +1355,8 @@ void MoveSkillDetour(uintptr_t battle, uintptr_t actor, int amount) {
                 } else {
                     // A PASS has no skill in the slot. Still this turn's decision:
                     // skill id 0, the destination (its own rank) carried as the move.
-                    sent_actor = actor;
-                    sent_clock = g_doattack_calls;
+                    g_move_sent_actor = actor;
+                    g_move_sent_clock = g_doattack_calls;
                     SendDecision(src->guid, 0, ActionKind::Move, nullptr, 0, kNoTarget,
                                  static_cast<uint32_t>(g_doattack_calls + 1),
                                  static_cast<int8_t>(amount));
@@ -1373,7 +1396,7 @@ void MoveSkillDetour(uintptr_t battle, uintptr_t actor, int amount) {
 
     unsigned mask_before = 0, mask_after = 0;
     SafeRead(actor + off::kActor_RankMask, &mask_before);
-    if (g_move_original) g_move_original(battle, actor, use);
+    RunMove(battle, actor, use);
     SafeRead(actor + off::kActor_RankMask, &mask_after);
     HeroAiLearnMove(use, mask_before, mask_after);
 }
@@ -1453,7 +1476,7 @@ uintptr_t TakeMoveForPicker(uintptr_t actor, unsigned guid, const ActionMsg& pen
     int32_t taken = 0;
     int junk = 0;
     if (!skill || !g_move_original || !TakeRemoteSkill(guid, &taken)) return 0;
-    (void)TakeRngCorrection();              // a move reaches no execution seam
+    ApplyRngCorrection("move");             // an ally in the way may refuse, by the dice
     TakeRemoteRankMove(guid, &junk);        // its rank move is redundant now
     g_auto_move = {actor, g_doattack_calls, g_battle_gen, pending.move_ranks};
     Logf("HERO SEAM: guid=%u moves to rank %d as its player chose -- made once the game is "
@@ -1472,7 +1495,7 @@ void MakeAutoMove(uintptr_t battle, const ActorSlot* cur) {
     Logf("turn: %s moves to rank %d, as the other machine did", cur->name[0] ? cur->name : "?",
          m.dest + 1);
     __try {
-        g_move_original(battle, cur->actor, m.dest);
+        RunMove(battle, cur->actor, m.dest);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         Logf("turn: driving %s's move raised an exception", cur->name);
     }
@@ -1739,7 +1762,7 @@ void ParkTurnSkill(const ActorSlot* cur) {
             SetExpectedSeq(static_cast<uint32_t>(g_doattack_calls + 1));
             int32_t taken_id = 0;
             if (!TakeRemoteSkill(cur->guid, &taken_id)) return;   // not this turn yet
-            (void)TakeRngCorrection();      // a move reaches no execution seam
+            ApplyRngCorrection("move");     // an ally in the way may refuse, by the dice
             int junk = 0;
             TakeRemoteRankMove(cur->guid, &junk);   // its rank move is redundant now
             const int shift = pending.move_ranks;
@@ -1753,7 +1776,7 @@ void ParkTurnSkill(const ActorSlot* cur) {
                  "engine's own move", cur->name[0] ? cur->name : "?", shift);
             NoteTurnAnswered(cur->actor, g_doattack_calls);
             __try {
-                g_move_original(battle, cur->actor, shift);
+                RunMove(battle, cur->actor, shift);
             } __except (EXCEPTION_EXECUTE_HANDLER) {
                 Logf("turn: driving %s's move raised an exception", cur->name);
             }
@@ -2340,6 +2363,11 @@ void WatchTheChoice(uintptr_t battle, int state) {
             }
             static unsigned long swapped_at = ~0ul;
             static uintptr_t swapped_actor = 0;
+            static unsigned long swap_refusals = 0;
+            if (swap_refusals != g_moves_refused) {        // refused: a player would try again
+                swap_refusals = g_moves_refused;
+                swapped_actor = 0;
+            }
             if (hero_swap && battle && (swapped_at != g_doattack_calls || swapped_actor != cur->actor)) {
                 unsigned rm = 0;
                 SafeRead(cur->actor + off::kActor_RankMask, &rm);
@@ -3044,6 +3072,7 @@ bool InstallBattleProbe(const Resolver& res, const RttiIndex& rtti, int force_sk
             if (!n || IsBadReadPtr(n, 1)) continue;
             if (strcmp(n, "bs_turn_select_skill") == 0)   g_state_select_skill = i;
             if (strcmp(n, "bs_turn_select_targets") == 0) g_state_select_targets = i;
+            if (strcmp(n, "bs_turn_start") == 0)          g_state_turn_start = i;
             // The engine's own spelling, typo included.
             if (strcmp(n, "bs_roll_initative") == 0)      g_state_roll_initiative = i;
         }

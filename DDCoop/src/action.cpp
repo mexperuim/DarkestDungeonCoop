@@ -434,6 +434,8 @@ bool WaitForRemoteAction(uint32_t actor_guid) {
     }
 }
 
+void ForgetTakenDecision() { g_taken_guid = 0; }
+
 int32_t TakeRngCorrection(int32_t* rules_state) {
     const int32_t v = g_taken_rng;
     if (rules_state) *rules_state = g_taken_rules;

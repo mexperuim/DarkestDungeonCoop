@@ -251,6 +251,12 @@ TESTS = [
          passes=[("guest", r"moves from rank \d to rank \d \(test\)"),
                  ("host", r"HERO SEAM: guid=\d+ moves to rank"), ("host", r"battle over")],
          budget=600, post=check_fight_logs),
+    Test("move_refused", "a guest's heroes only move, in a party at 99 stress: an afflicted ally refuses to make "
+         "room; it refuses on every game, and the hero's next move that turn counts", start="fight",
+         setup="stress95", first_guest="hero_swap=1,hero_ai=0",
+         passes=[("guest", r"the move was refused"), ("host", r"the move was refused"),
+                 ("guest2", r"the move was refused"), ("host", r"battle over")],
+         budget=1100, post=check_fight_logs),
     Test("deathsdoor", "setup deathsdoor (the Cove party at 1 HP, tools/setups.py): every game starts the "
          "first fight with the edited save; heroes at Death's Door, same on every game",
          start="fight", setup="deathsdoor",

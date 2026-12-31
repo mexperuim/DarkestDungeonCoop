@@ -1964,123 +1964,73 @@ void ApplyHallwayMoves() {
     g_hallway_queued = 0;
 }
 
-void PollBattleState() {
-    ApplyHallwayMoves();
-    if (g_host_surprise >= 0) {
-        if (PeerInBattle()) {
-            g_host_surprise_seen_fight = true;
-        } else if (g_host_surprise_seen_fight) {
-            g_host_surprise = -1;              // that fight is over on the host
+// The engine has no fight any more: everything that belonged to it is forgotten here.
+void OnFightOver() {
+    // "A fight was live", not "the table has actors": a seats message that
+    // arrived between the engine ending the fight and this poll noticing it
+    // rebuilt the table from the finished fight -- empty -- and everything
+    // below was skipped: the fight's numbering, its monsters' players and its
+    // waiting decisions all went into the next fight (2026-10-10, a team
+    // change the host makes at the fight's end lands exactly there).
+    if (g_battle_live || g_controllers.count() > 0) {
+        // Report the numbers a second battle depends on.
+        //
+        // Actor guids restart with each fight but the shared decision clock
+        // does not, so the two sides only stay in step across a battle
+        // boundary if they executed the SAME number of actions in the one
+        // that just ended. That has never been checked -- everything so far
+        // has been a single scripted fight. If these two lines disagree
+        // between host and guest, the clock is the first thing to fix.
+        HeroAiBattleOver();
+        Logf("battle over -- controller table cleared (%d actors), "
+             "decision clock now %lu, snapshots checked %lu with %lu "
+             "disagreement(s)",
+             g_controllers.count(), g_doattack_calls,
+             SnapshotsChecked(), SnapshotMismatches());
+        g_stats_dumped_this_battle = false;
+        g_battle_dumped_this_battle = false;
+        // Decisions still waiting belong to the fight that just ended here --
+        // a guest reloading mid-fight kept the ones it never reached and met
+        // them again, stale, in the fight it came back to (2026-10-09).
+        ForgetRemoteActions();
+        // The last action of a fight never reaches bs_prepare_next_turn.
+        if (g_outcome_pending) {
+            g_outcome_pending = false;
+            CheckOutcome(g_outcome_seq);
         }
+        g_controllers.Clear();
+        SeatsBattleOver();
+        InitiativeSyncBattleOver();
+        ResolveSyncBattleOver();
+        TurnDiceBattleOver();
+        g_answered_guid = 0;
+        g_fight_item_used = false;
+        // The next fight numbers its monsters afresh, so a mapping from
+        // this one would translate into creatures that no longer exist.
+        GuidMapClear();
+        g_last_state = -1;
+        LogPlayerMonsterCounters();
     }
-    if (PlayerControlledMonstersActive()) EnsureGuestAutobattle();
+    SetMonsterTurnActive(false);
+    RestoreAutobattle();
+    g_battle_live = false;
+    g_named_this_battle = false;
+}
 
-    // Not g_last_battle: that only exists once the monster AI has run, and the
-    // whole point is to keep seeing the battle when it does not.
-    const uintptr_t battle = CurrentBattle();
-    if (!battle) return;
+// The first frame of a fight, new or joined.
+void OnFightBegins() {
+    ++g_battle_gen;
+    g_battle_start_clock = g_doattack_calls;
+    g_clock_adopted = false;
+    g_save_seen = false;
+    g_roll_since_save = false;
+    g_apply_turn_place = g_joining_fight ? g_join_turn_place : kFightTurnNone;
+    g_join_turn_place = kFightTurnNone;
+}
 
-    // An address is not a fight.
-    //
-    // CurrentBattle() reads the engine's global, and the Battle is an inline
-    // sub-object of a holder that lives for the whole process -- so it has a
-    // perfectly valid address in town, on the map and between fights, holding
-    // whatever the last battle left in it. Only the state field says whether a
-    // fight is actually running. Without this the mod would happily build a
-    // controller table out of the previous battle's corpses.
-    int state = 0;
-    if (!SafeRead(battle + off::kBattle_State, &state)) return;
-    if (state <= 0 || state >= off::kBattleStateCount) {
-        // "A fight was live", not "the table has actors": a seats message that
-        // arrived between the engine ending the fight and this poll noticing it
-        // rebuilt the table from the finished fight -- empty -- and everything
-        // below was skipped: the fight's numbering, its monsters' players and its
-        // waiting decisions all went into the next fight (2026-10-10, a team
-        // change the host makes at the fight's end lands exactly there).
-        if (g_battle_live || g_controllers.count() > 0) {
-            // Report the numbers a second battle depends on.
-            //
-            // Actor guids restart with each fight but the shared decision clock
-            // does not, so the two sides only stay in step across a battle
-            // boundary if they executed the SAME number of actions in the one
-            // that just ended. That has never been checked -- everything so far
-            // has been a single scripted fight. If these two lines disagree
-            // between host and guest, the clock is the first thing to fix.
-            HeroAiBattleOver();
-            Logf("battle over -- controller table cleared (%d actors), "
-                 "decision clock now %lu, snapshots checked %lu with %lu "
-                 "disagreement(s)",
-                 g_controllers.count(), g_doattack_calls,
-                 SnapshotsChecked(), SnapshotMismatches());
-            g_stats_dumped_this_battle = false;
-            g_battle_dumped_this_battle = false;
-            // Decisions still waiting belong to the fight that just ended here --
-            // a guest reloading mid-fight kept the ones it never reached and met
-            // them again, stale, in the fight it came back to (2026-10-09).
-            ForgetRemoteActions();
-            // The last action of a fight never reaches bs_prepare_next_turn.
-            if (g_outcome_pending) {
-                g_outcome_pending = false;
-                CheckOutcome(g_outcome_seq);
-            }
-            g_controllers.Clear();
-            SeatsBattleOver();
-            InitiativeSyncBattleOver();
-            ResolveSyncBattleOver();
-            TurnDiceBattleOver();
-            g_answered_guid = 0;
-            g_fight_item_used = false;
-            // The next fight numbers its monsters afresh, so a mapping from
-            // this one would translate into creatures that no longer exist.
-            GuidMapClear();
-            g_last_state = -1;
-            LogPlayerMonsterCounters();
-        }
-        SetMonsterTurnActive(false);
-        RestoreAutobattle();
-        g_battle_live = false;
-        g_named_this_battle = false;
-        return;
-    }
-    if (!g_battle_live) {
-        ++g_battle_gen;
-        g_battle_start_clock = g_doattack_calls;
-        g_clock_adopted = false;
-        g_save_seen = false;
-        g_roll_since_save = false;
-        g_apply_turn_place = g_joining_fight ? g_join_turn_place : kFightTurnNone;
-        g_join_turn_place = kFightTurnNone;
-    }
-    g_battle_live = true;
-    AdoptHostClock();
-    ApplyHostSurprise(battle, state);
-
-    // Ask about monsters from the MOMENT a battle exists, every frame.
-    //
-    // The question used to be raised only at a turn boundary, which gave the
-    // player the gap between two turns to answer in -- often under a second --
-    // so four turns in ten still arrived unanswered and had to block. Asking
-    // continuously means the whole round can be queued during the quiet stretch
-    // at the start of a battle, and a turn that is already answered never pauses
-    // the game at all.
-    //
-    // The table is built on demand here for the same reason: it is normally
-    // rebuilt at a decision point, which is too late to ask anything before the
-    // first turn.
-    //
-    // Not before initiative is rolled, though. The actor array is empty during
-    // creation, and a table built from it would be empty-but-nonzero -- built
-    // once, never rebuilt, wrong for the rest of the fight.
-    if (g_controllers.count() == 0 && g_rtti && g_state_roll_initiative >= 0 &&
-        state >= g_state_roll_initiative) {
-        g_controllers.Build(battle, *g_rtti);
-        GuidMapObserveLocal(g_controllers);
-        GuidMapSendIfHost(g_controllers);
-    }
-    // Every frame, not only when the table is rebuilt: a player who arrives while
-    // a turn is waiting for them must get the numbering before that turn can move.
-    if (g_controllers.count() > 0) GuidMapSendIfHost(g_controllers);
-
+// Ask this player about the next monster they command, and drop questions that have become
+// pointless (it died, its turn is over, the engine is not choosing).
+void OfferMonsterTurns(uintptr_t battle, int state) {
     if (g_controllers.count() > 0) {
     // A monster can die between being asked about and its turn. Drop
     // the question, or the sticky mid-choice rule pins it to a dead
@@ -2311,29 +2261,11 @@ void PollBattleState() {
         break;
     }
     }
+}
 
-    // Poll the player's answer EVERY frame, before anything else returns early.
-    //
-    // The question is published at a turn boundary, but input was only read
-    // inside blocking waits -- so during normal play there was nothing listening
-    // and the answer usually could not be given before the turn arrived. Four of
-    // ten questions were answered in time; the rest fell through to blocking.
-    MonsterControlPollInput();
-    HoverProbeTick(g_controllers);
-
-    // Discard answers for monsters that will never act on them. A completed
-    // answer leaves no question behind, so cancelling the question does not
-    // cover this case and stale entries would accumulate.
-    if (g_controllers.count() > 0) {
-        unsigned live[16];
-        int n_live = 0;
-        for (int i = 0; i < g_controllers.count() && n_live < 16; ++i) {
-            const ActorSlot& c = g_controllers.slots()[i];
-            if (!c.is_hero && c.controller == Controller::Local) live[n_live++] = c.guid;
-        }
-        MonsterControlPruneQueued(live, n_live);
-    }
-
+// Every frame while a turn is being chosen: whose it is, the turn alert, the hold on the
+// hero panel, and the watch for a turn that can never arrive.
+void WatchTheChoice(uintptr_t battle, int state) {
     // While a turn is parked in skill selection.
     if (state == g_state_select_skill || state == g_state_select_targets) {
         const ActorSlot* cur = (g_controllers.count() > 0)
@@ -2463,57 +2395,10 @@ void PollBattleState() {
         SetMonsterTurnActive(false);
         RestoreAutobattle();
     }
+}
 
-    // (The "battle poll survived state N" breadcrumb for the fight-end crash lived here until
-    // 2026-12-09; that crash was fixed 10-24 and CrashStep now records the same.)
-
-    if (state == g_last_state) return;
-
-    if (state < 0 || state >= off::kBattleStateCount) return;
-    g_last_state = state;
-
-    const char* name = "?";
-    if (g_state_names) {
-        const char* n = g_state_names[state];
-        if (n && !IsBadReadPtr(n, 1)) name = n;
-    }
-    unsigned turn_index = 0;
-    char over = 0, side_a = 0, side_b = 0;
-    SafeRead(battle + off::kBattle_CurrentActorIndex, &turn_index);
-    SafeRead(battle + off::kBattle_UseParkedSkill, &over);
-    SafeRead(battle + off::kBattle_SideFlagA, &side_a);
-    SafeRead(battle + off::kBattle_SideFlagB, &side_b);
-
-    // The encounter, in the engine's own vocabulary.
-    //
-    // Display names cannot describe a fight to the other machine -- the engine
-    // takes identifiers. Logged once per battle so the mapping can be read off
-    // ("Bone Rabble" -> whatever the class actually is) before anything is sent.
-    if (state == g_state_select_skill && !g_named_this_battle &&
-        g_controllers.count() > 0) {
-        g_named_this_battle = true;
-        for (int i = 0; i < g_controllers.count(); ++i) {
-            const ActorSlot& c = g_controllers.slots()[i];
-            if (c.is_hero || !ActorStillInBattle(battle, c.actor)) continue;
-            char cls[64] = {};
-            ActorClassName(c.actor, cls, sizeof(cls));
-            Logf("encounter: \"%s\" -> class \"%s\"", c.name, cls[0] ? cls : "?");
-        }
-    }
-
-    // A turn's start, before the engine ticks it: bleed, blight and Death's Door from the host's
-    // dice (turn_dice_sync.cpp).
-    if (strcmp(name, "bs_before_turn_DOT") == 0) TurnDiceOnTurnStart(turn_index);
-    LogV("state -> %-38s (%2d)  turnIdx=%u override=%d sideA=%d sideB=%d  rng=%d",
-         name, state, turn_index, static_cast<int>(over),
-         static_cast<int>(side_a), static_cast<int>(side_b), BattleStreamState());
-    if (state == 45) {                       // bs_save: this turn is in the save now
-        g_save_seen = true;
-        g_save_turn_index = turn_index;
-        g_roll_since_save = false;
-    } else if (state == g_state_roll_initiative) {
-        g_roll_since_save = true;
-    }
+// A fight loaded part way through is put on the turn the host's is on; turn_index follows.
+void JoinTheTurn(uintptr_t battle, int state, unsigned& turn_index) {
     // A fight this guest has just loaded part way through: put it on the turn the
     // host's is on (see "A LOADED FIGHT RESUMES A TURN BACK"). Only at the loader's
     // own first state, before the engine has stepped the turn.
@@ -2578,7 +2463,10 @@ void PollBattleState() {
             }
         }
     }
+}
 
+// Developer log: every unit's health at the points where all games can be compared.
+void LogWhereTheFightStands(int state, unsigned turn_index) {
     // WHERE THIS FIGHT STANDS, in one line (verbose): the action count, whose turn,
     // every unit's health, and -- on the host -- when the raid save was last written.
     // Comparing the host's line at a bs_save with a guest's first line after it has
@@ -2612,6 +2500,10 @@ void PollBattleState() {
         LogV("fight stands: state %d, action %lu, turnIdx %u, health%s%s", state,
              g_doattack_calls, turn_index, hp, when);
     }
+}
+
+// The fight is created, a turn starts, a turn is over: what happens once at each.
+void OnMilestone(int state) {
     if (state == 4 && !g_battle_dumped_this_battle) {   // bs_after_create_wait_for_transition
         g_battle_dumped_this_battle = true;
         DumpBattleObject();
@@ -2635,7 +2527,11 @@ void PollBattleState() {
         g_outcome_pending = false;
         CheckOutcome(g_outcome_seq);
     }
+}
 
+// By the state's name: what a hero is doing, the end of a turn, and the table of actors built
+// anew at every choice and after a death (they move between ranks during a fight).
+void FollowTheTurn(uintptr_t battle, const char* name, unsigned turn_index) {
     // Broad snapshot instead of one hypothesis per run.
     //
     // Two sweeps have now failed to identify the target, but each taught
@@ -2850,6 +2746,153 @@ void PollBattleState() {
 
         }
     }
+}
+
+void PollBattleState() {
+    ApplyHallwayMoves();
+    if (g_host_surprise >= 0) {
+        if (PeerInBattle()) {
+            g_host_surprise_seen_fight = true;
+        } else if (g_host_surprise_seen_fight) {
+            g_host_surprise = -1;              // that fight is over on the host
+        }
+    }
+    if (PlayerControlledMonstersActive()) EnsureGuestAutobattle();
+
+    // Not g_last_battle: that only exists once the monster AI has run, and the
+    // whole point is to keep seeing the battle when it does not.
+    const uintptr_t battle = CurrentBattle();
+    if (!battle) return;
+
+    // An address is not a fight.
+    //
+    // CurrentBattle() reads the engine's global, and the Battle is an inline
+    // sub-object of a holder that lives for the whole process -- so it has a
+    // perfectly valid address in town, on the map and between fights, holding
+    // whatever the last battle left in it. Only the state field says whether a
+    // fight is actually running. Without this the mod would happily build a
+    // controller table out of the previous battle's corpses.
+    int state = 0;
+    if (!SafeRead(battle + off::kBattle_State, &state)) return;
+    if (state <= 0 || state >= off::kBattleStateCount) {
+        OnFightOver();
+        return;
+    }
+    if (!g_battle_live) {
+        OnFightBegins();
+    }
+    g_battle_live = true;
+    AdoptHostClock();
+    ApplyHostSurprise(battle, state);
+
+    // Ask about monsters from the MOMENT a battle exists, every frame.
+    //
+    // The question used to be raised only at a turn boundary, which gave the
+    // player the gap between two turns to answer in -- often under a second --
+    // so four turns in ten still arrived unanswered and had to block. Asking
+    // continuously means the whole round can be queued during the quiet stretch
+    // at the start of a battle, and a turn that is already answered never pauses
+    // the game at all.
+    //
+    // The table is built on demand here for the same reason: it is normally
+    // rebuilt at a decision point, which is too late to ask anything before the
+    // first turn.
+    //
+    // Not before initiative is rolled, though. The actor array is empty during
+    // creation, and a table built from it would be empty-but-nonzero -- built
+    // once, never rebuilt, wrong for the rest of the fight.
+    if (g_controllers.count() == 0 && g_rtti && g_state_roll_initiative >= 0 &&
+        state >= g_state_roll_initiative) {
+        g_controllers.Build(battle, *g_rtti);
+        GuidMapObserveLocal(g_controllers);
+        GuidMapSendIfHost(g_controllers);
+    }
+    // Every frame, not only when the table is rebuilt: a player who arrives while
+    // a turn is waiting for them must get the numbering before that turn can move.
+    if (g_controllers.count() > 0) GuidMapSendIfHost(g_controllers);
+
+    OfferMonsterTurns(battle, state);
+
+    // Poll the player's answer EVERY frame, before anything else returns early.
+    //
+    // The question is published at a turn boundary, but input was only read
+    // inside blocking waits -- so during normal play there was nothing listening
+    // and the answer usually could not be given before the turn arrived. Four of
+    // ten questions were answered in time; the rest fell through to blocking.
+    MonsterControlPollInput();
+    HoverProbeTick(g_controllers);
+
+    // Discard answers for monsters that will never act on them. A completed
+    // answer leaves no question behind, so cancelling the question does not
+    // cover this case and stale entries would accumulate.
+    if (g_controllers.count() > 0) {
+        unsigned live[16];
+        int n_live = 0;
+        for (int i = 0; i < g_controllers.count() && n_live < 16; ++i) {
+            const ActorSlot& c = g_controllers.slots()[i];
+            if (!c.is_hero && c.controller == Controller::Local) live[n_live++] = c.guid;
+        }
+        MonsterControlPruneQueued(live, n_live);
+    }
+
+    WatchTheChoice(battle, state);
+
+    // (The "battle poll survived state N" breadcrumb for the fight-end crash lived here until
+    // 2026-12-09; that crash was fixed 10-24 and CrashStep now records the same.)
+
+    if (state == g_last_state) return;
+
+    if (state < 0 || state >= off::kBattleStateCount) return;
+    g_last_state = state;
+
+    const char* name = "?";
+    if (g_state_names) {
+        const char* n = g_state_names[state];
+        if (n && !IsBadReadPtr(n, 1)) name = n;
+    }
+    unsigned turn_index = 0;
+    char over = 0, side_a = 0, side_b = 0;
+    SafeRead(battle + off::kBattle_CurrentActorIndex, &turn_index);
+    SafeRead(battle + off::kBattle_UseParkedSkill, &over);
+    SafeRead(battle + off::kBattle_SideFlagA, &side_a);
+    SafeRead(battle + off::kBattle_SideFlagB, &side_b);
+
+    // The encounter, in the engine's own vocabulary.
+    //
+    // Display names cannot describe a fight to the other machine -- the engine
+    // takes identifiers. Logged once per battle so the mapping can be read off
+    // ("Bone Rabble" -> whatever the class actually is) before anything is sent.
+    if (state == g_state_select_skill && !g_named_this_battle &&
+        g_controllers.count() > 0) {
+        g_named_this_battle = true;
+        for (int i = 0; i < g_controllers.count(); ++i) {
+            const ActorSlot& c = g_controllers.slots()[i];
+            if (c.is_hero || !ActorStillInBattle(battle, c.actor)) continue;
+            char cls[64] = {};
+            ActorClassName(c.actor, cls, sizeof(cls));
+            Logf("encounter: \"%s\" -> class \"%s\"", c.name, cls[0] ? cls : "?");
+        }
+    }
+
+    // A turn's start, before the engine ticks it: bleed, blight and Death's Door from the host's
+    // dice (turn_dice_sync.cpp).
+    if (strcmp(name, "bs_before_turn_DOT") == 0) TurnDiceOnTurnStart(turn_index);
+    LogV("state -> %-38s (%2d)  turnIdx=%u override=%d sideA=%d sideB=%d  rng=%d",
+         name, state, turn_index, static_cast<int>(over),
+         static_cast<int>(side_a), static_cast<int>(side_b), BattleStreamState());
+    if (state == 45) {                       // bs_save: this turn is in the save now
+        g_save_seen = true;
+        g_save_turn_index = turn_index;
+        g_roll_since_save = false;
+    } else if (state == g_state_roll_initiative) {
+        g_roll_since_save = true;
+    }
+    JoinTheTurn(battle, state, turn_index);
+
+    LogWhereTheFightStands(state, turn_index);
+    OnMilestone(state);
+
+    FollowTheTurn(battle, name, turn_index);
 }
 
 bool InstallBattleProbe(const Resolver& res, const RttiIndex& rtti, int force_skill_index,

@@ -1051,13 +1051,25 @@ void DrawStallBanner() {
                why, "Both games are running; neither can act until this turn resolves.");
 }
 
-// The campaign needs DLC this game does not have. Both players see it: the
-// guest finds it, the host is told.
-void DrawDlcBanner() {
-    const char* why = DlcProblem();
+// A player cannot load the host's campaign: a missing DLC, or it could not be saved on that
+// PC (dlc_check.h). Gone on the host as soon as that player is in the campaign, or has left.
+void DrawJoinProblemBanner() {
+    const char* why = JoinProblem();
     if (!why || !why[0]) return;
-    DrawNotice("##coop_dlc", ImVec4(1.0f, 0.55f, 0.45f, 1.0f), "MISSING DLC", why,
-               "Connecting is fine -- only this campaign cannot be played together.");
+    if (CurrentRole() == Role::Host) {
+        GameStateMsg g{};
+        const uint8_t p = JoinProblemPlayer();
+        const bool here = PlayerPresent(p);
+        const bool in = here && PlayerGameState(p, &g) && g.state >= 5 && g.state <= 20;
+        if (!here || in) {
+            Logf("join problem: Player %u %s -- the notice is taken down", p + 1u,
+                 in ? "is in the campaign now" : "has left");
+            SetJoinProblem("", "");
+            return;
+        }
+    }
+    DrawNotice("##coop_join_problem", ImVec4(1.0f, 0.55f, 0.45f, 1.0f), JoinProblemTitle(), why,
+               "The connection is fine -- this is only about loading the campaign.");
 }
 
 // A guest not following the host's Hamlet screen (hamlet_mirror.h): the guest is
@@ -1609,7 +1621,7 @@ void OverlayRender(::SDL_Window* window) {
         DrawVersionBanner();
         DrawShareQuestion();
         DrawPasswordBanner();
-        DrawDlcBanner();
+        DrawJoinProblemBanner();
         DrawStallBanner();
         DrawOwnerLabels();
         DrawHamletCursors();

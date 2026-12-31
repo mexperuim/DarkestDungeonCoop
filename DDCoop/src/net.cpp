@@ -946,8 +946,11 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         for (char* c = m.text; *c; ++c) {
             if (*c < 0x20 || *c > 0x7E) *c = '?';
         }
-        Logf("net: the guest cannot load this campaign -- %s", m.text);
-        SetDlcProblem(m.text);
+        if (CurrentRole() != Role::Host) break;
+        Logf("net: Player %u cannot load this campaign -- %s", NetCurrentPlayer() + 1u, m.text);
+        char title[80] = {};
+        sprintf_s(title, sizeof(title), "PLAYER %u CANNOT JOIN YET", NetCurrentPlayer() + 1u);
+        SetJoinProblem(title, m.text, NetCurrentPlayer());
         break;
     }
     case MsgType::ResyncRequest: {

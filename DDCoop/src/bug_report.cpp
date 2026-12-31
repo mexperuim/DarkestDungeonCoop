@@ -23,6 +23,8 @@
 #include "seats.h"
 #include "shared_log.h"
 #include "version.h"
+#define DDC_U8_NAMES_ONLY
+#include "utf8_files.h"
 
 namespace ddc {
 namespace {
@@ -334,7 +336,7 @@ bool WriteZip(const char* path, std::vector<Entry>& files) {
     Put32(&z, dir_size); Put32(&z, dir_at);
     Put16(&z, 0);
 
-    HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE h = CreateFileW(u8::Wide(path).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD wrote = 0;
     const BOOL ok = WriteFile(h, z.data(), static_cast<DWORD>(z.size()), &wrote, nullptr);
@@ -433,13 +435,13 @@ bool SaveBugReport(char* out, size_t cap) {
     }
 
     char docs[MAX_PATH] = {};
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, docs))) {
+    if (!u8::DocumentsFolder(docs, sizeof(docs))) {
         sprintf_s(out, cap, "could not find the Documents folder");
         return false;
     }
     char dir[MAX_PATH];
     sprintf_s(dir, "%s\\Darkest\\DDCoop\\bug-reports", docs);
-    SHCreateDirectoryExA(nullptr, dir, nullptr);
+    SHCreateDirectoryExW(nullptr, u8::Wide(dir).c_str(), nullptr);
     SYSTEMTIME st;
     GetLocalTime(&st);
     char path[MAX_PATH];

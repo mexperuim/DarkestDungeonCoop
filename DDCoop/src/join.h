@@ -21,7 +21,7 @@ namespace ddc {
 //   mode = 0  not following (LeaveToMainMenu, or before Join is pressed)
 //   mode = 1  follow: load whenever the host is in a campaign and its save is here
 //   mode = 2  load at the menu without waiting for another player (JoinHostAutoload)
-void InstallJoin(int mode, int settle_ms, int join_state, int profile);
+void InstallJoin(int mode, int join_state, int profile);
 
 // Load the host's campaign again, mid-session (a new save has arrived).
 //
@@ -35,6 +35,10 @@ bool RejoinPending();
 void LogWorkshopState(const char* when);
 // The panel's Join button: follow the host's campaign from now on.
 void JoinSetMode(int mode);
+// The host's campaign cannot be loaded here (it could not be saved, or a DLC is missing): stop
+// following, so that nobody waits for this game. JoinCanLoad: a campaign has arrived that can.
+void JoinCannotLoad();
+void JoinCanLoad();
 // Is this game following the host's campaign (Join pressed, not left since)?
 bool JoinFollowing();
 

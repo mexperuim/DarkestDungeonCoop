@@ -27,7 +27,7 @@ namespace {
 
 int g_mode = 0;
 bool g_host_autoload = false;   // developer test: the HOST loads its own slot
-int g_settle_ms = 8000;
+
 
 // WHICH STATE TO ASK FOR, and why it is not 1.
 //
@@ -54,7 +54,7 @@ int g_profile = -1;   // which profile_N this guest is allowed to load
 // A HANG CANNOT REPORT ITSELF. The verdict below runs on the game thread, so if
 // the write wedges that thread there is no verdict -- the log simply stops. That
 // silence is the signal, and it is read from outside rather than from in here.
-DWORD g_first_seen = 0;
+bool g_ready_seen = false;     // everything the load needs was there one frame ago
 bool g_rejoin_pending = false;
 bool g_leaving = false;
 bool g_fired = false;
@@ -194,9 +194,8 @@ int FindSlotForCampaign(int profile) {
 
 // HAS THE MENU READ ITS SAVE SLOTS YET?
 //
-// The join fires on a settle timer, and on a slow start that timer expires
-// while the front end is still building its save-record list. Every record then
-// reads as garbage -- `slot 14 = """3"wwww"  occupied=221` -- so a campaign
+// On a slow start the front end is still building its save-record list when the
+// menu state is reached. Every record then reads as garbage -- `slot 14 = """3"wwww"  occupied=221` -- so a campaign
 // sitting in the folder is reported as "no OCCUPIED save slot" and the join
 // refuses for good. The engine writes "profile_N" (or "steam_profile_N") into
 // every record it has built, so one such name is proof the list is real.
@@ -452,6 +451,25 @@ void JoinSetMode(int mode) {
                                : "");
 }
 
+static int g_mode_before_failure = 0;
+
+void JoinCannotLoad() {
+    if (!g_mode) return;
+    g_mode_before_failure = g_mode;
+    g_mode = 0;
+    Logf("join: this game cannot load the host's campaign -- it says so to the host, which "
+         "plays on instead of waiting for it");
+}
+
+void JoinCanLoad() {
+    if (!g_mode_before_failure) return;
+    if (!g_mode) {
+        g_mode = g_mode_before_failure;
+        Logf("join: the host's campaign can be loaded now -- following again");
+    }
+    g_mode_before_failure = 0;
+}
+
 bool JoinFollowing() { return g_mode != 0; }
 
 void JoinSetProfile(int profile) {
@@ -480,9 +498,8 @@ void JoinHostAutoload(int host_profile) {
     Logf("join: DEVELOPER TEST -- the host will load profile_%d by itself", host_profile);
 }
 
-void InstallJoin(int mode, int settle_ms, int join_state, int profile) {
+void InstallJoin(int mode, int join_state, int profile) {
     g_mode = mode;
-    g_settle_ms = settle_ms > 0 ? settle_ms : 8000;
     if (join_state > 0) g_join_state = join_state;
     g_profile = profile;
     if (!mode) return;
@@ -492,7 +509,7 @@ void InstallJoin(int mode, int settle_ms, int join_state, int profile) {
         Logf("join ON  -- waiting for the host's save to choose a co-op slot");
         return;
     }
-    Logf("join ON  mode=%d settle=%dms state=%d (%s) profile_%d -- %s", mode, g_settle_ms,
+    Logf("join ON  mode=%d state=%d (%s) profile_%d -- %s", mode,
          g_join_state, GameStateName(g_join_state), g_profile,
          mode >= 2 ? "SELF-TEST: will enter as_process_profile on its own, no "
                      "host required"
@@ -681,7 +698,7 @@ void PollJoin() {
             g_leaving = false;
             g_fired = false;
             g_verdict = false;
-            g_first_seen = 0;
+            g_ready_seen = false;
             Logf("rejoin: back at the front end, joining again");
         }
         return;
@@ -704,7 +721,7 @@ void PollJoin() {
         !g_rejoin_pending && AtIdleFrontEnd(state_now)) {
         g_fired = false;
         g_verdict = false;
-        g_first_seen = 0;
+        g_ready_seen = false;
         Logf("join: back at the front end with no campaign -- re-armed");
     }
 
@@ -730,15 +747,14 @@ void PollJoin() {
     if (!AtIdleFrontEnd(now)) return;
 
     // The menu has to have read its save slots, or the campaign we want is
-    // invisible and the join refuses permanently. The settle timer restarts
-    // when they appear, so the front end also gets its usual moment to settle.
+    // invisible and the join refuses permanently.
     if (!SaveRecordsReady()) {
         static DWORD said = 0;
         if (!said || GetTickCount() - said > 10000) {
             said = GetTickCount();
             Logf("join: waiting for the front end to finish reading its save slots");
         }
-        g_first_seen = 0;
+        g_ready_seen = false;
         return;
     }
 
@@ -747,7 +763,7 @@ void PollJoin() {
         static DWORD said = 0;
         static bool waited = false;
         // DEVELOPER TEST ONLY ([diag] test_load_before_workshop=1): do NOT wait,
-        // and skip the settle time too -- to show what a load before the list is
+        // to show what a load before the list is
         // ready does (it loads without mods).
         static int early = -1;
         if (early < 0) {
@@ -759,7 +775,6 @@ void PollJoin() {
             early = static_cast<int>(DdcIniInt("diag", "test_load_before_workshop", 0, ini));
             if (early) {
                 Logf("join: DEVELOPER TEST -- loading without waiting for the Workshop list");
-                g_settle_ms = 0;
             }
         }
         if (!early && !WorkshopListReady()) {
@@ -773,7 +788,7 @@ void PollJoin() {
                                    "-- the host's campaign loads as soon as it has.");
             }
             waited = true;
-            g_first_seen = 0;
+            g_ready_seen = false;
             return;
         }
         if (waited) {
@@ -802,15 +817,13 @@ void PollJoin() {
     // ours to load. Loading anything else is how saves get lost.
     if (g_profile < 0) return;
 
-    // Let the front end settle. It is mid-flow for the first seconds of a
-    // process and taking it out from under itself is the failure this is most
-    // likely to produce.
-    const DWORD nowt = GetTickCount();
-    if (!g_first_seen) {
-        g_first_seen = nowt;
+    // THE FRONT END IS DONE, by its own state: it rests at the menu, has read its save slots
+    // and has listed its Workshop mods (all above). One whole frame of the game with all of it
+    // true, so that nothing is taken out from under the frame that finished it.
+    if (!g_ready_seen) {
+        g_ready_seen = true;
         return;
     }
-    if (nowt - g_first_seen < static_cast<DWORD>(g_settle_ms)) return;
 
     const uintptr_t addr = StateGlobalAddr();
     if (!addr || IsBadWritePtr(reinterpret_cast<void*>(addr), sizeof(int))) {
@@ -959,7 +972,7 @@ void PollJoin() {
 
     g_fired = true;
     g_state_at_fire = now;
-    g_fired_at = nowt;
+    g_fired_at = GetTickCount();
     Logf("JOIN: asking for state %d (%s) from state %d (%s). Writing 1 directly "
          "hung the game, so this takes the engine's own route out of the front "
          "end and lets it reach as_process_profile by itself",

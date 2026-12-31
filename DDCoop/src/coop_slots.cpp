@@ -16,6 +16,7 @@
 #include "log.h"
 #include "movement.h"
 #include "save_isolation.h"
+#include "utf8_files.h"   // last: every path here is UTF-8
 
 namespace ddc {
 namespace {
@@ -36,11 +37,7 @@ bool DocumentsDarkest(char* out, size_t cap) {
     char docs[MAX_PATH] = {};
     // The same folder the game asks Windows for, so a Documents folder moved to
     // OneDrive or another drive is followed rather than guessed.
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, docs))) {
-        const DWORD n = GetEnvironmentVariableA("USERPROFILE", docs, sizeof(docs));
-        if (n == 0 || n >= sizeof(docs)) return false;
-        strcat_s(docs, "\\Documents");
-    }
+    if (!u8::DocumentsFolder(docs, sizeof(docs))) return false;
     sprintf_s(out, cap, "%s\\Darkest", docs);
     return true;
 }
@@ -57,7 +54,7 @@ uint64_t ReadId(int slot, const char* key) {
     char ini[MAX_PATH] = {}, sec[16] = {}, v[32] = {};
     SlotsIni(ini, sizeof(ini));
     Section(slot, sec, sizeof(sec));
-    DdcIniStr(sec, key, "", v, sizeof(v), ini);
+    u8::IniRead(sec, key, "", v, sizeof(v), ini);
     return v[0] ? _strtoui64(v, nullptr, 16) : 0;
 }
 
@@ -65,14 +62,14 @@ void ReadStr(int slot, const char* key, char* out, size_t cap) {
     char ini[MAX_PATH] = {}, sec[16] = {};
     SlotsIni(ini, sizeof(ini));
     Section(slot, sec, sizeof(sec));
-    DdcIniStr(sec, key, "", out, static_cast<DWORD>(cap), ini);
+    u8::IniRead(sec, key, "", out, static_cast<DWORD>(cap), ini);
 }
 
 void WriteKey(int slot, const char* key, const char* value) {
     char ini[MAX_PATH] = {}, sec[16] = {};
     SlotsIni(ini, sizeof(ini));
     Section(slot, sec, sizeof(sec));
-    WritePrivateProfileStringA(sec, key, value, ini);
+    u8::IniWrite(sec, key, value, ini);
 }
 
 void WriteId(int slot, const char* key, uint64_t id) {

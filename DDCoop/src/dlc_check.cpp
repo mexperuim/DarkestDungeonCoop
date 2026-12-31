@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "log.h"
+#include "utf8_files.h"   // last: every path here is UTF-8
 
 namespace ddc {
 namespace {
@@ -31,7 +32,9 @@ constexpr Dlc kDlc[] = {
     {1117860u, "arena_mp",         "The Butcher's Circus"},
 };
 
-char g_problem[200] = "";
+char g_title[80] = "";
+char g_problem[400] = "";
+uint8_t g_problem_player = 0;
 
 const char* TitleOf(uint32_t app) {
     for (const Dlc& d : kDlc) {
@@ -165,10 +168,14 @@ bool MissingDlcForCampaign(const char* profile_dir, char* text, size_t cap) {
     return true;
 }
 
-void SetDlcProblem(const char* text) {
+void SetJoinProblem(const char* title, const char* text, uint8_t player) {
+    strncpy_s(g_title, title ? title : "", _TRUNCATE);
     strncpy_s(g_problem, text ? text : "", _TRUNCATE);
+    g_problem_player = player;
 }
 
-const char* DlcProblem() { return g_problem; }
+const char* JoinProblemTitle() { return g_title; }
+const char* JoinProblem() { return g_problem; }
+uint8_t JoinProblemPlayer() { return g_problem_player; }
 
 } // namespace ddc

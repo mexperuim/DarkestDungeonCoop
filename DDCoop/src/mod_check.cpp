@@ -11,6 +11,7 @@
 #include "log.h"
 #include "frame_hook.h"
 #include "net.h"
+#include "utf8_files.h"   // last: every path here is UTF-8
 
 namespace ddc {
 namespace {

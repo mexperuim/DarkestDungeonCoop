@@ -362,6 +362,10 @@ def launch(role, slot, extra=None, flags_override=None):
         argv += ["-start_language", lang]
 
     env = dict(os.environ)
+    # DD_TEST_DOCUMENTS_<ROLE>: that game's Documents folder (a player's PC with another name).
+    docs = env.pop("DD_TEST_DOCUMENTS_" + role.upper(), None)
+    if docs:
+        env["DD_TEST_DOCUMENTS"] = docs
     env["DD_COOP_ROLE"] = mod_role(role)
     # Per-process, so neither side can pick up the other's slot from an ini.
     env["DD_COOP_HOST_PROFILE" if role == "host" else "DD_COOP_GUEST_PROFILE"] = str(slot)

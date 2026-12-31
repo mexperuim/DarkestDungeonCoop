@@ -30,9 +30,12 @@ int InstalledDlc(uint32_t* ids, int max);
 // False (and `text` empty) when the campaign can be loaded here.
 bool MissingDlcForCampaign(const char* profile_dir, char* text, size_t cap);
 
-// The problem to show on screen, on either side ("" when there is none). The
-// guest finds it; the host is told, so both players read the same sentence.
-void SetDlcProblem(const char* text);
-const char* DlcProblem();
+// WHY A PLAYER CANNOT LOAD THE HOST'S CAMPAIGN, for the notice on screen ("" = no problem):
+// a DLC is missing, or the campaign could not be saved on that PC. The guest finds it and
+// tells the host. `player`: whose problem it is, on the host (0 on a guest: its own).
+void SetJoinProblem(const char* title, const char* text, uint8_t player = 0);
+const char* JoinProblemTitle();
+const char* JoinProblem();
+uint8_t JoinProblemPlayer();
 
 } // namespace ddc

@@ -20,6 +20,7 @@
 #include "net.h"
 #include "seats.h"
 #include "sync_barrier.h"
+#include "utf8_files.h"   // last: every path here is UTF-8
 
 namespace ddc {
 using namespace off;   // dd_offsets.h

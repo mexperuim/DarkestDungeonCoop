@@ -12,6 +12,8 @@
 #include "save_transfer.h"
 #include "ini_gate.h"
 #include "tile_fight.h"
+#define DDC_U8_NAMES_ONLY
+#include "utf8_files.h"
 #include "trinket_sync.h"
 #include "effect_sync.h"
 #include "item_sync.h"
@@ -366,7 +368,6 @@ DWORD WINAPI InitThread(LPVOID) {
             ? RoleInt("DD_COOP_JOIN_MODE", "net", "join_mode", 1)
             : 0;
     ddc::InstallJoin(join_mode,
-                     IniInt("net", "join_settle_ms", 8000),
                      IniInt("net", "join_state", 24),
                      // No slot until the host's save arrives and the guest
                      // picks one; it never loads a slot it was merely told.
@@ -452,6 +453,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         // below still goes in, so the panel can say why.
         ddc::CheckGameBuild();
         if (ddc::GameBuildSupported()) {
+#ifdef DDCOOP_DEV
+            ddc::u8::TestDocumentsForTheGame();
+#endif
             ddc::BootstrapAutoHost();
             // Co-op saves in their own folder, switched on before the game can
             // read a single save -- the init thread below starts seconds later.

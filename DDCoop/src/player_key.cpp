@@ -9,6 +9,7 @@
 #include "ini_gate.h"
 #include "log.h"
 #include "net_auth.h"
+#include "seats.h"
 
 namespace ddc {
 namespace {
@@ -51,50 +52,65 @@ const uint8_t* OwnNumber() {
     return own;
 }
 
-// Two games running from one folder are two players. The first holds this name for as long as
-// it runs; asked again on every connection, so a game that took over from one that was still
-// closing is the player itself from its next connection on.
-bool FirstFromThisFolder(const uint8_t own[32]) {
+// Two games running from one folder are two players: the first is 0, the next 1. Each holds a
+// name for as long as it runs, so the second is the same player again on another day -- the host
+// keeps a place for every player it has met. Asked again on every connection, so a game that took
+// over from one that was still closing is the player itself from its next connection on.
+int NumberInThisFolder(const uint8_t own[32]) {
     static HANDLE held = nullptr;
-    if (held) return true;
+    static int number = kMaxPlayers;
 #ifdef DDCOOP_DEV
     char ini[MAX_PATH] = {};
     IniPath(ini, sizeof(ini));
-    if (DdcIniInt("diag", "test_same_player", 0, ini)) return true;   // stands in for a dead link's player
+    if (DdcIniInt("diag", "test_same_player", 0, ini)) return 0;   // stands in for a dead link's player
 #endif
     uint8_t hash[32];
     const uint8_t none[32] = {};
     AuthProof(own, "running|", none, none, hash);
-    char name[64] = "Local\\DDCoopPlayer-";
-    for (int i = 0; i < 8; ++i) {
-        char two[3];
-        sprintf_s(two, "%02x", hash[i]);
-        strcat_s(name, two);
+    for (int k = 0; k < number; ++k) {
+        char name[64] = "Local\\DDCoopPlayer-";
+        for (int i = 0; i < 8; ++i) {
+            char two[3];
+            sprintf_s(two, "%02x", hash[i]);
+            strcat_s(name, two);
+        }
+        char tail[8];
+        sprintf_s(tail, "-%d", k);
+        strcat_s(name, tail);
+        HANDLE h = CreateMutexA(nullptr, FALSE, name);
+        const bool taken = GetLastError() == ERROR_ALREADY_EXISTS;
+        if (h && !taken) {
+            if (held) CloseHandle(held);
+            held = h;
+            number = k;
+            break;
+        }
+        if (h) CloseHandle(h);
     }
-    HANDLE h = CreateMutexA(nullptr, FALSE, name);
-    if (h && GetLastError() == ERROR_ALREADY_EXISTS) {
-        CloseHandle(h);
-        return false;
-    }
-    held = h;
-    return true;
+    return number;
 }
 
 } // namespace
 
-void MakePlayerKey(const uint8_t host_salt[32], uint8_t out[kPlayerKeyLen]) {
+void HostNumber(uint8_t* out) {
+    const uint8_t none[32] = {};
+    uint8_t full[32];
+    AuthProof(OwnNumber(), "host|", none, none, full);
+    memcpy(out, full, kPlayerKeyLen);
+}
+
+void MakePlayerKey(const uint8_t* host_number, uint8_t* out) {
+    uint8_t host[32] = {};
+    memcpy(host, host_number, kPlayerKeyLen);
     const uint8_t* own = OwnNumber();
     uint8_t pc[32] = {};
     char name[MAX_COMPUTERNAME_LENGTH + 1] = {};
     DWORD n = sizeof(name);
     GetComputerNameA(name, &n);
     memcpy(pc, name, strnlen(name, sizeof(name)));      // at most 15 characters
-    if (!FirstFromThisFolder(own)) {
-        const DWORD pid = GetCurrentProcessId();
-        memcpy(pc + 20, &pid, sizeof(pid));
-    }
+    pc[20] = static_cast<uint8_t>(NumberInThisFolder(own));
     uint8_t full[32];
-    AuthProof(own, "player|", host_salt, pc, full);
+    AuthProof(own, "player|", host, pc, full);
     memcpy(out, full, kPlayerKeyLen);
 }
 

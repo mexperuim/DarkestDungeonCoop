@@ -48,6 +48,7 @@
 #include "hamlet_cursors.h"
 #include "hamlet_mirror.h"
 #include "player_names.h"
+#include "player_places.h"
 #include "mod_check.h"
 #include "net.h"
 #include "net_auth.h"
@@ -211,6 +212,29 @@ void SteamPanel(bool hosting, bool can_switch) {
     if (g_steam_note && g_steam_note[0]) ImGui::TextWrapped("%s", g_steam_note);
 }
 
+// Host: the players who are away. Their number, team and heroes wait for them until this is pressed.
+void KeptPlaces() {
+    bool any = false;
+    for (uint8_t p = 1; p < kMaxPlayers; ++p) {
+        if (!PlaceKept(p) || PlayerPresent(p)) continue;
+        if (!any) {
+            ImGui::SeparatorText("Away");
+            ImGui::TextWrapped("These players keep their place, team and heroes until they are back. Free a "
+                               "place if somebody is not coming back; the next new player gets it.");
+        }
+        any = true;
+        ImGui::PushID(200 + p);
+        if (ImGui::Button("Free this place")) FreePlace(p);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(DisplayName(p));
+        if (PlaceName(p)[0]) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", PlayerName(p));
+        }
+        ImGui::PopID();
+    }
+}
+
 // Teams and seats (seats.h). Three groups -- Heroes, Monsters, Spectators --
 // with each player's name as a button the host clicks to move them on, and
 // under Heroes and Monsters the units with their owners. The host passes any
@@ -234,7 +258,7 @@ void TeamsPanel() {
             // the others join; places 5-8 appear as those players join (up to 8).
             // A guest sees who is there.
             const bool here = PlayerPresent(p);
-            if (!here && (!host || p >= kStartingPlayers)) continue;
+            if (!here && (!host || (p >= kStartingPlayers && !PlaceKept(p)))) continue;
             if (PlayerTeam(p) != team) continue;
             // Side by side while they fit, then on the next line.
             if (any) {
@@ -251,7 +275,7 @@ void TeamsPanel() {
                           p == MyPlayer() ? "You" : DisplayName(p), TeamName(wanted));
             } else {
                 sprintf_s(label, sizeof(label), "%s%s", p == MyPlayer() ? "You" : DisplayName(p),
-                          !here ? " (not here yet)" : spectating ? " (watching)" : "");
+                          !here ? (PlaceKept(p) ? " (away)" : " (not here yet)") : spectating ? " (watching)" : "");
             }
             ImGui::PushStyleColor(ImGuiCol_Button, p == MyPlayer() ? mine_col
                                                    : here ? other_col : absent_col);
@@ -295,6 +319,7 @@ void TeamsPanel() {
                            "the team chosen here. A player who is in a fight moves when "
                            "that fight is over.");
         ImGui::TextDisabled("Click an owner to pass the unit on.");
+        KeptPlaces();
     } else {
         ImGui::TextDisabled("The host decides the groups. Click one of your own units to "
                             "pass it to a teammate.");
@@ -1092,8 +1117,10 @@ void DrawHamletScreenBanner() {
 void DrawPasswordBanner() {
     const char* why = NetAuthError();
     if (CurrentRole() != Role::Guest || !why || !why[0]) return;
-    DrawNotice("##coop_password", ImVec4(1.0f, 0.55f, 0.45f, 1.0f), "WRONG PASSWORD: NOT CONNECTED",
-               why, "Open the panel (F9), Connection: type the host's password and press Join.");
+    DrawNotice("##coop_password", ImVec4(1.0f, 0.55f, 0.45f, 1.0f), 
+               NetNoFreePlace() ? "NO FREE PLACE: NOT CONNECTED" : "WRONG PASSWORD: NOT CONNECTED", why,
+               NetNoFreePlace() ? "Then open the panel (F9), Connection, and press Join."
+                                : "Open the panel (F9), Connection: type the host's password and press Join.");
 }
 
 void DrawVersionBanner() {

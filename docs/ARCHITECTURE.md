@@ -103,7 +103,7 @@ under the cursor.
 builds ignore developer settings), `game_version`, `frame_hook`, `game_state`, `dd_offsets.h`,
 `version.h`, `bug_report` (one-click masked bug report), `mod_check`, `dlc_check`.
 
-**Networking & sessions** — `net`, `net_auth`, `player_key`, `steam_link`, `join`, `seats`, `player_names`,
+**Networking & sessions** — `net`, `net_auth`, `player_key`, `player_places`, `steam_link`, `join`, `seats`, `player_names`,
 `sync_barrier`, `resync`, `save_transfer`, `storage_mode`, `coop_slots`, `save_isolation`, `autolaunch`.
 
 **Battle sync** — `battle_probe`, `action`, `target_probe`, `controller`, `guid_map`, `rng_probe`,

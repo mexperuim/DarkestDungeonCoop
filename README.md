@@ -7,7 +7,7 @@
 <p align="center"><i>Ruin has come to our family... and this time, it brought friends.</i></p>
 
 <p align="center">
-DD Co-op v1.5.2 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
+DD Co-op v1.6.0 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
 <a href="https://www.nexusmods.com/darkestdungeon/mods/2282">Download on Nexus Mods</a> ·
 <a href="dist/CHANGELOG.md">Changelog</a> ·
 <a href="dist/README.md">Player guide</a> ·
@@ -256,6 +256,10 @@ When they reconnect, every game waits until they are back in, and they get their
 **Can we play with different languages?** Yes, since 1.1.3.
 
 ## Changelog
+
+**v1.6.0** — every player must update; it does not play with 1.5.0, 1.5.1 or 1.5.2.
+- Everyone who comes back keeps their player number, team and heroes, also after the host's game restarted.
+- Somebody new never takes the place of a player who is away; the host can free a place in the Teams panel.
 
 **v1.5.2** — works with 1.5.0 and 1.5.1; best if everyone updates.
 - Joining works on PCs whose Windows user name or Documents folder has letters from another alphabet.

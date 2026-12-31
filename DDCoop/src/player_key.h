@@ -15,7 +15,11 @@ namespace ddc {
 //
 // The key says nothing about the person: it is made from a random number kept in ddcoop.ini
 // ([net] player_key), the PC's name (a mod folder copied to a friend is still two players) and
-// the host's salt (another host, or the same one tomorrow, sees another key).
-void MakePlayerKey(const uint8_t host_salt[32], uint8_t out[kPlayerKeyLen]);
+// the host's number (another host sees another key, so none can pass for this player somewhere
+// else). The host remembers it over its own restarts (player_places.h).
+void MakePlayerKey(const uint8_t* host_number, uint8_t* out);     // kPlayerKeyLen bytes each
+
+// Host: the same for every guest and every run, and nothing its own player_key could be told from.
+void HostNumber(uint8_t* out);
 
 } // namespace ddc

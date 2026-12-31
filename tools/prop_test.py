@@ -248,6 +248,22 @@ def trinket():
     expect(sum(p.values()) == sum(before.values()), "and out of it")
 
 
+def shovel():
+    """The Shipwreck in the first corridor to the west (coOP) costs one shovel, once, and every
+    party comes to stand at the same place behind it."""
+    x = t.subprocess.run([t.PY, os.path.join(t.HERE, "coop.py"), "session", "--three", "--teams", "HHH", "--no-shot",
+                          "--host-flags", "hero_ai=2,test_walk_speed=600", "--guest-flags", "hero_ai=2,test_walk_speed=600,test_lag_ms=0"],
+                         capture_output=True, text=True)
+    if "session ready" not in x.stdout:
+        raise SystemExit("no session")
+    do("host", "keydown d", "sleep 3000", "keyup d", "sleep 1000", "travel coOP", "sleep 1500",
+       "keydown d", "sleep 4000", "keyup d", "obstacle", "sleep 3500")
+    expect("obstacle -- pressed" in log("host"), "the host digs through the Shipwreck")
+    do("host", "keydown d", "sleep 900", "keyup d", "sleep 1500")
+    _, p = same("behind the wreck")
+    expect(p.get("shovel") == 1, "one shovel used: %s left" % p.get("shovel"))
+
+
 def mind(role):
     """Every hero's affliction or virtue, from this game's own save."""
     tree, out = t.dsave.load(os.path.join(t.save_dir(role), "persist.roster.json")), {}
@@ -282,7 +298,7 @@ if __name__ == "__main__":
         start(*{"trap": ("trap", "coNO", TRAP), "stash": ("stash", "coNO", "secret_stash"), "crate": ("crate", "coNO", "crate")}.get(sys.argv[-1], ()))
         sys.exit(0)
     try:
-        {"trapboth": trapboth, "lootopen": lootopen, "trinket": trinket, "afflict": afflict, "hostopen": hostopen, "mixed": mixed, "badasks": badasks, "loot": loot, "crate": crate, "pack": pack_item, "hand": hand, "item": item, "both": both, "gone": gone, "disarm": disarm}[which]()
+        {"shovel": shovel, "trapboth": trapboth, "lootopen": lootopen, "trinket": trinket, "afflict": afflict, "hostopen": hostopen, "mixed": mixed, "badasks": badasks, "loot": loot, "crate": crate, "pack": pack_item, "hand": hand, "item": item, "both": both, "gone": gone, "disarm": disarm}[which]()
         for role in ROLES:
             for pat in ("ACCESS_VIOLATION", "DESYNC @", "raised an exception", "STALL:"):
                 if pat in log(role):

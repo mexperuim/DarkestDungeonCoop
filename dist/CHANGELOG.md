@@ -1,5 +1,14 @@
 # DD Co-op changelog
 
+## 1.5.1 (2026-12-30)
+Works together with 1.5.0, but the host needs 1.5.1 for these fixes, so it is best if everyone updates.
+- **Fixed: over a very slow connection, the host's game could play a guest's hero by itself** at the start
+  of a fight, and the fights went out of step. It took a late "I'm in the fight" for "this player is gone".
+  A guest whose PC takes several seconds longer to enter a fight could cause it too.
+- **Fixed: a player who joined, came back or pressed FIX DESYNC between rooms could miss bonuses** the
+  heroes had just got, for example from a camping skill. The host's game now saves right before it sends
+  the campaign.
+
 ## 1.5.0 (2026-12-30)
 - **Every player needs this version** -- it will not connect to 1.4.0 or older.
 - **Guests take part outside fights, with their own heroes.**

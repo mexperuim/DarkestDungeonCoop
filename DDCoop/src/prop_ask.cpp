@@ -360,6 +360,14 @@ bool Hook(ptrdiff_t rva, Fn detour, Fn* orig, const char* what) {
 
 } // namespace
 
+bool DungeonStandsStill() {
+    __try {
+        const uintptr_t display = CurrentGameState() == 8 ? RaidDisplayPtr() : 0;
+        const uintptr_t raid = At<uintptr_t>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)), off::kGlobal_Raid);
+        return raid && display && Quiet(raid, display);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
 bool GuestsMayUseProps() {
     if (g_may < 0) g_may = DdcIniInt("coop", "guest_props", 1, IniPath()) != 0;
     return g_may == 1;

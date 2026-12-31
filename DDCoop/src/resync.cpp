@@ -13,6 +13,7 @@
 #include "coop_slots.h"
 #include "game_state.h"
 #include "join.h"
+#include "prop_ask.h"
 #include "log.h"
 #include "save_isolation.h"
 #include "net.h"
@@ -181,6 +182,8 @@ int PruneExtras(const char* src, const char* dst) {
 
 DirState g_last{};
 ULONGLONG g_stable_since = 0;
+bool g_save_first = false;        // a player joins between rooms: save before sending
+constexpr ptrdiff_t kSaveGame = 0x60D610;   // the engine's save (camp_probe.cpp)
 ULONGLONG g_party_moved_at = 0;   // FILETIME of the last rank change outside a fight
 bool g_waiting_noted = false;
 
@@ -362,6 +365,7 @@ void ResyncNowFor(uint8_t player, const char* why, bool after_next_save) {
     }
     g_pending = true;
     g_pending_reason = 3;
+    g_save_first = !later && !BattleIsLive() && CurrentGameState() == 8;
     g_armed_at = later ? NowFileTime() : 0;   // else any file qualifies, once the set is stable
     g_last = DirState{};
     g_stable_since = 0;
@@ -608,6 +612,26 @@ void WaitAndCopy() {
     // Counting files cannot tell this apart from a half-written save and must
     // not try: 15 files is complete in town and short in a dungeon. Only the
     // set is meaningful, so only the set is checked.
+    // SAVED NOW, not a room ago (2026-12-30). In the dungeon the save on disk is from the
+    // last tile or room: a buff from a camping skill, a curio or an item since then is not
+    // in it, and the player it is sent to never got it. So the game saves first -- its own
+    // save, which it also makes on every tile, at camp and after loot. The barrier holds the
+    // host already, and the checks below wait until the files are written.
+    if (g_save_first) {
+        g_save_first = false;
+        if (DungeonStandsStill()) {
+            bool ok = true;
+            __try {
+                reinterpret_cast<void (*)()>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + kSaveGame)();
+            } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+            Logf(ok ? "resync: the host's game saved first, so that everything up to now is in it"
+                    : "resync: the game's save raised an exception -- sending the last one");
+            g_last = DirState{};
+            return;
+        }
+        Logf("resync: something is open on the host's screen -- sending the save as it is");
+    }
+
     DirState now{};
     if (!ScanProfile(src, &now)) {
         WaitingFor(3, "the host's save folder holds no save files");

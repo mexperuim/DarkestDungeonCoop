@@ -372,6 +372,7 @@ bool WaitForRemoteAction(uint32_t actor_guid) {
     } blocked(actor_guid);
 
     const DWORD start = GetTickCount();
+    bool seen = false;
     for (;;) {
         NetPoll();
         // THE GAME IS STANDING STILL FOR A PLAYER WHO IS LOADING: this turn is not
@@ -415,6 +416,14 @@ bool WaitForRemoteAction(uint32_t actor_guid) {
             if (!slot || !SeatConnected(*slot)) {
                 Logf("gate: the player who commands guid=%u is no longer connected -- the "
                      "turn is decided here", actor_guid);
+                return false;
+            }
+            // Waited for because it might be on its way into this fight -- and it is not.
+            // (One that WAS in the fight is CheckRemoteWait's business below.)
+            seen = seen || SeatInBattle(*slot);
+            if (!seen && !SeatMayAnswer(*slot)) {
+                Logf("gate: the player who commands guid=%u is not coming into this fight -- "
+                     "the turn is decided here", actor_guid);
                 return false;
             }
         }

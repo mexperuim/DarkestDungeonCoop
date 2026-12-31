@@ -383,6 +383,21 @@ bool SeatInBattle(const ActorSlot& slot) {
     return PeerInBattle();
 }
 
+// AN OLD REPORT IS NOT AN ABSENCE (2026-12-30). A turn used to be played by the game's AI
+// unless its owner had already said "in a fight". Over a slow connection, or from a slow PC,
+// that word is still on its way when the first turn comes: the host played the guest's hero
+// itself, the guest's own move arrived later, and the fights had parted. The report only
+// proves the owner is not coming when it is the last word -- nothing in flight either way.
+bool SeatMayAnswer(const ActorSlot& slot) {
+    if (SeatInBattle(slot)) return true;
+    if (!SeatConnected(slot)) return false;
+    GameStateMsg r{};
+    uint8_t owner = kNetAllPlayers;
+    if (!SeatGameState(slot, &r, &owner)) return false;
+    if (!r.following || r.state != 8) return false;      // at its menu, or loading (the barrier's business)
+    return r.arriving || !NetLinkQuiet(owner == kNetAllPlayers ? 0 : owner);
+}
+
 bool SeatGameState(const ActorSlot& slot, GameStateMsg* out, uint8_t* owner) {
     const uint8_t seat = ActorSeat(slot);
     if (CurrentRole() == Role::Host && seat >= 1 && seat < kMaxPlayers) {

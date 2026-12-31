@@ -7,7 +7,7 @@
 <p align="center"><i>Ruin has come to our family... and this time, it brought friends.</i></p>
 
 <p align="center">
-DD Co-op v1.5.0 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
+DD Co-op v1.5.1 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
 <a href="https://www.nexusmods.com/darkestdungeon/mods/2282">Download on Nexus Mods</a> ·
 <a href="dist/CHANGELOG.md">Changelog</a> ·
 <a href="dist/README.md">Player guide</a> ·
@@ -256,6 +256,11 @@ When they reconnect, every game waits until they are back in, and they get their
 **Can we play with different languages?** Yes, since 1.1.3.
 
 ## Changelog
+
+**v1.5.1** — works with 1.5.0; the host needs it for these fixes.
+- Fixed: over a very slow connection, the host's game could play a guest's hero at the start of a fight.
+- Fixed: a player who joined or came back between rooms could miss bonuses the heroes had just got.
+- Fixed: a guest's item could end up on a curio the host had open.
 
 **v1.5.0** — every player needs this version.
 - Guests take part outside fights with their own heroes: camping skills, curios and scouted traps. The host can

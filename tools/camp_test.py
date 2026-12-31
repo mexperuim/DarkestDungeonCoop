@@ -61,10 +61,22 @@ def expect(ok, what):
         bad.append(what)
 
 
+def fights_same(what):
+    """The fight just over played out the same on every game (check_fight.py)."""
+    d = os.path.join(os.path.dirname(HERE), "research", "camp_test")
+    os.makedirs(d, exist_ok=True)
+    for r in ROLES:
+        open(os.path.join(d, r + ".log"), "w", encoding="utf-8").write(log(r))
+    for g in ROLES[1:]:
+        r = subprocess.run([PY, os.path.join(HERE, "check_fight.py"), os.path.join(d, "host.log"), os.path.join(d, g + ".log")],
+                           capture_output=True, text=True, errors="replace")
+        expect(bool(re.search(r"^PASS\s+the fight played out the same", r.stdout, re.M)), "%s: %s the same" % (what, g))
+
+
 def save_dir(role):
     if role == "host":
         return coop.profile_dir(coop.HOST_SLOT)
-    n, slot = {"guest": ("1", coop.GUEST_SLOT), "guest2": ("2", coop.GUEST2_SLOT)}[role]
+    n, slot = {"guest": ("1", coop.GUEST_SLOT), "guest2": ("2", coop.GUEST2_SLOT), "guest3": ("3", coop.GUEST3_SLOT)}[role]
     return os.path.join(coop.COOP_ROOT, "joined", n, "profile_%d" % slot)
 
 
@@ -92,10 +104,10 @@ def heroes(role):
     return out
 
 
-def start(guest_flags=""):
-    r = subprocess.run([PY, os.path.join(HERE, "coop.py"), "session", "--three", "--teams", "HHH", "--no-shot",
-                        "--seed", "before_campfire", "--host-flags", "hero_ai=2,test_walk_speed=600,test_item_outside=firewood",
-                        "--guest-flags", "hero_ai=2,test_walk_speed=600" + (guest_flags or ",test_lag_ms=0")], capture_output=True, text=True)
+def start(guest_flags="", host_flags="", players=3):
+    r = subprocess.run([PY, os.path.join(HERE, "coop.py"), "session", "--three" if players == 3 else "--four", "--teams", "H" * players, "--no-shot",
+                        "--seed", "before_campfire", "--host-flags", "hero_ai=2,test_walk_speed=600,test_item_outside=firewood" + (host_flags or ",test_lag_ms=0,test_ambush=0"),
+                        "--guest-flags", "hero_ai=2,test_walk_speed=600" + (guest_flags or ",test_lag_ms=0,test_ambush=0")], capture_output=True, text=True)
     if "session ready" not in r.stdout:
         raise SystemExit("no session:\n" + r.stdout[-400:])
     for g in ROLES[1:]:
@@ -152,16 +164,118 @@ def camp():
         do("host", "keydown d", "sleep 2500", "keyup d", "sleep 600", "travel coHI", "sleep 1500", "keydown d", "sleep 3500", "keyup d")
     if wait("host", "battle IGNITED", 20) and wait("host", "battle over", 240):
         time.sleep(4)
-        d = os.path.join(coop.DEV if hasattr(coop, "DEV") else os.path.dirname(HERE), "research", "camp_test")
-        os.makedirs(d, exist_ok=True)
-        for r in ROLES:
-            open(os.path.join(d, r + ".log"), "w", encoding="utf-8").write(log(r))
-        for g in ROLES[1:]:
-            r = subprocess.run([PY, os.path.join(HERE, "check_fight.py"), os.path.join(d, "host.log"), os.path.join(d, g + ".log")],
-                               capture_output=True, text=True, errors="replace")
-            expect(bool(re.search(r"^PASS\s+the fight played out the same", r.stdout, re.M)), "the first fight after the camp: %s the same" % g)
+        fights_same("the first fight after the camp")
     else:
         expect(False, "a fight after the camp")
+
+
+def ambush():
+    """Guests use camping skills, then the night brings an ambush: the same on every game."""
+    start(",test_lag_ms=0,test_ambush=1", ",test_lag_ms=0,test_ambush=1")
+    both_at_once()
+    time.sleep(6)
+    click("guest", SKILL[2], HERO["Dismas"])
+    time.sleep(6)
+    click("guest2", SKILL[2], HERO["Reynauld"])        # not Sanctuary (3): it prevents ambushes
+    expect(wait("host", r"camp: Player \d uses a camping skill", 10, 4), "four guest skills")
+    time.sleep(6)
+    rest()
+    expect(wait("host", "battle IGNITED", 40), "the night brings an ambush")
+    if bad:
+        return
+    for r in ROLES[1:]:
+        expect(wait(r, "battle IGNITED", 15), "%s: ambushed too" % r)
+    expect(wait("host", "battle over", 400), "the fight is over")
+    time.sleep(3)
+    fights_same("the ambush")
+
+
+def drop():
+    """A guest's game dies the moment it has asked. The others play on; it comes back in."""
+    start(host_flags=",test_lag_ms=1500,test_ambush=0")
+    click("guest", HERO["Painel"], SKILL[1], HERO["Reynauld"])
+    expect(wait("guest", "asked the host", 5), "the guest asked")
+    coop.kill_all("guest")
+    expect(wait("host", "Player 2 lost", 20), "the host sees it gone")
+    time.sleep(4)
+    print("        the host: " + (re.findall(r"camp: (Player 2.*)", log("host")) or ["the request never arrived"])[-1])
+    click("guest2", HERO["Espec"], SKILL[1], HERO["Dismas"])
+    expect(wait("host", r"camp: Player 3 uses a camping skill", 10), "the other guest's skill still works")
+    n = log("host").count("accepted") + log("host").count("gave the right password")
+    coop.launch("guest", coop.GUEST_SLOT, flags_override={"hero_ai": 2, "test_walk_speed": 600, "test_lag_ms": 0})
+    expect(wait("host", "gave the right password", 60, 3), "it connects again (%d before)" % n)
+    expect(wait("guest", r"IN THE RAID", 120), "it is back in the dungeon")
+    time.sleep(8)
+    print("        at the fire again: %s" % ("campfire screen OPENED" in log("guest")))
+    for _ in range(6):                    # spend what is left, so that Rest appears
+        if "the host is breaking camp" in log("guest2"):
+            break
+        click("host", HERO["Reynauld"], SKILL[1], HERO["Dismas"])
+        time.sleep(3)
+        click("host", HERO["Reynauld"], SKILL[2], REST)
+        time.sleep(3)
+        click("guest2", SKILL[3], HERO["Reynauld"])
+        time.sleep(4)
+        click("host", REST)
+    for r in ROLES:
+        expect(wait(r, r"campfire screen CLOSED", 60), "%s: the camp ended" % r)
+    time.sleep(6)
+    for r in ROLES:
+        do(r, "save", "sleep 1200")
+    h = {r: heroes(r) for r in ROLES}
+    expect(h["host"] == h["guest"] == h["guest2"] and len(h["host"]) == 4, "health, stress and buffs the same on every game")
+    if h["host"] != h["guest"] or h["host"] != h["guest2"]:
+        print("       ", h)
+
+
+def fightgone():
+    """No camp: a guest's game dies as a fight begins, before or on its hero's first turn. The
+    others must not stand waiting for it."""
+    fast = "hero_ai=2,test_walk_speed=600,test_lag_ms=0"
+    walk = subprocess.Popen([PY, os.path.join(HERE, "cove_walk.py"), "--three", "--teams", "HHH", "--no-shot",
+                             "--host-flags", fast, "--guest-flags", fast], stdout=subprocess.DEVNULL)
+    t0 = time.time()
+    while time.time() - t0 < 200 and not wait("host", "battle IGNITED", 2):
+        pass
+    coop.kill_all("guest")
+    expect(wait("host", "Player 2 lost", 20), "the guest is gone as the fight begins")
+    expect(wait("host", "battle over", 300) and wait("guest2", "battle over", 20), "the fight goes on without it, to the end")
+    print("        " + "; ".join(sorted(set(re.findall(r"gate: the player who[^\n]*", log("host"))))[:2]))
+    walk.kill()
+
+
+def four():
+    """Four players, one hero each; three guests act at the same moment."""
+    global ROLES
+    ROLES = ("host", "guest", "guest2", "guest3")
+    start(players=4)
+    owner = dict(re.findall(r"seats: unit guid=\d+ -> (Host|Player \d) \((\w+), party", log("host")))
+    print("        seats: %s" % owner)
+    who = {"guest": owner.get("Player 2"), "guest2": owner.get("Player 3"), "guest3": owner.get("Player 4")}
+    names = list(HERO)
+    together(*((g, HERO[n], SKILL[1], HERO[names[names.index(n) - 1]]) for g, n in who.items() if n))
+    expect(wait("host", r"camp: Player \d uses a camping skill", 12, 3), "three guests at the same moment: all done")
+    time.sleep(8)
+    for r in ROLES:
+        do(r, "save", "sleep 1200")
+    h = {r: heroes(r) for r in ROLES}
+    expect(all(h[r] == h["host"] for r in ROLES) and len(h["host"]) == 4, "health, stress and buffs the same on all four")
+    for _ in range(5):
+        if "breaking camp" in log("guest"):
+            break
+        for g, n in who.items():
+            click(g, HERO[n], SKILL[2], HERO[names[names.index(n) - 1]])
+        time.sleep(7)
+        click("host", REST)
+    for r in ROLES:
+        expect(wait(r, r"campfire screen CLOSED", 60), "%s: the camp ended" % r)
+    if not wait("host", "battle IGNITED", 6):
+        do("host", "keydown d", "sleep 2500", "keyup d", "sleep 600", "travel coHI", "sleep 1500", "keydown d", "sleep 3500", "keyup d")
+    if wait("host", "battle IGNITED", 20) and wait("host", "battle over", 300):
+        time.sleep(4)
+        fights_same("a fight with four players")
+    else:
+        expect(False, "a fight with four players")
 
 
 def late():
@@ -203,7 +317,7 @@ def off():
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "camp"
     try:
-        {"camp": camp, "late": late, "off": off, "first": first}[which]()
+        {"camp": camp, "late": late, "off": off, "first": first, "ambush": ambush, "drop": drop, "four": four, "fightgone": fightgone}[which]()
         for role in ROLES:
             for pat in ("ACCESS_VIOLATION", "DESYNC @", "raised an exception", "STALL:"):
                 expect(pat not in log(role), "%s: no %s" % (role, pat.strip(":@ "))) if pat in log(role) else None

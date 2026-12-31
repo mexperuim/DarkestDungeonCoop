@@ -281,6 +281,23 @@ bool HookOne(uintptr_t fn, void* detour, void** original, const char* what) {
 } // namespace
 
 void PollCamp() {
+#ifdef DDCOOP_DEV
+    // [diag] test_ambush=1, on every test game: the camp end (0x7721D0) rolls against
+    // ambush_camping_base_chance (rules.json, 0.33) plus the skills' effects; make it certain.
+    static int certain = -1;
+    if (certain < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        certain = GetPrivateProfileIntA("diag", "test_ambush", 0, ini) == 1;
+    }
+    float* chance = reinterpret_cast<float*>(g_base + 0x2ADD5EC);
+    if (certain && g_base && ReadCampPhase() > 0 && *chance > 0.3f && *chance < 0.4f) {
+        *chance = 1.0f;
+        Logf("camp: TEST -- the night's ambush is certain");
+    }
+#endif
     PollCampAsk(ReadCampPhase());
     // Guest: the host is camping, and the replay of its firewood here said this
     // game's campfire will not open by itself (camp check refused, or no firewood).

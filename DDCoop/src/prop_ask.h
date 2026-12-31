@@ -32,6 +32,9 @@ void OnPeerPropAsk(uint8_t from, const PropAskMsg& m);
 void OnPeerPropAnswer(const PropAnswerMsg& m);
 void OnPeerPropDone(const PropDoneMsg& m);
 
+// The dungeon screen is up with nothing open on it: no curio, trap, obstacle or loot under way.
+bool DungeonStandsStill();
+
 // Host's choice ([coop] guest_props, on by default).
 bool GuestsMayUseProps();
 void SetGuestsMayUseProps(bool on);

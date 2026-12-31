@@ -405,7 +405,7 @@ uintptr_t ControllerDetour(uintptr_t actor) {
         return actor;
     }
 
-    if (mine->controller == Controller::Remote && !SeatInBattle(*mine) &&
+    if (mine->controller == Controller::Remote && !SeatMayAnswer(*mine) &&
         !AnswerAlreadyWaiting(mine->guid)) {
         static bool said = false;
         if (!said) {
@@ -534,7 +534,7 @@ uintptr_t HeroControllerDetour(uintptr_t actor) {
 
     // Same reasoning as for monsters: a hero the other player decides can only
     // wait if that player is in a position to decide -- OR has already decided.
-    if (!SeatInBattle(*who) && !AnswerAlreadyWaiting(who->guid)) return answer;
+    if (!SeatMayAnswer(*who) && !AnswerAlreadyWaiting(who->guid)) return answer;
 
     if (!TurnAnswered(actor)) ClearParkedSkill(actor);
     HoldAutobattleDown();

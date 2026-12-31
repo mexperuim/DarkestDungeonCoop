@@ -276,7 +276,7 @@ void Serve(uintptr_t raid, uintptr_t display) {
     const uintptr_t prop = FindProp(raid, a.m.area, a.m.name, a.m.x);
     if (!prop) return Answer(a, kGone);
     if (!At<char>(prop, kProp_Clickable) || !At<char>(prop, kProp_Live)) return Answer(a, kSpent);
-    if ((At<int>(prop, kProp_Kind) == kTrap) != (a.m.use == kDisarm) || !ForGuests(prop)) return Answer(a, kSpent);
+    if (a.m.use > kDisarm || (At<int>(prop, kProp_Kind) == kTrap) != (a.m.use == kDisarm) || !ForGuests(prop)) return Answer(a, kSpent);
     if (!Reachable(raid, display, prop)) return Answer(a, kGone);
     if (a.m.use == kWithItem && !PartyHasItem(a.m.item_type, a.m.item_id)) return Answer(a, kNoItem);
 
@@ -360,6 +360,14 @@ bool Hook(ptrdiff_t rva, Fn detour, Fn* orig, const char* what) {
 
 } // namespace
 
+bool DungeonStandsStill() {
+    __try {
+        const uintptr_t display = CurrentGameState() == 8 ? RaidDisplayPtr() : 0;
+        const uintptr_t raid = At<uintptr_t>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)), off::kGlobal_Raid);
+        return raid && display && Quiet(raid, display);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
 bool GuestsMayUseProps() {
     if (g_may < 0) g_may = DdcIniInt("coop", "guest_props", 1, IniPath()) != 0;
     return g_may == 1;
@@ -424,6 +432,46 @@ bool CurioHasItem() {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
+#ifdef DDCOOP_DEV
+// [diag] test_bad_asks=1, one guest: requests no honest game sends. Each must be refused and
+// none may hurt the host.
+void SendBadAsks(uintptr_t raid) {
+    static int step = -1, frame = 0;
+    if (step < 0) step = DdcIniInt("diag", "test_bad_asks", 0, IniPath()) == 1 ? 0 : 99;
+    if (step > 8 || !InReach(raid, RaidDisplayPtr()) || ++frame % 20) return;   // one at a time
+    const uintptr_t prop = InReach(raid, RaidDisplayPtr());
+    unsigned others = 0;
+    for (int i = 0; i < PartySize(raid); ++i) if (!Mine(PartyHero(raid, i))) others = ActorGuid(PartyHero(raid, i));
+    PropAskMsg m{};
+    m.area = At<int>(At<uintptr_t>(raid, kRaid_Area), off::kArea_Index);
+    m.name = NameHash(prop);
+    m.x = At<float>(prop, kProp_X);
+    const unsigned me = ActorGuid(MyHero(raid));
+    struct { unsigned hero; int area; unsigned name; float x; uint8_t use; } bad[] = {
+        {99999, m.area, m.name, m.x, 0},          // no such hero
+        {others, m.area, m.name, m.x, 0},         // somebody else's
+        {me, 77777, m.name, m.x, 0},              // no such place
+        {me, m.area, 12345, m.x, 0},              // no such thing
+        {me, m.area, m.name, 1.0e30f, 0},         // nowhere
+        {me, m.area, m.name, m.x, 2},             // disarm a curio
+        {me, m.area, m.name, m.x, 1},             // with an item that does not exist
+        {me, m.area, m.name, m.x, 200},           // no such use
+    };
+    if (step < 8) {
+        const auto& b = bad[step];
+        m.id = 1000 + step; m.hero = b.hero; m.area = b.area; m.name = b.name; m.x = b.x; m.use = b.use;
+        m.item_type = m.item_id = 4242;
+        SendPropAsk(m);
+    } else {
+        CampAskMsg c{};
+        c.id = 1; c.performer = 99999; c.skill_id = 7; c.target = 99999;
+        SendCampAsk(c);
+        Logf("prop: TEST -- sent 8 bad requests and a camping skill away from any camp");
+    }
+    ++step;
+}
+#endif
+
 void PollPropAsk() {
     if (!g_prop_orig) return;
     const bool in_raid = CurrentGameState() == 8 && NetPeerConnected();
@@ -451,6 +499,9 @@ void PollPropAsk() {
         }
         if (CurrentRole() != Role::Guest) return;
         if (!raid || !display) { g_my_ask = 0; return; }
+#ifdef DDCOOP_DEV
+        SendBadAsks(raid);
+#endif
         // A guest's screen shows its own hero, not the one that leads: whose items and skills
         // it sees is whose it can use. Looking at the others stays possible while something is
         // in reach (heroes can be clicked then).

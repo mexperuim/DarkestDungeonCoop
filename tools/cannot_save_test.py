@@ -3,7 +3,7 @@
     python tools\\cannot_save_test.py            all four
     python tools\\cannot_save_test.py name       a Documents folder in letters outside the PC's code page
     python tools\\cannot_save_test.py folder     ... and the game itself in such a folder: settings, log, bug report
-    python tools\\cannot_save_test.py busy       another program holds a save file open, then lets go
+    python tools\\cannot_save_test.py busy       another program holds a save file open, then lets go (needs `name` before it)
     python tools\\cannot_save_test.py blocked    Windows refuses to write there, then allows it
 
 The guest gets a Documents folder of its own (DD_TEST_DOCUMENTS), so nobody's saves are touched.

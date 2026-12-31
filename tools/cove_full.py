@@ -105,7 +105,11 @@ def leg(corridor, room, since):
             do("obstacle", "sleep 2500")
         if not settle_fights(since):
             return "a fight did not end"
+        asked = count(HOST_LOG, r'would not allow "door".*display state 4', since)
         do("door", "sleep 2500")
+        if count(HOST_LOG, r'would not allow "door".*display state 4', since) > asked:
+            say("a question is open: the party's hunger -- it eats")
+            do("click 820 377", "sleep 2500")
         if not settle_fights(since):
             return "a fight did not end"
         if count(HOST_LOG, here, since) > before:

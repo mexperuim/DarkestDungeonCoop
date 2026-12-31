@@ -21,5 +21,6 @@ int CurrentGameState();
 // A readable name for a state value, for the overlay. Values were read live;
 // anything unrecognised prints as a number rather than a guess.
 const char* GameStateName(int state);
+const char* GameStateInWords(int state);   // for the panel: where a player is
 
 } // namespace ddc

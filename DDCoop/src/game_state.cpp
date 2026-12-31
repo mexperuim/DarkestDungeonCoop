@@ -281,6 +281,17 @@ void LogCampaignBeingLoaded() {
 
 const char* GameStateName(int state) { return GuessName(state); }
 
+const char* GameStateInWords(int state) {
+    if (state == 8) return "in the dungeon";
+    if (state == 19) return "in the Hamlet";
+    if (state == 20) return "setting out on an expedition";
+    if (state >= 9 && state <= 12) return "looking at the expedition's results";
+    if (state == 17 || state == 18) return "going home to the Hamlet";
+    if (state >= 13 && state <= 16) return "at the end of the campaign";
+    if (state >= 21 && state <= 24) return "in the main menu";
+    return "loading";
+}
+
 int CurrentGameState() {
     if (!g_base) return -1;
     int state = 0;

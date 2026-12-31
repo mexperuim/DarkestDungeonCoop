@@ -1206,9 +1206,8 @@ void DrawStatusPanel() {
                 ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "IN A BATTLE");
             } else {
                 ImGui::TextColored(ImVec4(0.7f, 0.85f, 1.0f, 1.0f), "%s",
-                                   GameStateName(peer.state));
+                                   GameStateInWords(peer.state));
             }
-            ImGui::TextDisabled("state %d", peer.state);
         } else if (connected) {
             ImGui::Separator();
             ImGui::TextDisabled("Host: waiting for its first report");

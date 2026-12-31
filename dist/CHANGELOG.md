@@ -1,5 +1,21 @@
 # DD Co-op changelog
 
+## 1.6.0 (2026-12-31)
+**Every player must update: this version does not play together with 1.5.0, 1.5.1 or 1.5.2.**
+- **Everyone keeps their place.** A player who comes back gets their own player number, team and heroes, in
+  whatever order you join, also after the host's game was closed or crashed. Heroes passed by hand stay
+  passed too.
+  - **Fixed:** when two players restarted at the same moment, they could come back as each other.
+  - **Fixed:** after a restart of the host's game, the guests were numbered in the order they joined.
+- **Somebody new never takes the place of a player who is only away.** The host sees who is away in the
+  panel under *Teams*, and presses **Free this place** if somebody is not coming back. If all places are
+  taken, the new player is told so.
+- **Fixed: a player whose connection died silently** (lost Wi-Fi, a PC switched off) had to wait until the
+  host's game noticed. They get their place back at once.
+- **Fixed: Player 8's team was not remembered** after a restart of the host's game.
+- To know a player again, the game keeps a random number in `ddcoop.ini`. It says nothing about you, and bug
+  reports leave it out, along with the names of the players.
+
 ## 1.5.2 (2026-12-31)
 Works together with 1.5.0 and 1.5.1, but each fix works on the PC that has it, so it is best if everyone updates.
 - **Fixed: a player could not join, and was told the disk was full or a DLC was missing when neither was

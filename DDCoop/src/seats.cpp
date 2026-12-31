@@ -26,7 +26,9 @@
 #include "controller.h"
 #include "game_state.h"
 #include "guid_map.h"
+#include "join.h"
 #include "log.h"
+#include "player_places.h"
 #include "sync_barrier.h"
 #include "trinket_sync.h"
 
@@ -60,6 +62,7 @@ Team g_want[kMaxPlayers] = {Team::Heroes,     Team::Heroes,     Team::Heroes,
                             Team::Heroes,     Team::Spectators, Team::Spectators,
                             Team::Spectators, Team::Spectators};
 bool g_dirty = false;          // host: changed since the last send
+bool g_kept_taken = false;     // host: the last run's owners were looked at (TakeKeptHeroSeats)
 bool g_by_hand = false;        // host: heroes passed in the panel -- no automatic re-split
 int g_split_key = -1;          // host: the hero players the automatic split was made for
 
@@ -218,8 +221,9 @@ bool HandOver(unsigned guid, uint8_t to, bool is_hero, const char* why, bool awa
 }
 
 // Host: the Heroes players the party is shared among -- connected now, or away
-// and expected back. A player seen for the first time starts a fresh deal among
-// whoever is connected then; a player dropping, or coming back, does not.
+// and expected back. A player seen for the first time starts a fresh deal; a player
+// dropping, or coming back, does not. One who is away stays until the host frees
+// their place (player_places.h).
 uint8_t g_known = 0x01;
 
 int HeroSharers(uint8_t* out) {
@@ -227,12 +231,62 @@ int HeroSharers(uint8_t* out) {
     for (uint8_t p = 0; p < kMaxPlayers; ++p) {
         if (PlayerPresent(p)) present |= static_cast<uint8_t>(1u << p);
     }
-    if (present & ~g_known) g_known = present;
+    g_known |= present;
+    for (uint8_t p = 1; p < kMaxPlayers; ++p) {
+        if (!PlayerPresent(p) && !PlaceKept(p)) g_known &= static_cast<uint8_t>(~(1u << p));
+    }
     int n = 0;
     for (uint8_t p = 0; p < kMaxPlayers; ++p) {
         if ((g_known & (1u << p)) && g_team[p] == Team::Heroes) out[n++] = p;
     }
     return n;
+}
+
+int SplitKey(const uint8_t* players, int np) {
+    int key = 0;
+    for (int i = 0; i < np; ++i) key = key * 5 + players[i] + 1;
+    return key;
+}
+
+// Host, over its own restart: whose each hero of this party is. One line in ddcoop.ini:
+// campaign slot, the players sharing the heroes (bits), passed by hand, then guid:player.
+void KeepHeroSeats(const uintptr_t* heroes, int n) {
+    char line[256];
+    int at = sprintf_s(line, "%d %u %d", CurrentCampaignSlot(), g_known, g_by_hand ? 1 : 0);
+    for (int i = 0; i < n; ++i) {
+        const Entry* e = Find(ActorGuid(heroes[i]));
+        if (e && e->home != kNoSeat) at = AppendF(line, sizeof(line), at, " %u:%u", e->guid, e->home);
+    }
+    KeepHeroes(line);
+}
+
+// The first party this game sees after its start. Taken over only if it is the same campaign
+// slot and every hero is in the line: any other party is dealt afresh.
+void TakeKeptHeroSeats(const uintptr_t* heroes, int n) {
+    char line[256] = {};
+    ReadKeptHeroes(line, sizeof(line));
+    int slot = -1, by_hand = 0, at = 0;
+    unsigned known = 0;
+    if (sscanf_s(line, "%d %u %d%n", &slot, &known, &by_hand, &at) != 3 || slot < 0 ||
+        slot != CurrentCampaignSlot()) return;
+    uint8_t home[4] = {kNoSeat, kNoSeat, kNoSeat, kNoSeat};
+    unsigned guid = 0, player = 0;
+    int used = 0;
+    for (const char* c = line + at; sscanf_s(c, " %u:%u%n", &guid, &player, &used) == 2; c += used) {
+        for (int i = 0; i < n; ++i) {
+            if (ActorGuid(heroes[i]) == guid && player < kMaxPlayers) home[i] = static_cast<uint8_t>(player);
+        }
+    }
+    for (int i = 0; i < n; ++i) if (home[i] == kNoSeat || Find(ActorGuid(heroes[i]))) return;
+    for (int i = 0; i < n && g_count < kMaxSeatUnits; ++i) {
+        g_units[g_count++] = Entry{ActorGuid(heroes[i]), kNoSeat, true, home[i]};
+    }
+    g_known |= static_cast<uint8_t>(known);
+    g_by_hand = by_hand != 0;
+    uint8_t players[kMaxPlayers] = {};
+    const int np = HeroSharers(players);
+    g_split_key = SplitKey(players, np);        // as dealt: not dealt again
+    Logf("seats: the heroes are whose they were before this game was started again");
 }
 
 // Host, outside fights: the party, split evenly among the Heroes team in party
@@ -241,11 +295,14 @@ void SeatParty() {
     uintptr_t heroes[4] = {};
     const int n = RaidPartyActors(heroes, 4);
     if (n == 0) return;
+    if (!g_kept_taken) {
+        g_kept_taken = true;
+        TakeKeptHeroSeats(heroes, n);
+    }
     uint8_t players[kMaxPlayers] = {};
     int np = HeroSharers(players);
     if (np == 0) { players[0] = 0; np = 1; }    // nobody on Heroes: the host keeps them
-    int key = 0;
-    for (int i = 0; i < np; ++i) key = key * 5 + players[i] + 1;
+    const int key = SplitKey(players, np);
     const bool resplit = !g_by_hand && key != g_split_key;
     for (int i = 0; i < n; ++i) {
         const unsigned guid = ActorGuid(heroes[i]);
@@ -546,6 +603,11 @@ void PollSeats() {
     ApplyWantedTeams();
     const int state = CurrentGameState();
     if ((state == 8 || state == 18 || state == 19) && !BattleIsLive()) SeatParty();
+    if (g_kept_taken) {            // in a fight too: a hero may be passed there
+        uintptr_t heroes[4] = {};
+        const int n = RaidPartyActors(heroes, 4);
+        if (n > 0) KeepHeroSeats(heroes, n);
+    }
 
     // DEVELOPER TEST ONLY ([diag] test_pass_unit=N): at decision N of each fight
     // the host passes the first of Player 2's heroes on, through the same call

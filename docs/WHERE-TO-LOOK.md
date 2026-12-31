@@ -18,7 +18,7 @@ listed once under its main job (the build checks that).
 | **the Hamlet** on every game | `hamlet_mirror`, `hamlet_cursors`, `guest_ui`, `drag_watch` | `embark`, `embark_behind`, `hamlet_ignored_click` |
 | **the Farmstead** | `wave_sync` | by hand (`--seed farmstead`) |
 | **joining, campaigns, saves** | `join`, `save_transfer`, `save_isolation`, `coop_slots`, `storage_mode`, `game_state`, `mod_check`, `dlc_check`, `utf8_files` | any session, `camp_test.py drop` |
-| **the network** | `net`, `net_auth`, `steam_link` | `steam_invite`, `invite_direct`, `lag300`, `prop_test.py badasks` |
+| **the network** | `net`, `net_auth`, `player_key`, `player_places`, `steam_link` | `steam_invite`, `invite_direct`, `lag300`, `prop_test.py badasks` |
 | **what a player may click** | `input_gate`, `append` | `item_not_mine`, `prop_test.py gone`, `camp_test.py off` |
 | **the co-op panel, notices, names, hero speech** | `overlay`, `player_names`, `hero_say`, `window_label`, `update_check` | look at it: `coop.py shot` |
 | **logs and bug reports** | `log`, `shared_log`, `bug_report`, `crashinfo` | `shared_logs` |

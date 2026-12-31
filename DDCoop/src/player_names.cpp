@@ -7,6 +7,7 @@
 
 #include "ini_gate.h"
 #include "net.h"
+#include "player_places.h"
 #include "seats.h"
 
 namespace ddc {
@@ -73,6 +74,7 @@ const char* DisplayName(uint8_t seat) {
     if (seat < kMaxPlayers) {
         if (seat == MyPlayer() && CurrentRole() != Role::None && g_mine[0]) return g_mine;
         if (seat != MyPlayer() && g_names[seat][0]) return g_names[seat];
+        if (CurrentRole() == Role::Host && PlaceName(seat)[0]) return PlaceName(seat);   // away
     }
     return PlayerName(seat);
 }
@@ -108,6 +110,7 @@ void NamesOnPlayerLeft(uint8_t player) {
 void OnPeerPlayerName(uint8_t player, const char* name) {
     if (CurrentRole() != Role::Host || player == 0 || player >= kMaxPlayers) return;
     Clean(name, g_names[player]);
+    NotePlaceName(player, g_names[player]);
     Broadcast();
 }
 

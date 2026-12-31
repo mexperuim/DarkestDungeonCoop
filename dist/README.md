@@ -1,4 +1,4 @@
-# Darkest Dungeon Co-op v1.5.2
+# Darkest Dungeon Co-op v1.6.0
 
 > Mostly tested as several windows on one PC. See *Known limits* and *If something
 > goes wrong* below — logs from every player are the most useful thing you can send.
@@ -120,7 +120,7 @@ you want co-op.
   never during it.
 - A player whose units are all dead watches until the next fight.
 - In a fight every unit carries its player's number at the left end of its health
-  bar: **P1** is the host, **P2-P8** the guests in the order they joined. Yours
+  bar: **P1** is the host, **P2-P8** the guests in the order they first joined. Yours
   are green. Monsters the game plays have no number.
 
 ### Connecting several PCs
@@ -210,6 +210,16 @@ reconnect, the host sends them the campaign as it stands, everyone's game waits
 until they are in — in the middle of a fight too, on the turn it had reached —
 and **they get their own heroes back**.
 
+Every player keeps their number, team and heroes until they are back, in whatever
+order you join, and also when the host's game was closed or crashed. Nobody new is
+given the place of a player who is away. If somebody is not coming back, the host
+opens the panel, *Teams*, and presses **Free this place** next to their name: the
+next new player gets it. When every place is kept, a new player sees **NO FREE
+PLACE** until the host frees one.
+
+The game knows a player by the mod's `ddcoop.ini` on their PC. After deleting that
+file or moving to another PC, you are a new player to the host.
+
 ## Good to know
 
 - **Versions:** every player needs the same DD Co-op version. If they differ,
@@ -251,9 +261,6 @@ and **they get their own heroes back**.
 - **Play between real PCs has not been tested yet** — everything so far ran as
   several windows on one PC. Please report how it goes.
 - **Changing teams by clicking the panel** is new and has had little testing.
-- If two players drop at the same time and come back in the other order, they
-  can come back as each other (Player 2 and Player 3 swapped), heroes included.
-  The host can pass the heroes back in the Teams panel.
 - Only tested on a few dungeons; boss fights haven't been played through.
 - **Fullscreen:** if you can see the mod's panel but can't click it, switch the
   game to windowed and send us your logs.

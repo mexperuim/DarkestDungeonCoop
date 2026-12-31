@@ -281,6 +281,9 @@ void Mask(std::string* s) {
         GetPrivateProfileStringA("net", key, "", pw, sizeof(pw), ini);
         if (pw[0]) ReplaceWord(s, pw, "<invite code>");
     }
+    // Nor what tells a host that this player is the same one as before.
+    GetPrivateProfileStringA("net", "player_key", "", pw, sizeof(pw), ini);
+    if (pw[0]) ReplaceWord(s, pw, "<player key>");
     SecureZeroMemory(pw, sizeof(pw));
     MaskIps(s);
     MaskIpv6(s);
@@ -342,11 +345,27 @@ bool WriteZip(const char* path, std::vector<Entry>& files) {
     return ok && wrote == z.size();
 }
 
+// Who has played here ([players]) and what the player calls themselves are nobody else's business.
+void DropPlayers(std::string* s) {
+    std::string out;
+    bool players = false;
+    for (size_t at = 0; at < s->size();) {
+        size_t end = s->find('\n', at);
+        end = end == std::string::npos ? s->size() : end + 1;
+        const std::string line = s->substr(at, end - at);
+        if (line[0] == '[') players = _strnicmp(line.c_str(), "[players]", 9) == 0;
+        if (!players && _strnicmp(line.c_str(), "player_name", 11) != 0) out += line;
+        at = end;
+    }
+    *s = out;
+}
+
 void AddFile(std::vector<Entry>* files, const char* dir, const char* leaf) {
     char path[MAX_PATH];
     sprintf_s(path, "%s%s", dir, leaf);
     Entry e;
     if (!ReadShared(path, &e.data)) return;
+    if (!strcmp(leaf, "ddcoop.ini")) DropPlayers(&e.data);
     Mask(&e.data);
     e.name = leaf;
     files->push_back(std::move(e));

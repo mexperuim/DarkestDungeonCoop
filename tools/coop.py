@@ -23,6 +23,7 @@ The dev switches this turns on ([diag] screenshot, remote_input) are test-only
 and never appear in a release -- make_release.py writes the shipped ini itself.
 """
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -107,6 +108,22 @@ def ini_set(install, section, **pairs):
     args = [sys.executable, os.path.join(os.path.dirname(__file__), "ini_set.py"),
             ini, section] + ["%s=%s" % kv for kv in pairs.items()]
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
+
+
+def kept_players(role="host", **pairs):
+    """The host's [players] lines (player_places.h) as a dict; with arguments, they are replaced
+    by exactly these. Only while that game is closed."""
+    ini = os.path.join(win64(install_for(role)), "ddcoop.ini")
+    text = open(ini, encoding="utf-8", errors="replace").read()
+    m = re.search(r"^\[players\]\n(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    now = dict(l.split("=", 1) for l in (m.group(1) if m else "").splitlines() if "=" in l)
+    if pairs:
+        pairs = {k: v for k, v in pairs.items() if v is not None}
+        rest = (text[:m.start()] + text[m.end():] if m else text).rstrip() + "\n"
+        if pairs:
+            rest += "\n[players]\n" + "".join("%s=%s\n" % kv for kv in pairs.items())
+        open(ini, "w", encoding="utf-8").write(rest)
+    return now
 
 
 def profile_dir(n):
@@ -637,6 +654,7 @@ def main(argv):
             raise SystemExit("the scratch slots must differ from the master")
 
         kill_all()
+        kept_players(clear=None)         # nobody has a place: the guests are numbered as they are started
         # --seed <name>: start from Documents\Darkest\DDCoop\savepoints\<name> instead
         # of the Cove seed -- "hamlet" stands in the Hamlet with 50000 gold and 300 of
         # each heirloom (made 2026-10-22 for the Hamlet mirror tests).

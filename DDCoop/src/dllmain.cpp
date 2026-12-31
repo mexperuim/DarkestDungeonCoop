@@ -342,7 +342,7 @@ DWORD WINAPI InitThread(LPVOID) {
                             IniInt("ui", "skillbar_y", 40));
     {
         // The host's last team layout (seats.h).
-        char ini[MAX_PATH] = {}, teams[8] = {}, monsters[16] = {};
+        char ini[MAX_PATH] = {}, teams[16] = {}, monsters[16] = {};
         GameDirFile(ini, sizeof(ini), "ddcoop.ini");
         DdcIniStr("coop", "teams", "", teams, sizeof(teams), ini);
         DdcIniStr("coop", "monsters", "", monsters, sizeof(monsters), ini);

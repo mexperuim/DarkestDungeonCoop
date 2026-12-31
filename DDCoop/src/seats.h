@@ -75,6 +75,9 @@ uint8_t SeatOfWireGuid(unsigned wire_guid);
 // in the fight" let the host wait on a guest that had left it.
 bool SeatConnected(const ActorSlot& slot);
 bool SeatInBattle(const ActorSlot& slot);
+// In the fight, or possibly on its way into it: its turns are waited for. False only when
+// that is ruled out (then the turn is decided here).
+bool SeatMayAnswer(const ActorSlot& slot);
 // What that owner last said about its game (which fight action it is on), and who
 // it is -- *owner is a player number on the host, kNetAllPlayers on a guest, which
 // only ever hears the host. With several guests, "the first guest's state" said

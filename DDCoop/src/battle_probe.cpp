@@ -570,7 +570,7 @@ uintptr_t Detour(uintptr_t battle) {
         // through this gate as through the claim.
         // A monster with nothing usable passes on BOTH machines through the AI
         // (see MonsterHasUsableSkill), so there is no decision to wait for.
-        if (slot && slot->controller == Controller::Remote && SeatInBattle(*slot) &&
+        if (slot && slot->controller == Controller::Remote && SeatMayAnswer(*slot) &&
             MonsterHasUsableSkill(battle, actor)) {
             SetExpectedSeq(static_cast<uint32_t>(g_doattack_calls + 1));
             WaitForRemoteAction(guid);
@@ -1487,7 +1487,7 @@ uintptr_t AutoSelectDetour(uintptr_t battle, char flag) {
     if (g_gate_ms > 0 && aguid) {
         const ActorSlot* slot = (g_controllers.count() > 0)
             ? g_controllers.ByActor(actor) : nullptr;
-        if (slot && slot->controller == Controller::Remote && SeatInBattle(*slot)) {
+        if (slot && slot->controller == Controller::Remote && SeatMayAnswer(*slot)) {
             SetExpectedSeq(static_cast<uint32_t>(g_doattack_calls + 1));
             WaitForRemoteAction(aguid);
         }
@@ -3066,7 +3066,7 @@ uint8_t CurrentTurnReport() {
     if (!cur->is_hero && !MonsterHasUsableSkill(battle, cur->actor)) return kTurnBusy;
     if (cur->controller == Controller::Local) return kTurnDeciding;
     if (cur->controller != Controller::Remote) return kTurnBusy;          // the game's AI
-    if (!SeatInBattle(*cur)) return kTurnBusy;      // nobody to wait for: decided here
+    if (!SeatMayAnswer(*cur)) return kTurnBusy;      // nobody to wait for: decided here
     return RemoteDecisionInHand(cur->guid) ? kTurnBusy : kTurnWaiting;
 }
 

@@ -314,12 +314,26 @@ TESTS = [
                  ("guest2", r"hamlet: the host's Embark gave this game a warning|Embark warning .* was not shown")],
          budget=180),
 ]
+
+# A slow connection: every message each game sends waits this long (one way), a little
+# unevenly. Real internet play is 20-150 ms; the long ones make rare orders of events common.
+for _ms in (300, 1000, 2000, 4000):
+    _lag = "test_lag_ms=%d,test_jitter_ms=%d" % (_ms, _ms // 4)
+    TESTS.append(Test("lag%d" % _ms, "a fight where every message takes %.1f s; it plays the same on every game" % (_ms / 1000),
+                      start="fight", teams="HHH", host=_lag, guests=_lag,
+                      passes=[("host", r"battle over"), ("guest", r"battle over"), ("guest2", r"battle over")],
+                      budget=900, post=check_fight_logs))
+    TESTS.append(Test("glag%d" % _ms, "the same, but only the guests' messages are slow",
+                      start="fight", teams="HHH", host="test_lag_ms=0,test_jitter_ms=0", guests=_lag,
+                      passes=[("host", r"battle over"), ("guest", r"battle over"), ("guest2", r"battle over")],
+                      budget=900, post=check_fight_logs))
 GROUPS = {
     "smoke": ["inv_host", "fight"],
     "inventory": ["inv_host", "inv_guest", "item_outside"],
     "security": ["foreign_move", "steam_invite", "invite_direct"],
     "setups": ["deathsdoor", "stress95"],
-    "regress": [t.name for t in TESTS],
+    "lag": ["lag300", "lag1000", "lag2000", "lag4000"],
+    "regress": [t.name for t in TESTS if "lag" not in t.name],
 }
 
 DEV_INSTALLS = ["DarkestDungeon", "DarkestDungeon2"] + ["DarkestDungeon%d" % i for i in range(3, 9)]

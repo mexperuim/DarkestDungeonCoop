@@ -16,7 +16,6 @@
 #include "log.h"
 #include "net.h"
 #include "save_isolation.h"
-#include "utf8_files.h"   // last: every path here is UTF-8
 
 namespace ddc {
 namespace {

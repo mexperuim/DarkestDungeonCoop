@@ -32,29 +32,23 @@ int Ini(const char* key, int fallback) {
 //
 // No guest slot: the guest picks its own co-op slot when the host's save
 // arrives, and restarts once if its menu has not seen that slot yet.
-std::string GuestEnvironment() {
-    std::string block;
-    LPCH env = GetEnvironmentStringsA();
-    if (env) {
-        for (const char* p = env; *p; p += strlen(p) + 1) {
-            if (_strnicmp(p, "DD_COOP_", 8) == 0) continue;
-            block.append(p);
-            block.push_back('\0');
+std::wstring GuestEnvironment() {
+    std::wstring block;
+    if (LPWCH env = GetEnvironmentStringsW()) {
+        for (const wchar_t* p = env; *p; p += wcslen(p) + 1) {
+            if (_wcsnicmp(p, L"DD_COOP_", 8) != 0) block.append(p, wcslen(p) + 1);
         }
-        FreeEnvironmentStringsA(env);
+        FreeEnvironmentStringsW(env);
     }
     char v[64] = {};
-    const auto add = [&block](const char* k, const char* val) {
-        block.append(k);
-        block.push_back('=');
-        block.append(val);
-        block.push_back('\0');
+    const auto add = [&block](const char* key, const char* val) {
+        block += u8::Wide(key) + L'=' + u8::Wide(val) + L'\0';
     };
     add("DD_COOP_ROLE", "guest");
     add("DD_COOP_JOIN_MODE", "1");
     sprintf_s(v, sizeof(v), "%d", g_host_profile);
     add("DD_COOP_HOST_PROFILE", v);
-    block.push_back('\0');
+    block.push_back(L'\0');
     return block;
 }
 
@@ -67,17 +61,12 @@ DWORD WINAPI GuestThread(LPVOID) {
     sprintf_s(cmd, sizeof(cmd),
               "\"%s\" -size %d %d -skipfeflowintro -skiptutorial -enable_autobattle",
               g_exe, g_width, g_height);
-    std::string env = GuestEnvironment();
+    const std::wstring env = GuestEnvironment();
 
-    STARTUPINFOA si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    const BOOL ok = CreateProcessA(g_exe, cmd, nullptr, nullptr, FALSE, 0,
-                                   env.data(), g_game_dir, &si, &pi);
-    if (ok) {
-        Logf("autolaunch: started the guest window (pid %lu)", pi.dwProcessId);
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
+    DWORD pid = 0;
+    if (u8::StartProgram(u8::Wide(g_exe).c_str(), u8::Wide(cmd).c_str(), env.data(),
+                         u8::Wide(g_game_dir).c_str(), &pid)) {
+        Logf("autolaunch: started the guest window (pid %lu)", pid);
     } else {
         Logf("autolaunch: could not start the guest window (error %lu) -- "
              "the host keeps running on its own", GetLastError());

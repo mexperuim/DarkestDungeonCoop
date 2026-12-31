@@ -16,7 +16,6 @@
 #include "log.h"
 #include "movement.h"
 #include "save_isolation.h"
-#include "utf8_files.h"   // last: every path here is UTF-8
 
 namespace ddc {
 namespace {
@@ -972,30 +971,23 @@ bool RestartGame(const char* why, int tag) {
     }
     SetEnvironmentVariableA("DD_COOP_RESTARTED_FOR", mine);
 
-    char exe[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, exe, sizeof(exe));
-    std::string cmd = GetCommandLineA();
+    wchar_t exe[MAX_PATH] = {}, cwd[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    GetCurrentDirectoryW(MAX_PATH, cwd);
+    std::wstring cmd = GetCommandLineW();
     // WITHOUT THE INTRO. The restarted game opens on the front end's intro, and a
     // joining guest's input is held at the menu (input_gate: the join drives it), so
     // nobody could click the intro away (2026-10-25, release hand test). The game's
     // own option skips it -- the test harness has always launched with it.
-    if (cmd.find("-skipfeflowintro") == std::string::npos) cmd += " -skipfeflowintro";
-    std::vector<char> cmdbuf(cmd.begin(), cmd.end());
-    cmdbuf.push_back('\0');
-    char cwd[MAX_PATH] = {};
-    GetCurrentDirectoryA(sizeof(cwd), cwd);
-    STARTUPINFOA si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessA(exe, cmdbuf.data(), nullptr, nullptr, FALSE, 0, nullptr, cwd, &si, &pi)) {
+    if (cmd.find(L"-skipfeflowintro") == std::wstring::npos) cmd += L" -skipfeflowintro";
+    DWORD pid = 0;
+    if (!u8::StartProgram(exe, cmd.c_str(), nullptr, cwd, &pid)) {
         Logf("restart: could not start the game again (error %lu) -- restart it by hand",
              GetLastError());
         return false;
     }
     Logf("restart: %s -- restarting once so the menu can see it (new pid %lu)", why,
-         pi.dwProcessId);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
+         pid);
     CrashInfoCleanExit();
     LogClose();
     TerminateProcess(GetCurrentProcess(), 0);

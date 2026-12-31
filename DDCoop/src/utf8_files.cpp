@@ -1,7 +1,7 @@
 // utf8_files.cpp -- see utf8_files.h.
 
-#define DDC_U8_NAMES_ONLY
-#include "utf8_files.h"
+
+#include <vector>
 
 #include "iat.h"
 
@@ -75,6 +75,27 @@ DWORD IniRead(const char* section, const char* key, const char* fallback, char* 
 BOOL IniWrite(const char* section, const char* key, const char* value, const char* file) {
     return WritePrivateProfileStringW(FromAcp(section).c_str(), key ? FromAcp(key).c_str() : nullptr,
                                       value ? FromAcp(value).c_str() : nullptr, Wide(file).c_str());
+}
+
+UINT IniInt(const char* section, const char* key, INT fallback, const char* file) {
+    return GetPrivateProfileIntW(FromAcp(section).c_str(), FromAcp(key).c_str(), fallback,
+                                 Wide(file).c_str());
+}
+
+bool StartProgram(const wchar_t* exe, const wchar_t* command, const wchar_t* env, const wchar_t* dir,
+                  DWORD* pid) {
+    std::vector<wchar_t> cmd(command, command + wcslen(command) + 1);   // Windows may write to it
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exe, cmd.data(), nullptr, nullptr, FALSE,
+                        env ? CREATE_UNICODE_ENVIRONMENT : 0, const_cast<wchar_t*>(env), dir, &si, &pi)) {
+        return false;
+    }
+    if (pid) *pid = pi.dwProcessId;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
 }
 
 }  // namespace ddc::u8

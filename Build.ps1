@@ -120,7 +120,7 @@ if (Test-Path $mh) {
 
 $cl = @(
     '/nologo', '/std:c++17', '/EHsc', '/W4', '/GS-', '/permissive-'
-    '/DWIN32_LEAN_AND_MEAN', '/D_CRT_SECURE_NO_WARNINGS'
+    '/DWIN32_LEAN_AND_MEAN', '/D_CRT_SECURE_NO_WARNINGS', '/D_CRT_RAND_S'
     ('/I"' + (Join-Path $mh 'include') + '"')
 )
 # ImGui and the SDL2 headers its backend needs. /W4 is kept for our own code but
@@ -133,6 +133,8 @@ if (Test-Path $imgui) {
              ('/I"' + (Join-Path $sdl 'include') + '"'),
              '/wd4100', '/wd4127', '/wd4996', '/wd4244', '/wd4267')
 }
+# Every path in Unicode, in every file (see the header).
+$cl += ('/FI"' + (Join-Path $src 'utf8_files.h') + '"')
 if ($Dev) { $cl += '/DDDCOOP_DEV' }
 if ($Config -eq 'Release') { $cl += @('/O2', '/DNDEBUG', '/MT') }
 else { $cl += @('/Od', '/Zi', '/MTd', '/D_DEBUG') }

@@ -7,6 +7,7 @@ Works together with 1.5.0 and 1.5.1, but each fix works on the PC that has it, s
   the host under "missing DLC".
   - It happened every time if the Windows user name or the Documents folder has letters the PC's own
     language setting doesn't cover, for example Cyrillic or Chinese on an English Windows. That works now.
+    The same goes for the folder the game is in: there, the settings, the log and the bug report failed too.
   - For any other reason, the message now says what Windows answered and what to do, for example to allow
     Darkest.exe in Windows' ransomware protection. The disk is only blamed if it really is full.
   - The host's message now names the player, and goes away when they are in or have left. The host no longer

@@ -361,6 +361,11 @@ def launch(role, slot, extra=None, flags_override=None):
     if lang:
         argv += ["-start_language", lang]
 
+    # DD_TEST_FOLDER_<ROLE>: a link to that install under another name; the game starts through it.
+    link = os.environ.get("DD_TEST_FOLDER_" + role.upper())
+    if link:
+        argv[0] = os.path.join(win64(link), "Darkest.exe")
+
     env = dict(os.environ)
     # DD_TEST_DOCUMENTS_<ROLE>: that game's Documents folder (a player's PC with another name).
     docs = env.pop("DD_TEST_DOCUMENTS_" + role.upper(), None)

@@ -23,8 +23,6 @@
 #include "seats.h"
 #include "shared_log.h"
 #include "version.h"
-#define DDC_U8_NAMES_ONLY
-#include "utf8_files.h"
 
 namespace ddc {
 namespace {

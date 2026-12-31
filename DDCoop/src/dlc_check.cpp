@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "log.h"
-#include "utf8_files.h"   // last: every path here is UTF-8
 
 namespace ddc {
 namespace {

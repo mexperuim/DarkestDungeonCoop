@@ -12,8 +12,6 @@
 #include "save_transfer.h"
 #include "ini_gate.h"
 #include "tile_fight.h"
-#define DDC_U8_NAMES_ONLY
-#include "utf8_files.h"
 #include "trinket_sync.h"
 #include "effect_sync.h"
 #include "item_sync.h"

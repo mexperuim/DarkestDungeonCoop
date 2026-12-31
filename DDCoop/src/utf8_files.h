@@ -1,18 +1,26 @@
 #pragma once
+#ifdef __cplusplus
 
-// FILES UNDER THE PLAYER'S DOCUMENTS FOLDER, WHATEVER THE FOLDER IS CALLED.
+// FILES AND FOLDERS, WHATEVER THEY ARE CALLED: Documents, and the game's own folder.
+//
+// Build.ps1 puts this file in front of every source file (/FI), so nobody has to remember it.
 //
 // Windows' "A" functions use the PC's own code page. A user name with letters outside it (a
 // Cyrillic or Chinese name on an English Windows, a Polish one on a German Windows) comes back
 // with question marks, and no file can be made under such a path. The game asks in Unicode, so
 // it works there; the mod has to as well.
 //
-// In a file that includes this LAST, every path is UTF-8 and the names below are these
-// functions. A path that is not valid UTF-8 (one another module built with an "A" function) is
+// Every path in the mod is UTF-8, and the names below are these functions. A path that is not valid UTF-8 (one another module built with an "A" function) is
 // read in the PC's code page.
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>   // before windows.h, for the files that need it
 #include <windows.h>
 #include <shlobj.h>
+#include <shellapi.h>
+#include <share.h>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -91,6 +99,29 @@ inline errno_t FOpen(FILE** f, const char* p, const char* mode) {
     return _wfopen_s(f, Wide(p).c_str(), Wide(mode).c_str());
 }
 
+inline FILE* FSOpen(const char* p, const char* mode, int share) {
+    return _wfsopen(Wide(p).c_str(), Wide(mode).c_str(), share);
+}
+// 0 and "" when it does not fit.
+inline DWORD GetModuleFileName_(HMODULE m, char* out, DWORD cap) {
+    wchar_t w[MAX_PATH] = {};
+    const DWORD n = GetModuleFileNameW(m, w, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH || !Narrow(w, out, cap)) {
+        if (out && cap) out[0] = '\0';
+        return 0;
+    }
+    return static_cast<DWORD>(strlen(out));
+}
+inline HINSTANCE ShellExecute_(HWND h, const char* verb, const char* file, const char* args,
+                               const char* dir, INT show) {
+    return ShellExecuteW(h, verb ? Wide(verb).c_str() : nullptr, Wide(file).c_str(),
+                         args ? Wide(args).c_str() : nullptr, dir ? Wide(dir).c_str() : nullptr, show);
+}
+
+// Start a program. env: a Unicode environment block, or null for this process's own.
+bool StartProgram(const wchar_t* exe, const wchar_t* command, const wchar_t* env, const wchar_t* dir,
+                  DWORD* pid);
+
 #ifdef DDCOOP_DEV
 void TestDocumentsForTheGame();   // DD_TEST_DOCUMENTS: the game gets that folder too (DllMain)
 #endif
@@ -104,11 +135,10 @@ bool DocumentsFolder(char* out, size_t cap);
 DWORD IniRead(const char* section, const char* key, const char* fallback, char* out, DWORD cap,
               const char* file);
 BOOL IniWrite(const char* section, const char* key, const char* value, const char* file);
+UINT IniInt(const char* section, const char* key, INT fallback, const char* file);
 
 }  // namespace ddc::u8
 
-// Only for files whose every path is one of these: bug_report.cpp calls u8:: by name.
-#ifndef DDC_U8_NAMES_ONLY
 #define CreateFileA ::ddc::u8::CreateFile_
 #define DeleteFileA ::ddc::u8::DeleteFile_
 #define CreateDirectoryA ::ddc::u8::CreateDirectory_
@@ -121,4 +151,11 @@ BOOL IniWrite(const char* section, const char* key, const char* value, const cha
 #define FindFirstFileA ::ddc::u8::FindFirstFile_
 #define FindNextFileA ::ddc::u8::FindNextFile_
 #define fopen_s ::ddc::u8::FOpen
-#endif
+#define _fsopen ::ddc::u8::FSOpen
+#define GetModuleFileNameA ::ddc::u8::GetModuleFileName_
+#define ShellExecuteA ::ddc::u8::ShellExecute_
+#define GetPrivateProfileStringA ::ddc::u8::IniRead
+#define GetPrivateProfileIntA ::ddc::u8::IniInt
+#define WritePrivateProfileStringA ::ddc::u8::IniWrite
+
+#endif  // __cplusplus

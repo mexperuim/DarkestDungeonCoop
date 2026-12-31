@@ -13,28 +13,12 @@
 #include "resolve.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
-constexpr ptrdiff_t kSwapTrinket     = 0x5D3590;   // Hero::SwapTrinket(hero, old_id, new_id)
-constexpr ptrdiff_t kHero_ItemsBegin = 0x1288;     // Hero+0x1280 inventory's item vector
-constexpr ptrdiff_t kHero_ItemsEnd   = 0x1290;
-constexpr ptrdiff_t kItem_Stride     = 0x5A8;
-constexpr ptrdiff_t kItem_Type       = 0x04;       // char[64], "trinket"
-constexpr ptrdiff_t kItem_Name       = 0x48;       // char[64]
-constexpr ptrdiff_t kItem_Id         = 0x88;       // hash of the name: the trinket id
-constexpr ptrdiff_t kRaid_PartyBegin = 0x08;
-constexpr ptrdiff_t kRaid_PartyEnd   = 0x10;
-constexpr ptrdiff_t kHero_Stress     = 0x12FC;   // float, saved as "m_Stress"
 // Mental state. Recovered from the engine's own asserts, which name
 // Actor::SetPendingAffliction / SetPendingVirtue and the fields they guard.
-constexpr ptrdiff_t kHero_Trait             = 0x124C;
-constexpr ptrdiff_t kHero_Affliction        = 0x1250;   // m_AfflictionTypeId
-constexpr ptrdiff_t kHero_Virtue            = 0x1254;   // m_VirtueTypeId
-constexpr ptrdiff_t kHero_PendingAffliction = 0x1258;
-constexpr ptrdiff_t kHero_PendingVirtue     = 0x125C;
-constexpr ptrdiff_t kItem_TypeHash   = 0x44;
 // The trinket type hash Hero::SwapTrinket matches Item+0x44 against.
-constexpr ptrdiff_t kGlobal_TrinketTypeHash = 0x2A6F868;
 
 using SwapFn = char (*)(uintptr_t hero, int old_id, int new_id);
 
@@ -49,12 +33,7 @@ using SwapFn = char (*)(uintptr_t hero, int old_id, int new_id);
 // it: empty the record in place, let the inventory recount and settle, then
 // recompute the actor's buffs. Nothing here builds an engine object by hand --
 // Item::Clear owns that work, including releasing the list the record holds.
-constexpr ptrdiff_t kItemClear          = 0x5DE910;   // Item::Clear(item)
-constexpr ptrdiff_t kInventorySettle    = 0x5E1830;   // recount + merge + notify
-constexpr ptrdiff_t kUpdateTrinketBuffs = 0x481A40;   // Actor::UpdateTrinketBuffs
 // NOT 0x483B70: the leaked name table says that, this build calls 0x481A40.
-constexpr ptrdiff_t kHero_Inventory     = 0x1280;
-constexpr ptrdiff_t kItem_Amount        = 0x00;       // <= 0 means an empty slot
 
 using ItemClearFn  = void (*)(uintptr_t item);
 using SettleFn     = void (*)(uintptr_t inventory);

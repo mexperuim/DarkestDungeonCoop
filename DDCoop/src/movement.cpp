@@ -19,6 +19,7 @@
 #include "net.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 bool g_enabled = false;
@@ -89,14 +90,10 @@ int IndexOfArea(uintptr_t area) {
     return -1;
 }
 
-constexpr ptrdiff_t kRaid_PartyPos = 0x294;   // float; saved as "areatile"
-constexpr ptrdiff_t kRaid_Torch    = 0x5F14;  // float; saved as "torchlight"
-constexpr ptrdiff_t kHero_PosX     = 0xA64;   // a hero figure's walking x
 // The x the figure is DRAWN at, and the one that wins: on the guest a write to
 // +0xA64 alone was back at the old value next frame (measured 2026-09-13; on the
 // host the two are always equal). Battle rank placement (FUN_1405a3660) writes or
 // tweens this field directly, so writing it is what the engine itself does.
-constexpr ptrdiff_t kHero_DrawX    = 0x48;
 
 // THE HERO'S MOVER (decomp\addr_1404788e0.txt, 2026-10-09). Hero+0xA64 is the
 // start of a small steering record, floats unless noted:
@@ -112,16 +109,10 @@ constexpr ptrdiff_t kHero_DrawX    = 0x48;
 // +0x48, and switches the figure between standing and WALKING on whether the
 // velocity is zero -- so a hero that is moved by its mover animates; one whose x is
 // written does not.
-constexpr ptrdiff_t kHero_VelX       = 0xA7C;
-constexpr ptrdiff_t kHero_Force      = 0xA88;
-constexpr ptrdiff_t kHero_KeepFacing = 0xABC;
-constexpr ptrdiff_t kHero_MoveMode   = 0xAC0;
-constexpr ptrdiff_t kActorUpdateMovement = 0x47D770;  // (Actor*, float dt)
 // The engine's steering step: push `mover` toward `target`, matching the speed of
 // whatever it follows, and stop pushing inside `stop`. RaidDisplay's exploring
 // update (rva 0x7657A0) calls it every frame to make heroes 2-4 trail the hero in
 // front; the guest uses it to make each hero trail the host's copy of itself.
-constexpr ptrdiff_t kMoverSeek = 0x35F420;  // (float* mover, float* target, float* lead_vel, float stop)
 
 // The party's hero actors, in the raid's order (Raid+0x08..+0x10).
 int PartyHeroes(uintptr_t raid, uintptr_t* out, int cap) {
@@ -797,7 +788,6 @@ void OnPeerPartyPos(int index, float pos, float torch) {
 // host, and with identical dice Dismas's riposte rolled 4-8 on the host and 4-7
 // on the guest; a Plague Grenade killed on one machine only, and the fight
 // parted (2026-09-13, app.log draw diff).
-constexpr ptrdiff_t kModifyTorch = 0x6155F0;
 
 bool SetTorchLikeEngine(float value, float* before) {
     const uintptr_t r = RaidObject();
@@ -961,10 +951,6 @@ void OnPeerAreaMove(const char* name, int index) {
 //
 // Done here the way the engine does it, before the move, with the engine's own
 // tile copy and assign. Only from a room into a corridor that ends at that room.
-constexpr ptrdiff_t kTileCopy = 0x42C6B0;       // Tile::Tile(const Tile&) into zeroed storage
-constexpr ptrdiff_t kTileAssign = 0x5A1DA0;     // Tile& Tile::operator=(const Tile&)
-constexpr ptrdiff_t kHandleRelease = 0x382860;  // what the engine does with the copy's +0xB0
-constexpr ptrdiff_t kGlobal_HandleMgr = 0x118DFD8;
 constexpr size_t kTileBytes = 200;
 
 void TurnCorridorLikeTheEngine(uintptr_t from, uintptr_t corridor) {

@@ -39,24 +39,13 @@
 #include "sync_barrier.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
-constexpr ptrdiff_t kRva_AutoSelect   = 0x5AAE30;
-constexpr ptrdiff_t kRva_SkillUsable  = 0x5AE3F0;
-constexpr ptrdiff_t kRva_ValidTargets = 0x5AA8C0;
-constexpr ptrdiff_t kRva_FreeVector   = 0x233DE0;
 constexpr size_t    kAutoSelectSize   = 706;
 constexpr size_t    kSkillUsableSize  = 237;
 
-constexpr int kVtbl_CombatSkillCount = 0x58 / 8;
-constexpr int kVtbl_CombatSkill      = 0x60 / 8;
-
 // Skill fields read by the selector and the target builder.
-constexpr ptrdiff_t kSkill_IsMove      = 0x3AC;   // non-zero: the engine skips it
-constexpr ptrdiff_t kSkill_TargetsSide = 0x90;    // hero skill: 1 = aims at allies
-constexpr ptrdiff_t kSkill_NameOff     = 0x08;
-constexpr ptrdiff_t kSkill_CategoryOff = 0x50;
-constexpr ptrdiff_t kHero_Stress       = 0x12FC;
 
 using CountFn   = int (*)(uintptr_t actor, char kind);
 using GetFn     = uintptr_t (*)(uintptr_t actor, char kind, unsigned index, uint64_t level);
@@ -162,7 +151,6 @@ float HpRatio(unsigned guid, float hp) {
 // A HERO'S REAL MAXIMUM, Actor+0x80 (float): the STATS dumps of 2026-10-23 read
 // 33 / 23 / 22 / 24 for Reynauld / Dismas / Painel / Espec, the "x / max" the
 // game shows. The highest HP seen (above) underrated a hero first seen hurt.
-constexpr ptrdiff_t kHero_MaxHp = 0x80;
 
 float HeroHpRatio(uintptr_t actor, unsigned guid, float hp) {
     float mx = 0.0f;

@@ -53,40 +53,13 @@
 #include "sync_barrier.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
-
-constexpr ptrdiff_t kWaveUpdate    = 0x50CA10;  // WaveLogic::Update(this, float dt)
-constexpr ptrdiff_t kPick          = 0x50C2A0;
-constexpr ptrdiff_t kBag           = 0x511750;
-constexpr ptrdiff_t kCount         = 0x50D460;
-constexpr ptrdiff_t kMove          = 0x50D310;
-constexpr ptrdiff_t kAction        = 0x50DA40;
-constexpr ptrdiff_t kBattleStep    = 0x50CCA0;
-constexpr ptrdiff_t kStartTeleport = 0x76FDA0;
-constexpr ptrdiff_t kOnward        = 0x6F2640;
 
 // The quest type StartTeleportWait compares with to know it is in a wave quest:
 // *(int*)(*(Quest+0x108)+0x40) == this global.
-constexpr ptrdiff_t kGlobal_WaveQuestType = 0x2628598;
-constexpr ptrdiff_t kRaid_Quest = 0x52C0;
-constexpr ptrdiff_t kQuest_Def = 0x108;
-constexpr ptrdiff_t kQuestDef_Type = 0x40;
-constexpr ptrdiff_t kRaid_Wave = 0x5F38;
 
-constexpr ptrdiff_t kWave_AreaIndex    = 0x38;   // which of +0x20's areas
-constexpr ptrdiff_t kWave_State        = 0x264;  // 2 = between waves, Onward offered
-constexpr ptrdiff_t kWave_NextAction   = 0x268;
-constexpr ptrdiff_t kWave_Completed    = 0x26C;
-constexpr ptrdiff_t kWave_UntilCurio   = 0x2FC;
-constexpr ptrdiff_t kWave_Transition   = 0x374;  // u8, set by Onward
-constexpr ptrdiff_t kWave_TransitionT  = 0x378;  // float, counted down by Update
-constexpr ptrdiff_t kWave_MashBegin    = 0x380;  // the monsters queued for the wave
-constexpr ptrdiff_t kWave_MashEnd      = 0x388;
-constexpr ptrdiff_t kWave_TeleportWait = 0x3D0;  // u8
-constexpr ptrdiff_t kGlobal_RaidDisplay = 0x118E570;
-constexpr ptrdiff_t kDisplay_State = 0x40B0;
 constexpr int32_t kDisplayExploring = 2;   // tile_fight.cpp: the screen at rest in an area
-constexpr ptrdiff_t kDisplay_TeleportDest = 0x46A8;
 
 using OneFn = void (*)(uintptr_t);
 using IntFn = int (*)(uintptr_t);

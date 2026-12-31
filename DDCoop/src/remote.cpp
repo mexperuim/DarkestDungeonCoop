@@ -43,6 +43,7 @@
 #include "net.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // SDL event types and the field offsets we fill. Same values input_gate.cpp
@@ -475,18 +476,6 @@ void ReadRequest() {
 // A route step HOLDS THE QUEUE until the party has arrived somewhere else and
 // the display is back to exploring, so the next "keydown d" walks the new area
 // instead of the fade.
-constexpr ptrdiff_t kRaidGlobalRva        = 0x118E2C8;
-constexpr ptrdiff_t kRaidDisplayGlobalRva = 0x118E570;
-constexpr ptrdiff_t kRaidCurrentArea      = 0x55D0;
-constexpr ptrdiff_t kAreaName             = 0x18;    // 4cc
-constexpr ptrdiff_t kAreaType             = 0x1C;    // 0 room, 1 corridor
-constexpr ptrdiff_t kAreaDoorSlots        = 0x28;    // 8 x 16 bytes, +0 target 4cc
-constexpr ptrdiff_t kRdState              = 0x40B0;  // 2 = exploring
-constexpr ptrdiff_t kPropKind             = 0x0C;
-constexpr ptrdiff_t kFnTravelGate         = 0x42C290;
-constexpr ptrdiff_t kFnTravelSlot         = 0x42C3F0;
-constexpr ptrdiff_t kFnInteractableProp   = 0x76E160;
-constexpr ptrdiff_t kFnInteractWithProp   = 0x7747C0;
 constexpr int kNoDoor = 0x656E6F6E;   // 'none'
 constexpr int kStateExploring = 2;
 constexpr DWORD kRouteStartLimitMs = 15000;
@@ -534,7 +523,7 @@ bool CallInteract(uintptr_t rd, uintptr_t prop) {
 
 void Name4(uintptr_t area, char out[5]) {
     int v = 0;
-    if (!area || !ReadInt(area + kAreaName, &v)) v = 0x3F3F3F3F;   // "????"
+    if (!area || !ReadInt(area + kArea_Name, &v)) v = 0x3F3F3F3F;   // "????"
     memcpy(out, &v, 4);
     out[4] = '\0';
 }
@@ -549,7 +538,7 @@ int RouteStep(const Step& s) {
     int state = -1;
     const bool live = ReadPtr(GameBase() + kRaidGlobalRva, &raid) && raid &&
                       ReadPtr(GameBase() + kRaidDisplayGlobalRva, &rd) && rd &&
-                      ReadPtr(raid + kRaidCurrentArea, &cur) && ReadInt(rd + kRdState, &state);
+                      ReadPtr(raid + kRaid_Area, &cur) && ReadInt(rd + kDisplay_State, &state);
 
     if (g_route.issued) {
         // Arrived = a new area and the display back to exploring -- or a new area
@@ -587,7 +576,7 @@ int RouteStep(const Step& s) {
 
     if (s.kind == Step::Travel) {
         int type = -1;
-        if (!ReadInt(cur + kAreaType, &type)) return 0;
+        if (!ReadInt(cur + kArea_Kind, &type)) return 0;
         char here[5];
         Name4(cur, here);
         if (type != 0) {
@@ -599,7 +588,7 @@ int RouteStep(const Step& s) {
             return 0;
         }
         int names[8] = {};
-        for (int i = 0; i < 8; ++i) ReadInt(cur + kAreaDoorSlots + i * 0x10, &names[i]);
+        for (int i = 0; i < 8; ++i) ReadInt(cur + kArea_DoorSlots + i * 0x10, &names[i]);
         int slot = -1;
         if (s.b == 1) {
             for (int i = 0; i < 8; ++i) if (names[i] == s.a) { slot = i; break; }
@@ -644,7 +633,7 @@ int RouteStep(const Step& s) {
             return -1;
         }
         int kind = -1;
-        if (!prop || !ReadInt(prop + kPropKind, &kind) || kind > 1) {
+        if (!prop || !ReadInt(prop + kProp_Kind, &kind) || kind > 1) {
             if (!g_route.said_waiting) {
                 g_route.said_waiting = true;
                 Logf("route: door waits -- nothing the W key could use is in reach yet");
@@ -670,7 +659,6 @@ int RouteStep(const Step& s) {
 // confirm handler 0x74CE00 (decomp addr_0x1407444C0: the "/general/map/
 // exit_dungeon" sound, then 0x612BF0, the raid's own exit). Out of fights only,
 // with the party exploring. Test harness only (remote input is a [diag] switch).
-constexpr ptrdiff_t kFnLeaveDungeon = 0x74CE00;
 
 int LeaveStep() {
     static const unsigned char kPrologue[] = {0x48, 0x83, 0xEC, 0x68, 0x48, 0x8D, 0x44, 0x24,
@@ -681,7 +669,7 @@ int LeaveStep() {
     int state = -1;
     const bool live = ReadPtr(GameBase() + kRaidGlobalRva, &raid) && raid &&
                       ReadPtr(GameBase() + kRaidDisplayGlobalRva, &rd) && rd &&
-                      ReadInt(rd + kRdState, &state);
+                      ReadInt(rd + kDisplay_State, &state);
     if (!live || state != kStateExploring) {
         if (now - g_route.first_try > kRouteStartLimitMs) {
             Logf("route: leave -- the party was not exploring for %lu s (display state %d) "
@@ -746,8 +734,6 @@ int NextStep() {
 // check the item is in the inventory, take one, apply the obstacle's result,
 // close the dialog (lambda_3 body 0x70FF50). Research:
 // research\decomp\addr_0x140702F50.txt.
-constexpr ptrdiff_t kFnItemSlotRender   = 0x7E8050;
-constexpr ptrdiff_t kVtObstacleUseItem  = 0xEC8460;
 constexpr unsigned char kItemSlotPrologue[] = {0x48, 0x8B, 0xC4, 0x4C, 0x89, 0x48, 0x20};
 
 using ItemSlotRenderFn = char* (*)(char*, long long*, void*, long long*, long long*, char,
@@ -772,8 +758,6 @@ bool CallStoredFunction(uintptr_t impl) {
 // closures are RTTI ShowHunger <lambda_1> / <lambda_2>, _Func_impl vtables
 // 0xEC8890 / 0xEC8498 (researchtable_index.csv, build 6AE4C882). Whichever
 // reaches an item slot is pressed through its own handler, <lambda_1> first.
-constexpr ptrdiff_t kVtHungerButton1 = 0xEC8890;
-constexpr ptrdiff_t kVtHungerButton2 = 0xEC8498;
 int g_hunger_only2_frames = 0;
 
 int HungerButton(long long* fn, uintptr_t* impl) {
@@ -846,8 +830,6 @@ void InstallObstacleHook() {
 // alone, as a player walking on would. Its closure holds just the overlay
 // (+8), so the same closure is built here and called once per showing.
 // (<lambda_2>, 0xEC8660, is "investigate"; research: tools/disasm.py on both.)
-constexpr ptrdiff_t kFnShowCurio = 0x7107C0;
-constexpr ptrdiff_t kVtCurioLeave = 0xEC8508;
 constexpr unsigned char kShowCurioPrologue[] = {0x48, 0x8B, 0xC4, 0x55, 0x53, 0x56, 0x57,
                                                 0x41, 0x54, 0x41, 0x55, 0x41, 0x56};
 using ShowCurioFn = void (*)(uintptr_t self, uintptr_t raid_display);

@@ -18,21 +18,8 @@
 #include "wave_sync.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
-
-constexpr ptrdiff_t kHandleTileContents = 0x772F20;  // RaidDisplay::HandleTileContents
-constexpr ptrdiff_t kRaidDisplayUpdate  = 0x75A530;  // RaidDisplay::Update(this, float dt)
-constexpr ptrdiff_t kHandleStepOnNewTile = 0x774CC0; // RaidDisplay::HandleStepOnNewTile
-constexpr ptrdiff_t kTorchDrainPerStep   = 0x6159A0; // Raid per-step torch drain
-constexpr ptrdiff_t kTile_Stride = 200;               // Area+0x00 content records
-constexpr ptrdiff_t kTile_Type = 0xA0;
-constexpr ptrdiff_t kRaidDisplay_StepTile = 0x40C8;  // the tile the last step recorded
-constexpr ptrdiff_t kRaid_PartyBegin = 0x08;          // the party's hero actors
-constexpr ptrdiff_t kRaid_PartyEnd   = 0x10;
-constexpr ptrdiff_t kActor_PosX = 0xA64;              // where the hero stands
-constexpr ptrdiff_t kActor_PosY = 0xA68;
-constexpr ptrdiff_t kRaid_Torch = 0x5F14;             // float, saved as "torchlight"
-constexpr ptrdiff_t kRaid_PartyPos = 0x294;           // float, the party's place in the area
 
 // The content types HandleTileContents hands to the encounter starter (the
 // switch in rva 0x7707D0). Everything else -- curios, traps, obstacles -- has
@@ -54,8 +41,6 @@ HandleFn g_orig = nullptr;
 // the bag's fill (Raid+0x23C over its slots) and the torch; neither is in step on
 // a guest, so the host fought The Collector while both guests fought Deep Stingers.
 // Host: note what its chooser did during the step. Guest: take the host's pick.
-constexpr ptrdiff_t kConditionalChooser = 0x5F7250;  // (mash, type index, bool) -> entry or 0
-constexpr ptrdiff_t kTile_ConditionalPick = 0xA4;    // int32, -1 = no conditional encounter
 using ChooserFn = uintptr_t (*)(uintptr_t mash, int type_index, uint8_t flag);
 ChooserFn g_chooser_orig = nullptr;
 bool g_host_stepping = false;     // host: inside its own HandleTileContents
@@ -550,7 +535,6 @@ bool TileFightOnItsWay() {
 // exploring (2) is never advanced by the engine -- the guest reported itself busy
 // and the host waited on it for good. So say so and ask the host for the fight.
 // Once per stuck battle; the reload that follows clears it.
-constexpr ptrdiff_t kRaidDisplay_State = 0x40B0;
 constexpr int kDisplayExploring = 2;
 
 void CheckFightStuckInCreation() {

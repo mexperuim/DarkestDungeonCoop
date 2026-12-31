@@ -36,6 +36,7 @@
 // worse bug than the one it fixes: [net] guest_hide_hero_ui=0.
 
 #include "guest_ui.h"
+#include "dd_offsets.h"
 #include "hamlet_mirror.h"
 #include "ini_gate.h"
 #include "seats.h"
@@ -51,6 +52,7 @@
 #include "resolve.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // THE FIRST ATTEMPT HOOKED THE WRONG PANEL, and said so by staying silent:
@@ -65,8 +67,6 @@ namespace {
 //     Panel_Hero::ShowSelectedHero()            AEAAXXZ -> this only
 //     Panel_Inventory::Show(RaidDisplay&)       UEAAX...  -> this + one
 // Both fit in registers.
-constexpr ptrdiff_t kShowSelectedHero = 0x7344C0;
-constexpr ptrdiff_t kInventoryShow    = 0x735DB0;
 // Panel_Hero::Show -- the whole panel, portrait and skill strip included.
 //
 // ShowSelectedHero cleared the stat block but left the portrait, the class name
@@ -75,7 +75,6 @@ constexpr ptrdiff_t kInventoryShow    = 0x735DB0;
 // Panel_Inventory::Show is VIRTUAL and sits in vtable slot 2, both panels derive
 // from the same base, and slot 2 of Panel_Hero's vtable is this. Same signature,
 // so the same two-register forward is safe.
-constexpr ptrdiff_t kHeroPanelShow    = 0x734330;
 
 // EVERY panel's Show, so the next miss is a bisect rather than a guess.
 //
@@ -90,9 +89,6 @@ constexpr ptrdiff_t kHeroPanelShow    = 0x734330;
 // Default 7 (hero + inventory + the banner: the portrait and skill strip the
 // guest has no use for -- 3 left it on screen in 0.7.2-dev). DungeonView draws the world and the creatures,
 // so hiding it is a diagnostic, never something to ship.
-constexpr ptrdiff_t kBannerShow      = 0x718BA0;
-constexpr ptrdiff_t kMapShow         = 0x73D9C0;
-constexpr ptrdiff_t kDungeonViewShow = 0x725870;
 
 using ShowHeroFn = void (*)(uintptr_t self);
 using ShowInvFn  = void (*)(uintptr_t self, uintptr_t raid_display);
@@ -244,8 +240,6 @@ void ViewDetour(uintptr_t self, uintptr_t rd) {
 // (buttons live), 3 closing, 4 the next batch of loot is due. Nothing is taken:
 // the guest's inventory follows the host's (item_sync.cpp adds what it lacks
 // and removes its surplus).
-constexpr ptrdiff_t kLootShowScreen = 0x715610;
-constexpr ptrdiff_t kLootClose      = 0x717620;
 constexpr int       kLootStateOpen  = 2;
 ShowInvFn g_loot_original = nullptr;
 uintptr_t g_loot_close = 0;
@@ -323,10 +317,6 @@ bool Read(uintptr_t addr, void* out, size_t n) {
     }
 }
 
-constexpr ptrdiff_t kQuestPresentation   = 0x74E880;
-constexpr ptrdiff_t kQuestContinue       = 0x7504E0;
-constexpr ptrdiff_t kGlobal_PlotQuests   = 0x118E0B0;
-constexpr ptrdiff_t kGlobal_RaidForQuest = 0x118E2C8;
 using QuestPresentationFn = void (*)(uintptr_t quest_info);
 QuestPresentationFn g_quest_original = nullptr;
 uintptr_t g_base_ui = 0;

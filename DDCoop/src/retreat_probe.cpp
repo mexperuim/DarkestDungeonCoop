@@ -54,14 +54,12 @@
 #include "movement.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // The battle's own retreat bookkeeping. AttemptBattleRetreat (0x7499A0) rolls from
 // the stream at Battle+0x2F0 (its state at +0x08, as every stream's) against a chance
 // that grows with the failed attempts counted at Battle+0x208.
-constexpr ptrdiff_t kBattle_RetreatFails = 0x208;
-constexpr ptrdiff_t kBattle_RetreatStream = 0x2F0;
-constexpr ptrdiff_t kStreamState = 0x08;
 
 bool SafeReadInt(uintptr_t addr, int* out) {
     __try {
@@ -72,22 +70,10 @@ bool SafeReadInt(uintptr_t addr, int* out) {
     }
 }
 
-constexpr ptrdiff_t kShowRetreatButton    = 0x74B430;
-constexpr ptrdiff_t kAttemptBattleRetreat = 0x7499A0;
-constexpr ptrdiff_t kCampaignPartyRetreat = 0x5A92D0;
-
 // The globals ShowRetreatButton reads. DAT_141179a08 is the Raid/Darkest object
 // every gate hangs off; DAT_142a5f878 is the quest type compared against.
-constexpr ptrdiff_t kGlobal_Raid          = 0x118E2C8;
-constexpr ptrdiff_t kGlobal_BlockingQuest = 0x2A71238;
 
 // Field offsets on that object, read straight out of the decompile.
-constexpr ptrdiff_t kRaid_Quest    = 0x52C0;   // -> quest object
-constexpr ptrdiff_t kQuest_Flag104 = 0x104;    // char
-constexpr ptrdiff_t kQuest_Type40  = 0x40;     // int
-constexpr ptrdiff_t kRaid_4B20     = 0x4B20;   // int
-constexpr ptrdiff_t kRaid_5118     = 0x5118;   // int
-constexpr ptrdiff_t kRaid_563C     = 0x563C;   // char
 
 using ShowFn    = void (*)(uintptr_t panel, float f);
 using AttemptFn = void (*)(uintptr_t panel);
@@ -235,7 +221,7 @@ void AttemptDetour(uintptr_t panel) {
     int dice = 0;
     if (battle) {
         SafeReadInt(battle + kBattle_RetreatFails, &fails_before);
-        SafeReadInt(battle + kBattle_RetreatStream + kStreamState, &dice);
+        SafeReadInt(battle + kBattle_RetreatStream + kStream_State, &dice);
     }
     if (g_attempt_original) g_attempt_original(panel);
     int fails_after = -1;

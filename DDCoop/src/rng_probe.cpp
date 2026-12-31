@@ -31,6 +31,7 @@
 // is four bytes, once per battle.
 
 #include "rng_probe.h"
+#include "dd_offsets.h"
 #include "ini_gate.h"
 
 #include <windows.h>
@@ -43,13 +44,12 @@
 #include "resolve.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 constexpr const char* kAnchor = "PID: %d Name: %s Reseed seed %d\n";
 
 // Field offsets, straight out of the decompiled Reseed.
-constexpr ptrdiff_t kStream_State = 0x08;
-constexpr ptrdiff_t kStream_Name = 0x10;
 
 using ReseedFn = void(*)(uintptr_t stream, int seed);
 
@@ -74,7 +74,6 @@ uintptr_t g_battle_stream = 0;
 // state inline at 0x142AC7508 right after logging "Reseed seed" with the name at
 // 0x142AC7510, and the resolve check draws from 0x142AC7500 (FUN_14049D170).
 // Resolved at install and trusted only if the name there reads "Rules".
-constexpr uintptr_t kRulesStreamRva = 0x2ADD250;
 uintptr_t g_rules_stream = 0;
 uint32_t g_applied_seed = 0;
 

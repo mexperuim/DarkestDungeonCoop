@@ -42,12 +42,9 @@
 #include "net.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
-constexpr ptrdiff_t kRaid_PartyBegin = 0x08;
-constexpr ptrdiff_t kRaid_PartyEnd   = 0x10;
-constexpr ptrdiff_t kHero_Selected   = 0x13C8;   // vector<uint32> begin; end at +8
-constexpr ptrdiff_t kHero_ToggleSkill = 0x5D4F70;
 constexpr int kMaxHeroes = 4;
 constexpr int kMaxSlots = 16;
 

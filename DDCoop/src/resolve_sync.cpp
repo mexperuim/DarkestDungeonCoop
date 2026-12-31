@@ -31,6 +31,7 @@
 #include <windows.h>
 #include <cstring>
 
+#include "dd_offsets.h"
 #include "../../third_party/minhook/include/MinHook.h"
 #include "action.h"
 #include "battle_probe.h"
@@ -43,6 +44,7 @@
 #include "rng_probe.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 using CheckFn = uintptr_t (*)(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d);
@@ -84,9 +86,8 @@ uintptr_t Detour(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d) {
         // rolled: paranoid there, nothing on the host. The host's result comes with the party
         // state, and its save brings the hero's changes (trinket_sync.cpp ApplyParty). The
         // function returns nothing; skipping it only leaves the hero at 100 until then.
-        constexpr ptrdiff_t kStress = 0x12FC, kAffliction = 0x1250, kPending = 0x1258;
         float stress = 0.0f;
-        __try { stress = *reinterpret_cast<const float*>(hero + kStress); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        __try { stress = *reinterpret_cast<const float*>(hero + kHero_Stress); } __except (EXCEPTION_EXECUTE_HANDLER) {}
         const bool guest = CurrentRole() == Role::Guest;
         char who[48] = {};
         ActorName(hero, who, sizeof(who));
@@ -97,7 +98,7 @@ uintptr_t Detour(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d) {
         const uintptr_t r = g_original ? g_original(a, hero, c, d) : 0;
         if (stress >= 100.0f) {
             int now[4] = {};
-            __try { memcpy(now, reinterpret_cast<const void*>(hero + kAffliction), 8); memcpy(now + 2, reinterpret_cast<const void*>(hero + kPending), 8); }
+            __try { memcpy(now, reinterpret_cast<const void*>(hero + kHero_Affliction), 8); memcpy(now + 2, reinterpret_cast<const void*>(hero + kHero_PendingAffliction), 8); }
             __except (EXCEPTION_EXECUTE_HANDLER) {}
             LogV("resolve check: %s at %.0f stress outside a fight -- affliction %d, virtue %d, about to show %d / %d",
                  who, stress, now[0], now[1], now[2], now[3]);

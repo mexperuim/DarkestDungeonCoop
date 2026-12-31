@@ -49,11 +49,9 @@
 #include "resolve.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
-constexpr ptrdiff_t kQueueEffect       = 0x60B400;  // Raid::QueueEffect
-constexpr ptrdiff_t kProcessEffects    = 0x60BD40;  // Raid::ProcessEffectQueue
-constexpr ptrdiff_t kCurioEffectApply  = 0x4B2CC0;  // CurioInteractionEffectResult::Apply
 // TRAPS (2026-10-24). A trap stepped on opens the event overlay; the outcome runs
 // later, from the overlay's closures, outside the host's step -- so its effects
 // were never forwarded: "Lurker Trap Debuff 1" (-SPD) sat on the host's Espec
@@ -64,22 +62,12 @@ constexpr ptrdiff_t kCurioEffectApply  = 0x4B2CC0;  // CurioInteractionEffectRes
 //   0x714B80  the trap is disarmed: its reward effects (+0x618..0x620)
 // Torch and HP follow the host by value already; the effects are bracketed here
 // like a curio's.
-constexpr ptrdiff_t kTrapTriggered     = 0x70ECC0;
-constexpr ptrdiff_t kTrapDisarmed      = 0x714B80;
 const unsigned char kTrapTriggeredPrologue[] = {0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x56, 0x41,
                                                 0x57, 0x48, 0x8D, 0x6C, 0x24, 0xD1};
 const unsigned char kTrapDisarmedPrologue[]  = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74,
                                                 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20};
-constexpr ptrdiff_t kFindEffect        = 0x4F3E50;  // Effect* (?, const char* name)
-constexpr ptrdiff_t kRngDraw           = 0x28FCD0;  // int draw(RngStream*), as the curio uses it
-constexpr ptrdiff_t kRngStream         = 0x2ADD250; // the stream the curio draws its seed from
-constexpr ptrdiff_t kRaid_PartyBegin   = 0x08;
-constexpr ptrdiff_t kRaid_PartyEnd     = 0x10;
 // ProcessEffectQueue rolls from Raid+0x4B88 when Raid+0x4B20 != 0, else from the
 // global Rules stream (0x2ADD250). An RngStream's state is the int at +0x08.
-constexpr ptrdiff_t kRaid_StreamSelect = 0x4B20;
-constexpr ptrdiff_t kRaid_Stream       = 0x4B88;
-constexpr ptrdiff_t kStream_State      = 0x08;
 // THE PER-STEP DOT TICK (2026-09-24). HandleStepOnNewTile loops over the party
 // (Raid+0x08..0x10) calling 0x60A350(raid, hero, flag, &0x2AB6AE0) -- which rolls
 // from the same Raid stream and reaches the bleed/poison tick display (0x778650,
@@ -88,8 +76,6 @@ constexpr ptrdiff_t kStream_State      = 0x08;
 // round in the next fight: the fight ended 2 HP apart (HP itself is synced by
 // value; duration is not). Forwarded like effects: only calls inside the host's
 // step, with the stream state, replayed through the same function.
-constexpr ptrdiff_t kDotTick           = 0x60A350;
-constexpr ptrdiff_t kDotTickGlobal     = 0x2AB6AE0;  // its fourth argument at the step call
 
 using QueueFn = void (*)(uintptr_t raid, uintptr_t target, uintptr_t source, uintptr_t effect,
                          int32_t seed, uint8_t flag, uint32_t p7, uint32_t p8, uint32_t p9);

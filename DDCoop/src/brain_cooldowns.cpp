@@ -8,18 +8,15 @@
 #include "resolve.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // Actor+0x1330 is the head of an MSVC std::map<int,int>: node {left 0x00,
 // parent 0x08, right 0x10, color 0x18, isnil 0x19, key 0x1C, value 0x20}. Read from
 // the save writer (0x5FFF40: walks it into "skill_cooldown_keys"/"_values") and the
 // loader (0x600230: `lea rcx,[actor+0x1330]; call 0x384B40; mov [rax],value`).
-constexpr ptrdiff_t kActor_BrainCooldowns = 0x1330;
-constexpr ptrdiff_t kNode_Left = 0x00, kNode_Parent = 0x08, kNode_Right = 0x10,
-                    kNode_IsNil = 0x19, kNode_Key = 0x1C, kNode_Value = 0x20;
 
 // map<int,int>::operator[](const int&) -> int&. The loader's own call.
-constexpr ptrdiff_t kMapIntIntIndex = 0x384B40;
 using MapIndexFn = int* (*)(void* map, const int* key);
 MapIndexFn g_index = nullptr;
 constexpr int kMaxEntries = 16;

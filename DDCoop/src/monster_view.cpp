@@ -33,6 +33,7 @@
 #include "log.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 bool g_enabled = false;
@@ -89,20 +90,10 @@ void DumpRange(uintptr_t base, ptrdiff_t from, ptrdiff_t to, const char* what) {
     }
 }
 
-
 // --- phase 1: the presentation record -------------------------------------
 //
 // Offsets confirmed in live fights, not guessed. The class walk is the engine's
 // own (actor -> GetDefinition() -> +0x13F8), so the pointer is known good.
-constexpr ptrdiff_t kClass_IdName    = 0x08;    // "swine_drummer_A"
-constexpr ptrdiff_t kClass_Display   = 0x89;    // "Swine Drummer"
-constexpr ptrdiff_t kClass_MaxHp     = 0xB98;   // 15 / 21 / 8 matched three creatures
-constexpr ptrdiff_t kClass_Resists   = 0xB10;   // six floats, the base stat array
-constexpr ptrdiff_t kSkill_Name      = 0x08;
-constexpr ptrdiff_t kSkill_Category  = 0x50;
-constexpr ptrdiff_t kSkill_Acc       = 0x380;   // unconfirmed: read 0.88 live
-constexpr ptrdiff_t kSkill_Crit      = 0x384;   // unconfirmed: read 0.12 live
-constexpr ptrdiff_t kHero_StressF    = 0x12FC;
 
 MonsterViewData g_view{};
 

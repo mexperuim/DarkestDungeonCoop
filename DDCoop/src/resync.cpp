@@ -1,6 +1,7 @@
 // resync.cpp -- host side: refresh the guest's copy of the campaign.
 
 #include "resync.h"
+#include "dd_offsets.h"
 #include "hamlet_mirror.h"
 #include "ini_gate.h"
 #include "save_transfer.h"
@@ -21,6 +22,7 @@
 #include "sync_barrier.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 bool g_enabled = false;
@@ -183,7 +185,6 @@ int PruneExtras(const char* src, const char* dst) {
 DirState g_last{};
 ULONGLONG g_stable_since = 0;
 bool g_save_first = false;        // a player joins between rooms: save before sending
-constexpr ptrdiff_t kSaveGame = 0x60D610;   // the engine's save (camp_probe.cpp)
 ULONGLONG g_party_moved_at = 0;   // FILETIME of the last rank change outside a fight
 bool g_waiting_noted = false;
 

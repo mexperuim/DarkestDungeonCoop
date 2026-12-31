@@ -28,18 +28,10 @@
 #include "window_label.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 constexpr int kPhaseSkills = 6;
-constexpr ptrdiff_t kRaid_PartyBegin = 0x08, kRaid_PartyEnd = 0x10;
-constexpr ptrdiff_t kRaid_CampPhase = 0x5118, kRaid_Respite = 0x511C, kRaid_CampUses = 0x5120;
-constexpr ptrdiff_t kHero_Id = 0x137C;                  // the key the camp counts uses by
-constexpr ptrdiff_t kFindCampingSkill = 0x5D3B80;
-constexpr ptrdiff_t kSkill_Id = 0x48, kSkill_Cost = 0x50, kSkill_Uses = 0x54;
-constexpr ptrdiff_t kSkill_Effects = 0x58, kSkill_EffectsEnd = 0x60, kEffect_For = 0x40;
-constexpr size_t kEffectStride = 0xF8;
-constexpr ptrdiff_t kForIndividual = 0x2A6CC24;         // the hash of "individual"
-constexpr ptrdiff_t kDisplay_Popup = 0x2F10;            // the camp screen takes no click while set
 
 enum Why : uint8_t { kDone = 0, kNotYours, kNoSkill, kNoRespite, kUsedUp, kBadTarget, kTooLate, kHostOnly };
 
@@ -98,10 +90,10 @@ unsigned UsesSoFar(uintptr_t raid, unsigned hero_id, unsigned skill_id) {
 }
 
 bool NeedsTarget(uintptr_t skill) {
-    const unsigned individual = At<unsigned>(Base(), kForIndividual);
-    for (uintptr_t e = At<uintptr_t>(skill, kSkill_Effects), end = At<uintptr_t>(skill, kSkill_EffectsEnd);
-         e && e < end; e += kEffectStride) {
-        if (At<unsigned>(e, kEffect_For) == individual) return true;
+    const unsigned individual = At<unsigned>(Base(), kHash_Individual);
+    for (uintptr_t e = At<uintptr_t>(skill, kCampSkill_Effects), end = At<uintptr_t>(skill, kCampSkill_EffectsEnd);
+         e && e < end; e += kCampSkillEffect_Stride) {
+        if (At<unsigned>(e, kCampSkillEffect_For) == individual) return true;
     }
     return false;
 }
@@ -111,9 +103,9 @@ Why Check(uintptr_t raid, uint32_t performer, int32_t place, uint32_t target) {
     const uintptr_t hero = PartyHero(raid, performer);
     const uintptr_t skill = hero ? FindSkill(hero, place) : 0;
     if (!skill) return kNoSkill;
-    if (UsesSoFar(raid, At<unsigned>(hero, kHero_Id), At<unsigned>(skill, kSkill_Id)) >= At<unsigned>(skill, kSkill_Uses))
+    if (UsesSoFar(raid, At<unsigned>(hero, kHero_Id), At<unsigned>(skill, kCampSkill_Id)) >= At<unsigned>(skill, kCampSkill_Uses))
         return kUsedUp;
-    if (At<unsigned>(skill, kSkill_Cost) > At<unsigned>(raid, kRaid_Respite)) return kNoRespite;
+    if (At<unsigned>(skill, kCampSkill_Cost) > At<unsigned>(raid, kRaid_Respite)) return kNoRespite;
     if (NeedsTarget(skill) && (target == performer || !PartyHero(raid, target))) return kBadTarget;
     return kDone;
 }
@@ -163,7 +155,7 @@ void ServeOne(uintptr_t raid, CampPerformFn perform) {
     for (int32_t p = 0; p < 16; ++p) {
         const uintptr_t s = FindSkill(PartyHero(raid, who), p);
         if (!s) break;
-        if (At<unsigned>(s, kSkill_Id) == a.m.skill_id) { place = p; break; }
+        if (At<unsigned>(s, kCampSkill_Id) == a.m.skill_id) { place = p; break; }
     }
     int target = a.m.target ? PartyPlace(raid, a.m.target) : 0;
     if (target < 0) return Answer(a, kBadTarget);
@@ -231,7 +223,7 @@ bool CampSkillIntercept(uintptr_t raid, uint32_t performer, int32_t slot, uint32
         CampAskMsg m{};
         m.id = g_my_ask = ++g_ask_id;
         m.performer = guid;
-        m.skill_id = At<unsigned>(skill, kSkill_Id);
+        m.skill_id = At<unsigned>(skill, kCampSkill_Id);
         m.target = NeedsTarget(skill) && to ? ActorGuid(to) : 0;
         SendCampAsk(m);
         Logf("camp: asked the host to use a camping skill (hero %u on hero %u)", performer, target);

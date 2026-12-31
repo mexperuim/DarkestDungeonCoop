@@ -14,6 +14,7 @@
 #include "net.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 template <typename T>
@@ -86,15 +87,8 @@ float BitsToHp(uint32_t bits) {
 
 // Stress, read the same way. Hero+0x12FC, the float the save calls "m_Stress"
 // (trinket_sync.cpp uses the same offset for the out-of-fight sync).
-constexpr ptrdiff_t kHero_Stress = 0x12FC;
 // "stunned" in the actor save block, serialized right after current_hp (0x1038).
-constexpr ptrdiff_t kActor_Stunned = 0x1090;
 // Mental state, from the engine's own asserts (Actor::SetPendingAffliction).
-constexpr ptrdiff_t kHero_MindTrait         = 0x124C;
-constexpr ptrdiff_t kHero_Affliction        = 0x1250;
-constexpr ptrdiff_t kHero_Virtue            = 0x1254;
-constexpr ptrdiff_t kHero_PendingAffliction = 0x1258;
-constexpr ptrdiff_t kHero_PendingVirtue     = 0x125C;
 
 int32_t ReadI32(uintptr_t at) {
     int32_t v = 0;

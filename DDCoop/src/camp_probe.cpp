@@ -23,6 +23,7 @@
 // stack where a detour cannot forward them safely.
 
 #include "camp_probe.h"
+#include "dd_offsets.h"
 #include "camp_ask.h"
 
 #include <windows.h>
@@ -37,10 +38,8 @@
 #include "rng_probe.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
-
-constexpr ptrdiff_t kOverlayCampIntro  = 0x707FF0;
-constexpr ptrdiff_t kOverlayCampSkills = 0x70A1E0;
 
 using CampFn = void (*)(uintptr_t screen, uintptr_t display);
 
@@ -58,9 +57,6 @@ using CampFn = void (*)(uintptr_t screen, uintptr_t display);
 // host's phase at exactly the two player-driven steps, by doing what the engine's
 // own lambdas do -- phase, the overlay's +0x08 flag, the engine's save -- and
 // adopts the host's Rules dice where the camp rolls them.
-constexpr ptrdiff_t kGlobal_Raid     = 0x118E2C8;
-constexpr ptrdiff_t kRaid_CampPhase  = 0x5118;
-constexpr ptrdiff_t kSaveGame        = 0x60D610;   // FUN_1405FEB80, persist.*.json
 constexpr int kPhaseRolls = 2, kPhaseMeal = 3, kPhaseAfterMeal = 4;
 constexpr int kPhaseSkills = 6, kPhaseLeave = 7;
 
@@ -69,8 +65,6 @@ constexpr int kPhaseSkills = 6, kPhaseLeave = 7;
 // passed it: the check wants another room in state 3, and room states do not follow
 // the host (seen 23:46: host 1 of 12, guest 0 of 12). The guest's firewood is spent
 // by then either way, so only the camp start is missing.
-constexpr ptrdiff_t kGlobal_RaidDisplay = 0x118E570;
-constexpr ptrdiff_t kStartCamp          = 0x771F20;   // FUN_140763070(RaidDisplay*)
 DWORD g_host_open_at = 0;
 bool g_started_for_host = false;
 
@@ -78,8 +72,6 @@ bool g_started_for_host = false;
 // uint skill, uint target); the Skills overlay calls it as (Raid+0x5100, Raid+0x08,
 // Raid+0x5140, performer, Hero+0x13AC, target). Six arguments: the detour declares all
 // six, so the two stack arguments are forwarded by the compiler, not by hand.
-constexpr ptrdiff_t kPerformCampingSkill = 0x5C7420;
-constexpr ptrdiff_t kRaid_Camp = 0x5100, kRaid_Party = 0x08, kRaid_Loot = 0x5140;
 using PerformFn = void (*)(uintptr_t camp, uintptr_t party, uintptr_t loot,
                            uint32_t performer, int32_t skill, uint32_t target);
 PerformFn g_perform_original = nullptr;

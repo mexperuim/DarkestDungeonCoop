@@ -67,6 +67,7 @@
 #include "rtti.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 constexpr const char* kDoAttackAnchor = "target1_defending_area_pos_offset_x";
@@ -194,7 +195,6 @@ bool ReadU32(uintptr_t a, uint32_t* v) {
 // for_transition (4), and the guest writes it into its own battle while that
 // is still in the screen transition (states 1-6, well over a second), before
 // state 7 reads it.
-constexpr uint32_t kBattle_Surprise = 0x12C;
 int g_host_surprise = -1;
 // The host has been seen in the fight this value is for. Once it is seen out of
 // it again the value is for a fight that is over, and is dropped -- it used to be
@@ -680,7 +680,6 @@ uintptr_t Detour(uintptr_t battle) {
     return chosen;
 }
 
-
 // --- the hero seam ---------------------------------------------------------
 //
 // Battle::GetNetworkAISelectSkill(bool&) is the HERO-side counterpart of the
@@ -793,7 +792,6 @@ void ProbeCorpseLocation(uintptr_t battle, uintptr_t corpse) {
         Logf("   NOT found in battle+0..0x800 -- corpses live elsewhere");
     }
 }
-
 
 void LogDecision(uintptr_t battle, const char* kind, uintptr_t actor, uintptr_t skill,
                  uintptr_t* targets) {
@@ -1564,7 +1562,6 @@ uintptr_t AutoSelectDetour(uintptr_t battle, char flag) {
          reinterpret_cast<void*>(chosen), idx, got_id ? "" : "unreadable:", skill_id);
     return chosen;
 }
-
 
 } // namespace
 

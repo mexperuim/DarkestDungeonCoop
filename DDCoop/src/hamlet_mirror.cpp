@@ -9,6 +9,7 @@
 #include <deque>
 #include <vector>
 
+#include "dd_offsets.h"
 #include "MinHook.h"
 #include "controller.h"
 #include "drag_watch.h"
@@ -21,6 +22,7 @@
 #include "window_label.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 constexpr int kHamlet = 19;
@@ -618,7 +620,6 @@ uint8_t WritePathDetour(uintptr_t self, uint8_t device, const char* path, const 
 // UI::Screen::Base). Its show (0x80E340, plays /ui/dungeon/pause) and hide
 // (0x80E5A0, /ui/dungeon/unpause) say when it is up -- the engine's own state,
 // where input_gate used to guess from Escape presses.
-constexpr uintptr_t kTownDisplayVtable = 0xEC37A8;
 uintptr_t g_base = 0;
 
 using TownUpdateFn = void (*)(uintptr_t display, float dt);
@@ -694,9 +695,6 @@ uintptr_t MenuDtorDetour(uintptr_t m) {
 // 4 shown, 6 closing -- the same field ProgressForward reads to know where it is.
 // The party: EmbarkParty+0x88/+0x90 is the vector of slot widgets; a widget's
 // +0x158 -> +0x28 is the Hero in it (null when empty) -- 0x679DF0 walks it so.
-constexpr uintptr_t kQuestSelectVtable = 0xEBE530;
-constexpr uintptr_t kEmbarkPartyVtable = 0xEBA728;
-constexpr uintptr_t kProvisionVtable = 0xEBDDE8;
 
 int PanelState(uintptr_t panel, uintptr_t vtable) {
     if (*reinterpret_cast<uintptr_t*>(panel) != g_base + vtable) return 0;
@@ -997,7 +995,6 @@ void OnDecideMark(int epoch) {
 // not read it. Only ever forward and only to where the host already is: the last
 // step from provisions is the embark itself, which a guest's game refuses anyway.
 using ProgressFn = void (*)(uintptr_t town, uintptr_t unused);
-constexpr uintptr_t kProgressForward = 0x6E2150;
 bool g_progress_ok = false;          // the routine and its vtable slot are this build's
 int g_caught_up_from = -1;           // the stage this game pressed forward from
 
@@ -1030,11 +1027,8 @@ int g_caught_up_from = -1;           // the stage this game pressed forward from
 // none, they would land on the quest map or the provisions under it. The guests
 // follow the host's answer by the panel it leads to.
 using DialogShowFn = void (*)(uintptr_t system, uintptr_t dialog);
-constexpr uintptr_t kDialogShow = 0x7C7200;
-constexpr uintptr_t kDialogSystem = 0x118E5D0;
 constexpr unsigned char kDialogShowPrologue[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57,
                                                  0x41, 0x54, 0x41, 0x55, 0x41, 0x56};
-constexpr size_t kDialogButtons = 0x200, kButtonSize = 0x148, kButtonCallable = 0xB8;
 DialogShowFn g_dialog_show = nullptr;
 ProgressFn g_progress_orig = nullptr;
 int g_progress_depth = 0;            // inside the Embark button's routine
@@ -1056,7 +1050,7 @@ size_t DialogsOpen() {
 }
 
 bool RunDialogButton(uintptr_t button) {
-    const uintptr_t callable = *reinterpret_cast<const uintptr_t*>(button + kButtonCallable);
+    const uintptr_t callable = *reinterpret_cast<const uintptr_t*>(button + kDialogButton_Callable);
     if (!callable) return false;           // a button that only closes the dialog
     __try {
         const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(callable);
@@ -1074,16 +1068,16 @@ void AnswerEmbarkDialog(uintptr_t dialog) {
     for (char* c = text; *c; ++c) {
         if (*c == '\n' || *c == '\r') *c = ' ';
     }
-    const uintptr_t b = *reinterpret_cast<const uintptr_t*>(dialog + kDialogButtons);
-    const uintptr_t e = *reinterpret_cast<const uintptr_t*>(dialog + kDialogButtons + 8);
-    const size_t n = (b && e > b) ? (e - b) / kButtonSize : 0;
+    const uintptr_t b = *reinterpret_cast<const uintptr_t*>(dialog + kDialog_Buttons);
+    const uintptr_t e = *reinterpret_cast<const uintptr_t*>(dialog + kDialog_Buttons + 8);
+    const size_t n = (b && e > b) ? (e - b) / kDialogButton_Size : 0;
     if (n == 0) {
         Logf("hamlet: this game's Embark warning (\"%s\") was not shown -- the host decides", text);
         return;
     }
     const bool yes = g_progress_catchup && n >= 2;
     const size_t k = yes ? 0 : n - 1;
-    const bool ran = RunDialogButton(b + k * kButtonSize);
+    const bool ran = RunDialogButton(b + k * kDialogButton_Size);
     if (yes) {
         Logf("hamlet: this game's Embark warning (\"%s\") was not shown -- the host has already "
              "gone on, so this game goes on too", text);
@@ -1100,10 +1094,10 @@ void DialogShowDetour(uintptr_t system, uintptr_t dialog) {
     // DEVELOPER TEST ONLY (armed by [diag] test_take_loot while its loot screen is
     // open): "not enough room in inventory" would wait for a click nobody makes.
     if (g_test_dismiss_dialogs && dialog) {
-        const uintptr_t b = *reinterpret_cast<const uintptr_t*>(dialog + kDialogButtons);
-        const uintptr_t e = *reinterpret_cast<const uintptr_t*>(dialog + kDialogButtons + 8);
-        const size_t n = (b && e > b) ? (e - b) / kButtonSize : 0;
-        if (n) RunDialogButton(b + (n - 1) * kButtonSize);
+        const uintptr_t b = *reinterpret_cast<const uintptr_t*>(dialog + kDialog_Buttons);
+        const uintptr_t e = *reinterpret_cast<const uintptr_t*>(dialog + kDialog_Buttons + 8);
+        const size_t n = (b && e > b) ? (e - b) / kDialogButton_Size : 0;
+        if (n) RunDialogButton(b + (n - 1) * kDialogButton_Size);
         Logf("loot: DEVELOPER TEST -- the game's dialog was answered (its last button)");
         return;
     }
@@ -1226,7 +1220,6 @@ void CatchUpEmbark() {
 // widget in the vector at TownDisplay+0x5548..+0x5550 holds one at +0xA4, with the
 // building's id at +0xE4 (= descriptor +0x40 = TownDisplay+0x6050, what the
 // screens compare). Only from rest: town view, no menu, no panel or tween moving.
-constexpr uintptr_t kTownOpenBuilding = 0x6D8FC0;
 constexpr unsigned char kTownOpenPrologue[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x57};
 bool g_open_ok = false;           // 0x6D8FC0 checked against this build
 int g_opened_for = 0;             // the building this game last opened to catch up

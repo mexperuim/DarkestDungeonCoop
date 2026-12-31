@@ -21,29 +21,8 @@
 #include "prop_ask.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
-
-constexpr ptrdiff_t kHeroUseItem       = 0x429750;  // DungeonController::HeroUseItem
-constexpr ptrdiff_t kPanelUseItem      = 0x738480;  // the item grid's click: HeroUseItem(selected hero)
-constexpr ptrdiff_t kSelectedHero      = 0x42AD80;  // the hero the raid UI has selected
-constexpr ptrdiff_t kControllerUpdate  = 0x427640;  // DungeonController per-frame update
-constexpr ptrdiff_t kRaid_Inventory    = 0x218;     // the party's Inventory::System
-constexpr ptrdiff_t kInv_ItemsBegin    = 0x08;      // relative to an Inventory::System
-constexpr ptrdiff_t kInv_ItemsEnd      = 0x10;
-constexpr ptrdiff_t kItem_Stride       = 0x5A8;
-constexpr ptrdiff_t kItem_Count        = 0x00;
-constexpr ptrdiff_t kItem_Type         = 0x04;      // char[64]
-constexpr ptrdiff_t kItem_Name         = 0x48;      // char[64]
-constexpr ptrdiff_t kItem_Id           = 0x88;
-constexpr ptrdiff_t kRaid_PartyBegin   = 0x08;
-constexpr ptrdiff_t kItem_TypeHash     = 0x44;
-constexpr ptrdiff_t kRaid_AreasBegin   = 0x740;     // Area* vector, map order
-constexpr ptrdiff_t kRaid_AreasEnd     = 0x748;
-constexpr ptrdiff_t kArea_Knowledge    = 0x110;     // the "knowledge" save key
-constexpr ptrdiff_t kAreaSetKnowledge  = 0x5A0400;  // Area::SetKnowledge(Area*, uint const&)
-constexpr ptrdiff_t kItemClear         = 0x5DE910;  // Item::Clear(item)
-constexpr ptrdiff_t kInventorySettle   = 0x5E1830;  // recount + merge + notify
-constexpr ptrdiff_t kRaid_PartyEnd     = 0x10;
 
 // ADDING AN ITEM THE WAY THE ENGINE DOES (found 2026-09-13 through the
 // InventoryAddItemEvent vtable, 0x140E68178, which only the add paths construct).
@@ -52,18 +31,12 @@ constexpr ptrdiff_t kRaid_PartyEnd     = 0x10;
 //   Inventory add(inventory, &item, 1)       -- merges into stacks, fires the event
 //   the vector's and the item's destructors
 // Its constructor call was confirmed in the disassembly at 0x140425703..738.
-constexpr ptrdiff_t kItemConstruct     = 0x5DD530;
-constexpr ptrdiff_t kInventoryAdd      = 0x5DFB00;
-constexpr ptrdiff_t kItemDestroy       = 0x3CE100;
-constexpr ptrdiff_t kVectorDestroy     = 0x243C40;
 // MOVING AN ITEM BETWEEN SLOTS THE WAY THE INVENTORY'S DRAG AND DROP DOES (2026-12-08).
 // 0x5DF8F0 Inventory::SetItemAtSlotIndex(inventory, slot, Item* io): the slot takes *io
 // and *io gets the slot's old item back; it keeps the filled-slot count (inventory+0x24)
 // right and fires the inventory event. The drop handler 0x7ED600 calls it with a copy of
 // the dragged item made by 0x3CDF60 (Item copy constructor, onto a zeroed 0x5A8 block).
 // (Old build: FUN_1405d1610, same place before the add at +0x210.)
-constexpr ptrdiff_t kInvSetSlot        = 0x5DF8F0;
-constexpr ptrdiff_t kItemCopy          = 0x3CDF60;
 
 using UseFn = uint64_t (*)(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot, int mode);
 using UpdFn = void (*)(uintptr_t ctrl, float dt);
@@ -109,9 +82,6 @@ uintptr_t Raid() {
 //   Raid+0x5118 == 0        not camping already
 // Read-only: every field is read, and the engine's own check is called (it
 // writes nothing), so the log says which condition the guest fails.
-constexpr ptrdiff_t kGlobal_RaidDisplay = 0x118E570;
-constexpr ptrdiff_t kCanCamp            = 0x771D90;
-constexpr ptrdiff_t kDebugCampAnywhere  = 0x2A6ED34;
 
 int LogCampCheck(const char* who) {
     const uintptr_t raid = Raid();
@@ -225,7 +195,6 @@ void CtrlUpdateDetour(uintptr_t ctrl, float dt) {
     }
     g_upd_orig(ctrl, dt);
 }
-
 
 // The seat of a party hero outside a fight (the Teams panel's own table); -1 if
 // the hero is not in the party.

@@ -29,6 +29,5 @@ Ghidra 12 + a JDK, x64dbg, ReClass.NET — see `third_party/TOOLS.md` for versio
 
 ## A game update
 
-Steam patches move code and sometimes struct fields. The port procedure: `tools/port_bytes.py`
-re-finds every address the source uses by byte signature in the new executable, `tools/field_shift.py`
-checks struct offsets, `tools/remap_offsets.py` rewrites the constants. Verify with the quick tests.
+Steam patches move code and sometimes struct fields. `tools/update_game.py` carries `dd_offsets.h` over
+and lists what needs a person: [GAME-UPDATE.md](GAME-UPDATE.md).

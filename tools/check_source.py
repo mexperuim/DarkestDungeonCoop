@@ -9,6 +9,7 @@
 2. A NETWORK MESSAGE THAT CHANGES NEEDS A NEW kProtocolVersion, or two versions of the mod
    connect and misread each other. The shape of every message struct and the MsgType numbers in
    net.h are fingerprinted in tools/protocol.txt together with the version they belong to.
+3. EVERY SOURCE FILE IS IN docs/WHERE-TO-LOOK.md, so the table stays true.
 """
 import glob
 import hashlib
@@ -47,6 +48,13 @@ def addresses():
     return bad
 
 
+def unlisted():
+    """Source files docs/WHERE-TO-LOOK.md does not mention."""
+    table = open(os.path.join(ROOT, "docs", "WHERE-TO-LOOK.md"), encoding="utf-8").read()
+    files = {os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(SRC, "*.cpp")) + glob.glob(os.path.join(SRC, "*.h"))}
+    return sorted(f for f in files if "`%s`" % f not in table)
+
+
 def protocol():
     text = strip(open(os.path.join(SRC, "net.h"), encoding="utf-8", errors="replace").read())
     version = re.search(r"kProtocolVersion\s*=\s*(\d+)", text)[1]
@@ -68,6 +76,10 @@ def main(argv):
         failed = True
         print("SOURCE CHECK: a game address or field position outside dd_offsets.h. Give it a name there:")
         print("\n".join("  " + b for b in bad[:20]))
+    missing = unlisted()
+    if missing:
+        failed = True
+        print("SOURCE CHECK: not in docs/WHERE-TO-LOOK.md: %s. Add each to the row of its main job." % ", ".join(missing))
     old = open(STAMP, encoding="utf-8").read().split() if os.path.exists(STAMP) else ["", ""]
     if [version, shape] != old:
         failed = True

@@ -61,10 +61,18 @@ Run from the repository root, e.g. `python tools\qt.py --list`.
 
 | Tool | |
 | --- | --- |
+| `update_game.py` | **start here**: all of it in one command (docs/GAME-UPDATE.md) |
 | `port_bytes.py` | re-find every engine address the mod uses in a new build, by byte signature |
 | `remap_offsets.py` | rewrite the mod's address constants for the new build |
 | `func_diff.py`, `pair_insn.py` | what changed in a function; where an instruction went |
 | `field_shift.py`, `offset_diff.py` | did struct fields move |
+
+## Checking the source
+
+| Tool | |
+| --- | --- |
+| `check_source.py` | the rules the build enforces: addresses in one file, protocol number, the file table |
+| `same_code.py` | did a refactor change the built DLL? |
 
 ## Releasing
 

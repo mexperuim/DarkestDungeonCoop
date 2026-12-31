@@ -3,16 +3,14 @@
 
 namespace ddc {
 
-// Player 2 commanding the monsters.
+// A PLAYER COMMANDS MONSTERS.
 //
-// Everything up to now proved the PIPELINE: the guest's AI decided, the decision
-// crossed the wire, and the host reproduced it exactly. But nobody was choosing.
-// This is what makes it a game rather than two synchronised simulations.
+// The game has no screen for this, so the mod draws its own: a panel with the monster's
+// skills and targets (monster_panel.cpp), clicks on heroes and monsters, or the keys 1-4
+// for the skill and then the target.
 //
-// Darkest Dungeon has no monster-command UI to hook -- monsters have never been
-// player-controlled, so there is no widget, no skill bar, nothing to repurpose.
-// Rather than build one, this uses the keyboard directly: on a monster's turn the
-// player presses a number for the skill, then a number for the target rank.
+// Owns: the choice being made for the monster whose turn it is.
+// Tests: tools/qt.py monster_pick, monster_ally.
 //
 // Deliberately NOT routed through SDL_PollEvent, even though the input gate
 // already owns that seam. The choice has to be made from inside the decision
@@ -35,23 +33,14 @@ bool MonsterControlEnabled();
 //
 // Ask BEFORE the turn arrives, not at the moment the engine demands an answer.
 //
-// The engine's skill selector is synchronous: it calls, and a skill pointer must
-// come back immediately. That is why the prompt blocked -- not because blocking
-// was needed, but because the answer did not exist yet. A paused game then stops
-// rendering, stops pumping Windows messages and stops servicing the socket, and
-// each of those had to be taken over by hand. The panel asking the question
-// could not even draw, because drawing needs the frame loop the block had
-// stopped.
+// The engine's skill selector is synchronous: it calls, and a skill pointer must come back
+// immediately. Blocking there stops rendering, window messages and the socket -- and the panel
+// asking the question cannot draw.
 //
-// Initiative order is readable, so the monster acting NEXT is known. Asking
-// during the previous action's animation -- while the game runs normally and the
-// UI works -- means the answer is already queued when the turn arrives and the
-// selector returns instantly.
-//
-// Nothing new is written to the engine and nothing returns null: the detour
-// still hands back a skill pointer exactly as before. Only the moment the answer
-// was collected changes. A turn still unanswered when it comes waits, with no clock, for the panel
-// (WaitForPanelAnswer) -- the old 60 s keyboard prompt is gone (2026-10-22).
+// Initiative order is readable, so the monster acting NEXT is known. Asked during the previous
+// action's animation, the answer is already queued when the turn arrives and the selector returns
+// instantly. A turn still unanswered when it comes waits, with no clock, for the panel
+// (WaitForPanelAnswer).
 
 // Called once per frame while the game is RUNNING. `next_guid` is the monster
 // this side is about to be asked about, 0 if none.

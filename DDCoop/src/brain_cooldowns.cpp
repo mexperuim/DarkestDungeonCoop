@@ -3,36 +3,24 @@
 #include <windows.h>
 #include <cstring>
 
+#include "mem.h"
 #include "dd_offsets.h"
 #include "log.h"
 #include "resolve.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // Actor+0x1330 is the head of an MSVC std::map<int,int>: node {left 0x00,
 // parent 0x08, right 0x10, color 0x18, isnil 0x19, key 0x1C, value 0x20}. Read from
 // the save writer (0x5FFF40: walks it into "skill_cooldown_keys"/"_values") and the
 // loader (0x600230: `lea rcx,[actor+0x1330]; call 0x384B40; mov [rax],value`).
-constexpr ptrdiff_t kActor_BrainCooldowns = 0x1330;
-constexpr ptrdiff_t kNode_Left = 0x00, kNode_Parent = 0x08, kNode_Right = 0x10,
-                    kNode_IsNil = 0x19, kNode_Key = 0x1C, kNode_Value = 0x20;
 
 // map<int,int>::operator[](const int&) -> int&. The loader's own call.
-constexpr ptrdiff_t kMapIntIntIndex = 0x384B40;
 using MapIndexFn = int* (*)(void* map, const int* key);
 MapIndexFn g_index = nullptr;
 constexpr int kMaxEntries = 16;
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    __try {
-        *out = *reinterpret_cast<const T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 bool IsNil(uintptr_t node) {
     uint8_t nil = 1;
@@ -40,11 +28,11 @@ bool IsNil(uintptr_t node) {
 }
 
 // Only monsters have a brain. A hero keeps something else at +0x1330, and it was read as
-// this table on every hero's turn: usually empty, but after a camp it is not (2026-12-30).
+// this table on every hero's turn: usually empty, but after a camp it is not.
 bool IsPartyHero(uintptr_t actor) {
     uintptr_t raid = 0, p = 0, end = 0, h = 0;
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    if (!SafeRead(base + off::kGlobal_Raid, &raid) || !raid || !SafeRead(raid + 0x08, &p) || !SafeRead(raid + 0x10, &end)) return false;
+    if (!SafeRead(base + off::kGlobal_Raid, &raid) || !raid || !SafeRead(raid + kRaid_PartyBegin, &p) || !SafeRead(raid + kRaid_PartyEnd, &end)) return false;
     for (int i = 0; i < 8 && p && p < end; ++i, p += 8) if (SafeRead(p, &h) && h == actor) return true;
     return false;
 }

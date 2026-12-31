@@ -1,4 +1,4 @@
-"""Cove seed, unattended: fresh session, then walk start room -> corridor -> the rooP
+"""Cove seed, automatic: fresh session, then walk start room -> corridor -> the rooP
 fight, and stop there so something else can play it.
 
     python tools\\cove_walk.py                 the engine plays the guest's monsters

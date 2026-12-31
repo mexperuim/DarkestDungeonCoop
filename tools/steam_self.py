@@ -19,7 +19,7 @@ user = fn("SteamAPI_SteamUser_v021", c_void_p)()
 me = fn("SteamAPI_ISteamUser_GetSteamID", c_uint64, c_void_p)(user)
 print(role, "steam ok, id ends", me % 10000, flush=True)
 
-# old ISteamNetworking (Menace's)
+# old ISteamNetworking
 net = fn("SteamAPI_SteamNetworking_v006", c_void_p)()
 send_old = fn("SteamAPI_ISteamNetworking_SendP2PPacket", c_bool, c_void_p, c_uint64, c_void_p, c_uint32, c_int, c_int)
 avail_old = fn("SteamAPI_ISteamNetworking_IsP2PPacketAvailable", c_bool, c_void_p, ctypes.POINTER(c_uint32), c_int)

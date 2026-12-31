@@ -1,38 +1,17 @@
 #pragma once
 #include <cstdint>
 
-// Struct offsets for Darkest.exe, build 2026-08-30 (19,339,776 bytes).
+// EVERY ADDRESS AND STRUCT OFFSET THE MOD USES, for one build of Darkest.exe (game_version.cpp says
+// which).
 //
-// EVERY VALUE HERE IS BUILD-SPECIFIC AND WILL MOVE WHEN THE GAME UPDATES.
-// Function addresses are never hardcoded (see rtti.h / resolve.h), but field
-// offsets have no equivalent trick -- they have to be re-derived. The previous
-// attempt's offsets, taken from the 2025-07-10 build, had all moved:
+// They all move when the game updates; docs/GAME-UPDATE.md says how they are carried over. This is
+// the only file where they are allowed (tools/check_source.py stops the build otherwise). What can
+// be found at run time -- by a unique string or a class name -- is not here: see resolve.h and
+// rtti.h.
 //
-//     field                  2025-07-10   2026-08-30
-//     Battle override flag      0x1D3        0x1EB
-//     Actor parked skill        0x880        0x8E0
-//     definition -> class      0x1378       0x13F8
-//     ActorCombatSkill stride   0x4E8        0x4F8
-//
-// So: re-derive after every game update, and let the runtime probe confirm them
-// before anything writes. `VerifyOffsets` in battle_probe.cpp does that.
-//
-// Derivation: all of these are read straight out of the decompilation of
-// Battle::GetMonsterAISelectSkill @ 0x14059d620, which is worth keeping open
-// alongside this file (research/decomp/name_GetMonsterAISelectSkill.c).
-//
-// CONFIRMED against a live battle (2026-09-04, tutorial raid, two monster
-// turns). battle_probe.cpp read every field below and the results were
-// self-consistent:
-//
-//   battle=000001BBA09B1E38 stable across turns; actorIndex 1 then 3 with
-//   distinct actor pointers; the actor -> definition -> class walk produced
-//   name="skeleton_arbalist_A"; two skills whose pointers differ by exactly
-//   0x4F8, confirming the stride; useParked/parked both 0 during normal play.
-//
-// One observation worth knowing: for these monsters the virtual "get
-// definition" call returns the actor itself (defn == actor), so the class
-// pointer is effectively Actor+0x13F8. The walk is still correct as written.
+// Many of the fields below were read out of the decompilation of Battle::GetMonsterAISelectSkill
+// and confirmed in a live fight. For monsters the virtual "get definition" call returns the actor
+// itself, so the class pointer is effectively the actor plus the definition's class offset.
 
 namespace ddc {
 namespace off {
@@ -504,7 +483,7 @@ constexpr ptrdiff_t kSkill_Id = 0x4C;        // int, a hashed id
 // showed needs_targets=0 for every skill.
 constexpr ptrdiff_t kSkill_NeedsTargets = 0x3AF;
 
-// Rank masks. CONFIRMED live (2026-09-04): bit N set means rank N+1.
+// Rank masks. CONFIRMED live: bit N set means rank N+1.
 //
 //   skeleton_arbalist_A in rank 4 -> actor mask 0x8
 //   skeleton_arbalist_A in rank 3 -> actor mask 0x4
@@ -578,6 +557,405 @@ constexpr size_t    kHeroSkillStride      = 0x510;  // one entry per upgrade lev
 // as FUN_1405c86c0 (the engine's combat skill list) reads it. Hero+0x1358/+0x1360 is
 // the vector of SELECTED slot numbers.
 constexpr ptrdiff_t kHero_SkillLevels     = 0x13E0;   // 0x1370 before build 6AE4C882
+
+// ---- Actor ------------------------------------------------------
+constexpr ptrdiff_t kActor_PosX = 0xA64;             // where the hero stands  [tile_fight]
+constexpr ptrdiff_t kActor_PosY = 0xA68;             // [tile_fight]
+constexpr ptrdiff_t kActor_Stunned = 0x1090;         // [desync]
+constexpr ptrdiff_t kActor_BrainCooldowns = 0x1330;  // [brain_cooldowns]
+
+// ---- Area -------------------------------------------------------
+constexpr ptrdiff_t kArea_Kind = 0x1C;               // 0 room, 1 corridor  [remote]
+constexpr ptrdiff_t kArea_DoorSlots = 0x28;          // 8 x 16 bytes, +0 target 4cc  [remote]
+constexpr ptrdiff_t kArea_Knowledge = 0x110;         // the "knowledge" save key  [item_sync]
+constexpr ptrdiff_t kArea_PropsBegin = 0x118;        // [prop_ask]
+constexpr ptrdiff_t kArea_PropsEnd = 0x120;          // [prop_ask]
+
+// ---- Battle -----------------------------------------------------
+constexpr uint32_t kBattle_Surprise = 0x12C;         // [battle_probe]
+constexpr ptrdiff_t kBattle_RetreatFails = 0x208;    // [retreat_probe]
+constexpr ptrdiff_t kBattle_RetreatStream = 0x2F0;   // [retreat_probe]
+
+// ---- CampSkill --------------------------------------------------
+constexpr ptrdiff_t kCampSkill_Id = 0x48;            // [camp_ask]
+constexpr ptrdiff_t kCampSkill_Cost = 0x50;          // [camp_ask]
+constexpr ptrdiff_t kCampSkill_Uses = 0x54;          // [camp_ask]
+constexpr ptrdiff_t kCampSkill_Effects = 0x58;       // [camp_ask]
+constexpr ptrdiff_t kCampSkill_EffectsEnd = 0x60;    // [camp_ask]
+
+// ---- CampSkillEffect --------------------------------------------
+constexpr ptrdiff_t kCampSkillEffect_For = 0x40;     // [camp_ask]
+constexpr size_t kCampSkillEffect_Stride = 0xF8;     // [camp_ask]
+
+// ---- Class ------------------------------------------------------
+constexpr ptrdiff_t kClass_IdName = 0x08;            // "swine_drummer_A"  [monster_view]
+constexpr ptrdiff_t kClass_Display = 0x89;           // "Swine Drummer"  [monster_view]
+constexpr ptrdiff_t kClass_Resists = 0xB10;          // six floats, the base stat array  [monster_view]
+constexpr ptrdiff_t kClass_MaxHp = 0xB98;            // 15 / 21 / 8 matched three creatures  [monster_view]
+
+// ---- Dialog -----------------------------------------------------
+constexpr size_t kDialog_Buttons = 0x200;            // [hamlet_mirror]
+
+// ---- DialogButton -----------------------------------------------
+constexpr size_t kDialogButton_Callable = 0xB8;      // [hamlet_mirror]
+constexpr size_t kDialogButton_Size = 0x148;         // [hamlet_mirror]
+
+// ---- Display ----------------------------------------------------
+constexpr ptrdiff_t kDisplay_Event = 0x20B8;         // [prop_ask]
+constexpr ptrdiff_t kDisplay_Popup = 0x2F10;         // the camp screen takes no click while set  [camp_ask, prop_ask]
+constexpr ptrdiff_t kDisplay_HeroPage = 0x3F88;      // [prop_ask]
+constexpr ptrdiff_t kDisplay_State = 0x40B0;         // 2 = exploring  [prop_ask, remote, wave_sync]
+constexpr ptrdiff_t kDisplay_StateTime = 0x4110;     // [prop_ask]
+constexpr ptrdiff_t kDisplay_TeleportDest = 0x46A8;  // [wave_sync]
+
+// ---- Event ------------------------------------------------------
+constexpr ptrdiff_t kEvent_Curio = 0x6A0;            // [prop_ask]
+constexpr ptrdiff_t kEvent_ItemType = 0x76C;         // [prop_ask]
+constexpr ptrdiff_t kEvent_ItemId = 0x770;           // [prop_ask]
+constexpr ptrdiff_t kEvent_ItemIndex = 0x774;        // [prop_ask]
+constexpr ptrdiff_t kEvent_ByHand = 0x778;           // [prop_ask]
+constexpr ptrdiff_t kEvent_Hero = 0xD78;             // [prop_ask]
+constexpr ptrdiff_t kEvent_State = 0xD88;            // [prop_ask]
+
+// ---- Hero -------------------------------------------------------
+constexpr ptrdiff_t kHero_DrawX = 0x48;              // [movement]
+constexpr ptrdiff_t kHero_MaxHp = 0x80;              // [hero_ai]
+constexpr ptrdiff_t kHero_PosX = 0xA64;              // a hero figure's walking x  [movement]
+constexpr ptrdiff_t kHero_VelX = 0xA7C;              // [movement]
+constexpr ptrdiff_t kHero_Force = 0xA88;             // [movement]
+constexpr ptrdiff_t kHero_KeepFacing = 0xABC;        // [movement]
+constexpr ptrdiff_t kHero_MoveMode = 0xAC0;          // [movement]
+constexpr ptrdiff_t kHero_MindTrait = 0x124C;        // [desync]
+constexpr ptrdiff_t kHero_Trait = 0x124C;            // [trinket_sync]
+constexpr ptrdiff_t kHero_Affliction = 0x1250;       // m_AfflictionTypeId  [desync, resolve_sync, trinket_sync]
+constexpr ptrdiff_t kHero_Virtue = 0x1254;           // m_VirtueTypeId  [desync, trinket_sync]
+constexpr ptrdiff_t kHero_PendingAffliction = 0x1258; // [desync, resolve_sync, trinket_sync]
+constexpr ptrdiff_t kHero_PendingVirtue = 0x125C;    // [desync, trinket_sync]
+constexpr ptrdiff_t kHero_Inventory = 0x1280;        // [trinket_sync]
+constexpr ptrdiff_t kHero_TrinketsBegin = 0x1288;       // Hero+0x1280 inventory's item vector  [trinket_sync]
+constexpr ptrdiff_t kHero_TrinketsEnd = 0x1290;         // [trinket_sync]
+constexpr ptrdiff_t kHero_Stress = 0x12FC;           // float, saved as "m_Stress"  [desync, hero_ai, resolve_sync, trinket_sync]
+constexpr ptrdiff_t kHero_StressF = 0x12FC;          // [monster_view]
+constexpr ptrdiff_t kHero_Id = 0x137C;               // the key the camp counts uses by  [camp_ask]
+constexpr ptrdiff_t kHero_Selected = 0x13C8;         // vector<uint32> begin; end at +8  [skill_select]
+constexpr ptrdiff_t kHero_ChosenSkill = 0x141C;      // [prop_ask]
+
+// ---- Inv --------------------------------------------------------
+constexpr ptrdiff_t kInv_ItemsBegin = 0x08;          // relative to an Inventory::System  [item_sync]
+constexpr ptrdiff_t kInv_ItemsEnd = 0x10;            // [item_sync]
+
+// ---- Item -------------------------------------------------------
+constexpr ptrdiff_t kItem_Amount = 0x00;             // <= 0 means an empty slot  [trinket_sync]
+constexpr ptrdiff_t kItem_Count = 0x00;              // [item_sync]
+constexpr ptrdiff_t kItem_Type = 0x04;               // char[64]  [item_sync, trinket_sync]
+constexpr ptrdiff_t kItem_TypeHash = 0x44;           // [item_sync, trinket_sync]
+constexpr ptrdiff_t kItem_Name = 0x48;               // char[64]  [item_sync, trinket_sync]
+constexpr ptrdiff_t kItem_Id = 0x88;                 // hash of the name: the trinket id  [item_sync, trinket_sync]
+constexpr ptrdiff_t kItem_Stride = 0x5A8;            // [item_sync, trinket_sync]
+
+// ---- Layout -----------------------------------------------------
+constexpr size_t kLayout_EntrySize = 0x40;           // [monster_tooltip]
+
+// ---- Node -------------------------------------------------------
+constexpr ptrdiff_t kNode_Left = 0x00;               // [brain_cooldowns]
+constexpr ptrdiff_t kNode_Parent = 0x08;             // [brain_cooldowns]
+constexpr ptrdiff_t kNode_Right = 0x10;              // [brain_cooldowns]
+constexpr ptrdiff_t kNode_IsNil = 0x19;              // [brain_cooldowns]
+constexpr ptrdiff_t kNode_Key = 0x1C;                // [brain_cooldowns]
+constexpr ptrdiff_t kNode_Value = 0x20;              // [brain_cooldowns]
+
+// ---- Prop -------------------------------------------------------
+constexpr ptrdiff_t kProp_Kind = 0x0C;               // [prop_ask, remote]
+constexpr ptrdiff_t kProp_Live = 0x10;               // [prop_ask]
+constexpr ptrdiff_t kProp_Type = 0xC8;               // [prop_ask]
+constexpr ptrdiff_t kProp_X = 0xE0;                  // [prop_ask]
+constexpr ptrdiff_t kProp_Clickable = 0x123;         // [prop_ask]
+constexpr ptrdiff_t kProp_HasWindow = 0x124;         // [prop_ask]
+constexpr ptrdiff_t kProp_Name = 0x125;              // [prop_ask]
+
+// ---- Quest ------------------------------------------------------
+constexpr ptrdiff_t kQuest_Type40 = 0x40;            // int  [retreat_probe]
+constexpr ptrdiff_t kQuest_Flag104 = 0x104;          // char  [retreat_probe]
+constexpr ptrdiff_t kQuest_Def = 0x108;              // [wave_sync]
+
+// ---- QuestDef ---------------------------------------------------
+constexpr ptrdiff_t kQuestDef_Type = 0x40;           // [wave_sync]
+
+// ---- Raid -------------------------------------------------------
+constexpr ptrdiff_t kRaid_Party = 0x08;              // [camp_probe]
+constexpr ptrdiff_t kRaid_PartyBegin = 0x08;         // the party's hero actors  [camp_ask, effect_sync, item_sync, prop_ask, skill_select, tile_fight, trinket_sync]
+constexpr ptrdiff_t kRaid_PartyEnd = 0x10;           // [camp_ask, effect_sync, item_sync, prop_ask, skill_select, tile_fight, trinket_sync]
+constexpr ptrdiff_t kRaid_Inventory = 0x218;         // the party's Inventory::System  [item_sync]
+constexpr ptrdiff_t kRaid_PartyPos = 0x294;          // float; saved as "areatile"  [movement, tile_fight]
+constexpr ptrdiff_t kRaid_CurrentHero = 0x438;       // [prop_ask]
+constexpr ptrdiff_t kRaid_AreasBegin = 0x740;        // Area* vector, map order  [item_sync]
+constexpr ptrdiff_t kRaid_AreasEnd = 0x748;          // [item_sync]
+constexpr ptrdiff_t kRaid_4B20 = 0x4B20;             // int  [retreat_probe]
+constexpr ptrdiff_t kRaid_Battle = 0x4B20;           // [prop_ask]
+constexpr ptrdiff_t kRaid_StreamSelect = 0x4B20;     // [effect_sync]
+constexpr ptrdiff_t kRaid_Stream = 0x4B88;           // [effect_sync]
+constexpr ptrdiff_t kRaid_Camp = 0x5100;             // [camp_probe]
+constexpr ptrdiff_t kRaid_5118 = 0x5118;             // int  [retreat_probe]
+constexpr ptrdiff_t kRaid_CampPhase = 0x5118;        // [camp_ask, camp_probe, prop_ask]
+constexpr ptrdiff_t kRaid_Respite = 0x511C;          // [camp_ask]
+constexpr ptrdiff_t kRaid_CampUses = 0x5120;         // [camp_ask]
+constexpr ptrdiff_t kRaid_Loot = 0x5140;             // [camp_probe]
+constexpr ptrdiff_t kRaid_Quest = 0x52C0;            // -> quest object  [retreat_probe, wave_sync]
+constexpr ptrdiff_t kRaid_Area = 0x55D0;             // [prop_ask, remote]
+constexpr ptrdiff_t kRaid_563C = 0x563C;             // char  [retreat_probe]
+constexpr ptrdiff_t kRaid_Torch = 0x5F14;            // float; saved as "torchlight"  [movement, tile_fight]
+constexpr ptrdiff_t kRaid_Wave = 0x5F38;             // [wave_sync]
+
+// ---- RaidDisplay ------------------------------------------------
+constexpr ptrdiff_t kRaidDisplay_State = 0x40B0;     // [tile_fight]
+constexpr ptrdiff_t kRaidDisplay_StepTile = 0x40C8;  // the tile the last step recorded  [tile_fight]
+
+// ---- Skill ------------------------------------------------------
+constexpr ptrdiff_t kSkill_Name = 0x08;              // [monster_view]
+constexpr ptrdiff_t kSkill_NameOff = 0x08;           // [hero_ai]
+constexpr ptrdiff_t kSkill_Category = 0x50;          // [monster_view]
+constexpr ptrdiff_t kSkill_CategoryOff = 0x50;       // [hero_ai]
+constexpr ptrdiff_t kSkill_TargetsSide = 0x90;       // hero skill: 1 = aims at allies  [hero_ai]
+constexpr ptrdiff_t kSkill_Acc = 0x380;              // unconfirmed: read 0.88 live  [monster_view]
+constexpr ptrdiff_t kSkill_Crit = 0x384;             // unconfirmed: read 0.12 live  [monster_view]
+constexpr ptrdiff_t kSkill_IsMove = 0x3AC;           // non-zero: the engine skips it  [hero_ai]
+
+// ---- Stream -----------------------------------------------------
+constexpr ptrdiff_t kStream_State = 0x08;            // [effect_sync, retreat_probe, rng_probe]
+constexpr ptrdiff_t kStream_Name = 0x10;             // [rng_probe]
+
+// ---- Tile -------------------------------------------------------
+constexpr ptrdiff_t kTile_Type = 0xA0;               // [tile_fight]
+constexpr ptrdiff_t kTile_ConditionalPick = 0xA4;    // int32, -1 = no conditional encounter  [tile_fight]
+constexpr ptrdiff_t kTile_Stride = 200;              // Area+0x00 content records  [tile_fight]
+
+// ---- Vtbl -------------------------------------------------------
+constexpr int kVtbl_CombatSkillCount = 0x58 / 8;     // [hero_ai]
+constexpr int kVtbl_CombatSkill = 0x60 / 8;          // [hero_ai]
+
+// ---- Wave -------------------------------------------------------
+constexpr ptrdiff_t kWave_AreaIndex = 0x38;          // which of +0x20's areas  [wave_sync]
+constexpr ptrdiff_t kWave_State = 0x264;             // 2 = between waves, Onward offered  [wave_sync]
+constexpr ptrdiff_t kWave_NextAction = 0x268;        // [wave_sync]
+constexpr ptrdiff_t kWave_Completed = 0x26C;         // [wave_sync]
+constexpr ptrdiff_t kWave_UntilCurio = 0x2FC;        // [wave_sync]
+constexpr ptrdiff_t kWave_Transition = 0x374;        // u8, set by Onward  [wave_sync]
+constexpr ptrdiff_t kWave_TransitionT = 0x378;       // float, counted down by Update  [wave_sync]
+constexpr ptrdiff_t kWave_MashBegin = 0x380;         // the monsters queued for the wave  [wave_sync]
+constexpr ptrdiff_t kWave_MashEnd = 0x388;           // [wave_sync]
+constexpr ptrdiff_t kWave_TeleportWait = 0x3D0;      // u8  [wave_sync]
+
+// ---- other ------------------------------------------------------
+
+// ---- Functions, vtables and globals (addresses inside Darkest.exe) -------
+constexpr ptrdiff_t kAction = 0x50DA40;              // [wave_sync]
+constexpr ptrdiff_t kActorGetSkill = 0x5CDEF0;       // [monster_tooltip]
+constexpr ptrdiff_t kActorUpdateMovement = 0x47D770; // (Actor*, float dt)  [movement]
+constexpr ptrdiff_t kAreaSetKnowledge = 0x5A0400;    // Area::SetKnowledge(Area*, uint const&)  [item_sync]
+constexpr ptrdiff_t kAttemptBattleRetreat = 0x7499A0; // [retreat_probe]
+constexpr ptrdiff_t kBag = 0x511750;                 // [wave_sync]
+constexpr ptrdiff_t kBannerShow = 0x718BA0;          // [guest_ui]
+constexpr ptrdiff_t kBattleStep = 0x50CCA0;          // [wave_sync]
+constexpr ptrdiff_t kCampaignPartyRetreat = 0x5A92D0; // [retreat_probe]
+constexpr ptrdiff_t kCanCamp = 0x771D90;             // [item_sync]
+constexpr ptrdiff_t kCanProp = 0x774650;             // [prop_ask]
+constexpr ptrdiff_t kCanTrap = 0x7742E0;             // [prop_ask]
+constexpr ptrdiff_t kConditionalChooser = 0x5F7250;  // (mash, type index, bool) -> entry or 0  [tile_fight]
+constexpr ptrdiff_t kControllerUpdate = 0x427640;    // DungeonController per-frame update  [item_sync]
+constexpr ptrdiff_t kCount = 0x50D460;               // [wave_sync]
+constexpr ptrdiff_t kCurioEffectApply = 0x4B2CC0;    // CurioInteractionEffectResult::Apply  [effect_sync]
+constexpr ptrdiff_t kDebugCampAnywhere = 0x2A6ED34;  // [item_sync]
+constexpr uintptr_t kDialogShow = 0x7C7200;          // [hamlet_mirror]
+constexpr uintptr_t kDialogSystem = 0x118E5D0;       // [hamlet_mirror]
+constexpr ptrdiff_t kDotTick = 0x60A350;             // [effect_sync]
+constexpr ptrdiff_t kDotTickGlobal = 0x2AB6AE0;      // its fourth argument at the step call  [effect_sync]
+constexpr ptrdiff_t kDungeonViewShow = 0x725870;     // [guest_ui]
+constexpr uintptr_t kEmbarkPartyVtable = 0xEBA728;   // [hamlet_mirror]
+constexpr ptrdiff_t kFindActorByIndex = 0x60AF80;    // [monster_tooltip]
+constexpr ptrdiff_t kFindCampingSkill = 0x5D3B80;    // [camp_ask]
+constexpr ptrdiff_t kFindEffect = 0x4F3E50;          // Effect* (?, const char* name)  [effect_sync]
+constexpr ptrdiff_t kFnInteractWithProp = 0x7747C0;  // [remote]
+constexpr ptrdiff_t kFnInteractableProp = 0x76E160;  // [remote]
+constexpr ptrdiff_t kFnItemSlotRender = 0x7E8050;    // [remote]
+constexpr ptrdiff_t kFnLeaveDungeon = 0x74CE00;      // [remote]
+constexpr ptrdiff_t kFnShowCurio = 0x7107C0;         // [remote]
+constexpr ptrdiff_t kFnTravelGate = 0x42C290;        // [remote]
+constexpr ptrdiff_t kFnTravelSlot = 0x42C3F0;        // [remote]
+constexpr ptrdiff_t kGlobal_BlockingQuest = 0x2A71238; // [retreat_probe]
+constexpr ptrdiff_t kGlobal_HandleMgr = 0x118DFD8;   // [movement]
+constexpr ptrdiff_t kGlobal_PlotQuests = 0x118E0B0;  // [guest_ui]
+constexpr ptrdiff_t kGlobal_RaidDisplay = 0x118E570; // [camp_probe, item_sync, wave_sync]
+constexpr ptrdiff_t kGlobal_RaidForQuest = 0x118E2C8; // [guest_ui]
+constexpr ptrdiff_t kGlobal_TrinketTypeHash = 0x2A6F868; // [trinket_sync]
+constexpr ptrdiff_t kGlobal_WaveQuestType = 0x2628598; // [wave_sync]
+constexpr ptrdiff_t kHandleRelease = 0x382860;       // what the engine does with the copy's +0xB0  [movement]
+constexpr ptrdiff_t kHandleStepOnNewTile = 0x774CC0; // RaidDisplay::HandleStepOnNewTile  [tile_fight]
+constexpr ptrdiff_t kHandleTileContents = 0x772F20;  // RaidDisplay::HandleTileContents  [tile_fight]
+constexpr ptrdiff_t kHash_Individual = 0x2A6CC24;    // the hash of "individual"  [camp_ask]
+constexpr ptrdiff_t kHeroDeselectSkill = 0x5CDF70;   // [prop_ask]
+constexpr uintptr_t kHeroDragRender = 0x7CF060;      // [drag_watch]
+constexpr ptrdiff_t kHeroPanelShow = 0x734330;       // [guest_ui]
+constexpr ptrdiff_t kHeroSkillGrid = 0x7B8350;       // [monster_tooltip]
+constexpr ptrdiff_t kHeroUseItem = 0x429750;         // DungeonController::HeroUseItem  [item_sync]
+constexpr ptrdiff_t kHero_ToggleSkill = 0x5D4F70;    // [skill_select]
+constexpr ptrdiff_t kHiddenDoor = 0x7745E0;          // RaidDisplay::InteractWithHiddenDoor  [prop_ask]
+constexpr ptrdiff_t kInteractProp = 0x7747C0;        // [prop_ask]
+constexpr ptrdiff_t kInteractTrap = 0x774410;        // [prop_ask]
+constexpr ptrdiff_t kInvSetSlot = 0x5DF8F0;          // [item_sync]
+constexpr ptrdiff_t kInventoryAdd = 0x5DFB00;        // [item_sync]
+constexpr ptrdiff_t kInventorySettle = 0x5E1830;     // recount + merge + notify  [item_sync, trinket_sync]
+constexpr ptrdiff_t kInventoryShow = 0x735DB0;       // [guest_ui]
+constexpr ptrdiff_t kInvestigate = 0x7111E0;         // [prop_ask]
+constexpr ptrdiff_t kItemClear = 0x5DE910;           // Item::Clear(item)  [item_sync, trinket_sync]
+constexpr ptrdiff_t kItemConstruct = 0x5DD530;       // [item_sync]
+constexpr ptrdiff_t kItemCopy = 0x3CDF60;            // [item_sync]
+constexpr ptrdiff_t kItemDestroy = 0x3CE100;         // [item_sync]
+constexpr ptrdiff_t kItemOnCurio = 0x712E40;         // [prop_ask]
+constexpr ptrdiff_t kLayoutIndex = 0x11852F4;        // [monster_tooltip]
+constexpr ptrdiff_t kLayoutStack = 0x11854CC;        // [monster_tooltip]
+constexpr ptrdiff_t kLootClose = 0x717620;           // [guest_ui]
+constexpr ptrdiff_t kLootShowScreen = 0x715610;      // [guest_ui]
+constexpr ptrdiff_t kMapIntIntIndex = 0x384B40;      // [brain_cooldowns]
+constexpr ptrdiff_t kMapShow = 0x73D9C0;             // [guest_ui]
+constexpr ptrdiff_t kModifyTorch = 0x6155F0;         // [movement]
+constexpr ptrdiff_t kMonsterPanelDraw = 0x705990;    // [monster_tooltip]
+constexpr ptrdiff_t kMove = 0x50D310;                // [wave_sync]
+constexpr ptrdiff_t kMoverSeek = 0x35F420;           // (float* mover, float* target, float* lead_vel, float stop)  [movement]
+constexpr ptrdiff_t kOnward = 0x6F2640;              // [wave_sync]
+constexpr ptrdiff_t kOpenCurio = 0x712B70;           // [prop_ask]
+constexpr ptrdiff_t kOverlayCampIntro = 0x707FF0;    // [camp_probe]
+constexpr ptrdiff_t kOverlayCampSkills = 0x70A1E0;   // [camp_probe]
+constexpr ptrdiff_t kPanelUseItem = 0x738480;        // the item grid's click: HeroUseItem(selected hero)  [item_sync]
+constexpr ptrdiff_t kPerformCampingSkill = 0x5C7420; // [camp_probe]
+constexpr ptrdiff_t kPick = 0x50C2A0;                // [wave_sync]
+constexpr ptrdiff_t kProcessEffects = 0x60BD40;      // Raid::ProcessEffectQueue  [effect_sync]
+constexpr uintptr_t kProgressForward = 0x6E2150;     // [hamlet_mirror]
+constexpr uintptr_t kProvisionVtable = 0xEBDDE8;     // [hamlet_mirror]
+constexpr ptrdiff_t kQuestContinue = 0x7504E0;       // [guest_ui]
+constexpr ptrdiff_t kQuestReturnHome = 0x7506C0;     // the same screen's "return to the Hamlet"  [guest_ui]
+constexpr ptrdiff_t kQuestPresentation = 0x74E880;   // [guest_ui]
+constexpr uintptr_t kQuestSelectVtable = 0xEBE530;   // [hamlet_mirror]
+constexpr ptrdiff_t kQueueEffect = 0x60B400;         // Raid::QueueEffect  [effect_sync]
+constexpr ptrdiff_t kRaidDisplayGlobalRva = 0x118E570; // [remote]
+constexpr ptrdiff_t kRaidDisplayUpdate = 0x75A530;   // RaidDisplay::Update(this, float dt)  [tile_fight]
+constexpr ptrdiff_t kRaidGlobalRva = 0x118E2C8;      // [remote]
+constexpr ptrdiff_t kRngDraw = 0x28FCD0;             // int draw(RngStream*), as the curio uses it  [effect_sync]
+constexpr ptrdiff_t kRngStream = 0x2ADD250;          // the stream the curio draws its seed from  [effect_sync]
+constexpr uintptr_t kRulesStreamRva = 0x2ADD250;     // [rng_probe]
+constexpr int32_t kSkillId_Move = 16545747;          // every hero's Move (hash of its name)
+constexpr ptrdiff_t kRva_AutoSelect = 0x5AAE30;      // [hero_ai]
+constexpr ptrdiff_t kRva_FreeVector = 0x233DE0;      // [hero_ai]
+constexpr ptrdiff_t kRva_SkillUsable = 0x5AE3F0;     // [hero_ai]
+constexpr ptrdiff_t kRva_ValidTargets = 0x5AA8C0;    // [hero_ai]
+constexpr ptrdiff_t kSaveGame = 0x60D610;            // FUN_1405FEB80, persist.*.json  [camp_probe, resync]
+constexpr ptrdiff_t kSelectedHero = 0x42AD80;        // the hero the raid UI has selected  [item_sync]
+constexpr ptrdiff_t kShowRetreatButton = 0x74B430;   // [retreat_probe]
+constexpr ptrdiff_t kShowSelectedHero = 0x7344C0;    // [guest_ui]
+constexpr ptrdiff_t kStartCamp = 0x771F20;           // FUN_140763070(RaidDisplay*)  [camp_probe]
+constexpr ptrdiff_t kStartTeleport = 0x76FDA0;       // [wave_sync]
+constexpr ptrdiff_t kSwapTrinket = 0x5D3590;         // Hero::SwapTrinket(hero, old_id, new_id)  [trinket_sync]
+constexpr ptrdiff_t kTileAssign = 0x5A1DA0;          // Tile& Tile::operator=(const Tile&)  [movement]
+constexpr ptrdiff_t kTileCopy = 0x42C6B0;            // Tile::Tile(const Tile&) into zeroed storage  [movement]
+constexpr ptrdiff_t kTorchDrainPerStep = 0x6159A0;   // Raid per-step torch drain  [tile_fight]
+constexpr uintptr_t kTownDisplayVtable = 0xEC37A8;   // [hamlet_mirror]
+constexpr uintptr_t kTownOpenBuilding = 0x6D8FC0;    // [hamlet_mirror]
+constexpr ptrdiff_t kTrapDisarmed = 0x714B80;        // [effect_sync]
+constexpr ptrdiff_t kTrapTriggered = 0x70ECC0;       // [effect_sync]
+constexpr ptrdiff_t kUpdateTrinketBuffs = 0x481A40;  // Actor::UpdateTrinketBuffs  [trinket_sync]
+constexpr ptrdiff_t kVectorDestroy = 0x243C40;       // [item_sync]
+constexpr ptrdiff_t kVtCurioLeave = 0xEC8508;        // the curio window's X, a closure holding the event  [prop_ask, remote]
+constexpr ptrdiff_t kVtHungerButton1 = 0xEC8890;     // [remote]
+constexpr ptrdiff_t kVtHungerButton2 = 0xEC8498;     // [remote]
+constexpr ptrdiff_t kVtObstacleUseItem = 0xEC8460;   // [remote]
+constexpr ptrdiff_t kWaveUpdate = 0x50CA10;          // WaveLogic::Update(this, float dt)  [wave_sync]
+
+// ---- Named from bare numbers in the code -------------------------
+constexpr ptrdiff_t kActor_Name = 0x8;               // char[], inline  [controller]
+constexpr ptrdiff_t kActor_WalkTarget = 0xA7C;       // [movement]
+constexpr ptrdiff_t kActor_WalkSpeed = 0xAB4;        // float  [movement]
+constexpr ptrdiff_t kActor_ControlA = 0x1098;        // [player_monster]
+constexpr ptrdiff_t kActor_ControlB = 0x109C;        // [player_monster]
+constexpr ptrdiff_t kActor_Field1306 = 0x1306;       // meaning not known; the resolve check and the monster-turn test read it  [player_monster]
+constexpr ptrdiff_t kActor_Field1310 = 0x1310;       // meaning not known; the monster-turn test reads it  [player_monster]
+constexpr ptrdiff_t kArea_Field2C = 0x2C;            // area[5], high half; meaning not known  [movement]
+constexpr ptrdiff_t kArea_Field30 = 0x30;            // area[6], low half; meaning not known  [movement]
+constexpr ptrdiff_t kArea_Field34 = 0x34;            // meaning not known  [movement]
+constexpr ptrdiff_t kArea_ContentCount = 0xA8;       // [movement]
+constexpr ptrdiff_t kArea_State = 0x110;             // [item_sync]
+constexpr ptrdiff_t kArea_Reversed = 0x188;          // bool  [movement]
+constexpr ptrdiff_t kBuildingWidget_Desc = 0xA4;     // [hamlet_mirror]
+constexpr ptrdiff_t kBuildingWidget_Id = 0xE4;       // [hamlet_mirror]
+constexpr ptrdiff_t kCampEntry_Used = 0x10;          // bool  [item_sync]
+constexpr ptrdiff_t kCampScreen_Choosing = 0x8;      // cleared when the player has chosen  [camp_probe]
+constexpr ptrdiff_t kCampScreen_Leaving = 0x24;      // [camp_probe]
+constexpr ptrdiff_t kController_Inventory = 0x320;   // [item_sync]
+constexpr ptrdiff_t kDisplay_AltMode = 0x36DC;       // read by the camp check  [item_sync]
+constexpr ptrdiff_t kDropTarget_Hero = 0x28;         // [hamlet_mirror]
+constexpr ptrdiff_t kEmbarkA = 0x6DFB40;             // [hamlet_mirror]
+constexpr ptrdiff_t kEmbarkB = 0x6E7C70;             // [hamlet_mirror]
+constexpr ptrdiff_t kEmbarkParty_SlotsBegin = 0x88;  // [hamlet_mirror]
+constexpr ptrdiff_t kEmbarkParty_SlotsEnd = 0x90;    // [hamlet_mirror]
+constexpr ptrdiff_t kEmbarkSlot_Drop = 0x158;        // [hamlet_mirror]
+constexpr ptrdiff_t kFuncVt_Call = 0x10;             // std::function vtable: _Do_call  [prop_ask]
+constexpr ptrdiff_t kGameMenu_Destroy = 0x80DF20;    // [hamlet_mirror]
+constexpr ptrdiff_t kGameMenu_Show = 0x80E340;       // [hamlet_mirror]
+constexpr ptrdiff_t kGameMenu_Hide = 0x80E5A0;       // [hamlet_mirror]
+constexpr ptrdiff_t kGlobal_Tweens = 0x2625100; // [hamlet_mirror]
+constexpr ptrdiff_t kGlobal_AmbushChance = 0x2ADD5EC; // float, rules.json ambush_camping_base_chance  [camp_probe]
+constexpr ptrdiff_t kGlobal_NoTarget = 0x2C3A080;    // two floats  [movement]
+constexpr ptrdiff_t kGlobal_NoTarget3 = 0x2C3A088;   // the third float  [movement]
+constexpr ptrdiff_t kHeroPanel_Tab = 0xC8;           // which page of the panel is open  [guest_ui]
+constexpr ptrdiff_t kLootScreen_Take = 0x218;        // bool  [guest_ui]
+constexpr ptrdiff_t kLootScreen_Close = 0x219;       // bool  [guest_ui]
+constexpr ptrdiff_t kNode_Key2 = 0x20;               // the second half of a two-part key  [camp_ask]
+constexpr ptrdiff_t kNode_ValueAfterKey2 = 0x28;     // [camp_ask]
+constexpr ptrdiff_t kPanel_State = 0x58;             // [hamlet_mirror]
+constexpr ptrdiff_t kPlotDb_Begin = 0x48;            // [guest_ui]
+constexpr ptrdiff_t kPlotDb_End = 0x50;              // [guest_ui]
+constexpr ptrdiff_t kPlotQuest_Id = 0x40;            // [guest_ui]
+constexpr ptrdiff_t kPlotQuest_CanRetreat = 0x584;   // bool  [guest_ui]
+constexpr ptrdiff_t kPropType_HasWindow = 0x649;     // bool  [prop_ask]
+constexpr ptrdiff_t kQuest_PlotId = 0x40;            // [guest_ui]
+constexpr ptrdiff_t kQuest_IsPlot = 0x104;           // bool  [guest_ui]
+constexpr ptrdiff_t kQuest_CampEntriesBegin = 0x2F0; // [item_sync]
+constexpr ptrdiff_t kQuest_CampEntriesEnd = 0x2F8;   // [item_sync]
+constexpr ptrdiff_t kQuestInfo_State = 0x148;        // [guest_ui]
+constexpr ptrdiff_t kQuestInfo_Fade = 0x150;         // 1 = fading  [guest_ui]
+constexpr ptrdiff_t kQuestInfo_Alpha = 0x15C;        // float  [guest_ui]
+constexpr ptrdiff_t kRaid_InventoryBegin = 0x220;    // [movement]
+constexpr ptrdiff_t kRaid_InventoryEnd = 0x228;      // [movement]
+constexpr ptrdiff_t kRaid_WalkFlag = 0x440;          // meaning not known: compared between the games only  [movement]
+constexpr ptrdiff_t kRaid_RoomId = 0x758;            // [item_sync]
+constexpr ptrdiff_t kSaveSlot_Occupied = 0x145;      // bool  [join]
+constexpr ptrdiff_t kServices_InstalledMods = 0x20;          // vector  [join]
+constexpr ptrdiff_t kServices_PendingMods = 0x80;          // vector  [join]
+constexpr ptrdiff_t kStorage_QueueA = 0x110;         // commands waiting  [hamlet_mirror]
+constexpr ptrdiff_t kStorage_QueueB = 0x150;         // [hamlet_mirror]
+constexpr ptrdiff_t kStorage_WriteFile = 0x2487E0;   // [hamlet_mirror]
+constexpr ptrdiff_t kStorage_WritePath = 0x248AA0;   // [hamlet_mirror]
+constexpr ptrdiff_t kTile_RoomId = 0x18;             // the room a corridor end leads to  [movement]
+constexpr ptrdiff_t kTile_MapPos = 0x3C;             // [movement]
+constexpr ptrdiff_t kTile_CurioId = 0x50;            // [movement]
+constexpr ptrdiff_t kTile_MashIndex = 0x54;          // [tile_fight]
+constexpr ptrdiff_t kTile_MashType = 0x58;           // [tile_fight]
+constexpr ptrdiff_t kTile_Handle = 0xB0;             // [movement]
+constexpr ptrdiff_t kTile_Handle2 = 0xB4;            // [movement]
+constexpr ptrdiff_t kTown_QuestSelect = 0x3478;      // [hamlet_mirror]
+constexpr ptrdiff_t kTown_EmbarkParty = 0x3640;      // [hamlet_mirror]
+constexpr ptrdiff_t kTown_Provision = 0x3770;        // [hamlet_mirror]
+constexpr ptrdiff_t kTown_BuildingsBegin = 0x5548;   // [hamlet_mirror]
+constexpr ptrdiff_t kTown_BuildingsEnd = 0x5550;     // [hamlet_mirror]
+constexpr ptrdiff_t kTown_Busy = 0x58A8;             // [hamlet_mirror]
+constexpr ptrdiff_t kTown_BuildingId = 0x6050;       // [hamlet_mirror]
+constexpr ptrdiff_t kTown_BuildingOpen = 0x6064;     // bool  [hamlet_mirror]
+constexpr ptrdiff_t kTown_EnterMatch = 0x6D9E40;     // [hamlet_mirror]
+constexpr ptrdiff_t kTown_GoOffline = 0x6DFE00;      // [hamlet_mirror]
+constexpr ptrdiff_t kTown_Update = 0x6E58E0;         // [hamlet_mirror]
+constexpr ptrdiff_t kDialogSystem_Count = 0x20;            // [hamlet_mirror]
+constexpr ptrdiff_t kWave_ListBegin = 0x20;          // [wave_sync]
+constexpr ptrdiff_t kWave_ListEnd = 0x28;            // [wave_sync]
+constexpr ptrdiff_t kHolder_Begin = 0x08;            // a list object: its vector  [battle_probe]
+constexpr ptrdiff_t kHolder_End = 0x10;
 
 } // namespace off
 

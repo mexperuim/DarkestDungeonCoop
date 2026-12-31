@@ -36,11 +36,7 @@ bool DocumentsDarkest(char* out, size_t cap) {
     char docs[MAX_PATH] = {};
     // The same folder the game asks Windows for, so a Documents folder moved to
     // OneDrive or another drive is followed rather than guessed.
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, docs))) {
-        const DWORD n = GetEnvironmentVariableA("USERPROFILE", docs, sizeof(docs));
-        if (n == 0 || n >= sizeof(docs)) return false;
-        strcat_s(docs, "\\Documents");
-    }
+    if (!u8::DocumentsFolder(docs, sizeof(docs))) return false;
     sprintf_s(out, cap, "%s\\Darkest", docs);
     return true;
 }
@@ -57,7 +53,7 @@ uint64_t ReadId(int slot, const char* key) {
     char ini[MAX_PATH] = {}, sec[16] = {}, v[32] = {};
     SlotsIni(ini, sizeof(ini));
     Section(slot, sec, sizeof(sec));
-    DdcIniStr(sec, key, "", v, sizeof(v), ini);
+    u8::IniRead(sec, key, "", v, sizeof(v), ini);
     return v[0] ? _strtoui64(v, nullptr, 16) : 0;
 }
 
@@ -65,14 +61,14 @@ void ReadStr(int slot, const char* key, char* out, size_t cap) {
     char ini[MAX_PATH] = {}, sec[16] = {};
     SlotsIni(ini, sizeof(ini));
     Section(slot, sec, sizeof(sec));
-    DdcIniStr(sec, key, "", out, static_cast<DWORD>(cap), ini);
+    u8::IniRead(sec, key, "", out, static_cast<DWORD>(cap), ini);
 }
 
 void WriteKey(int slot, const char* key, const char* value) {
     char ini[MAX_PATH] = {}, sec[16] = {};
     SlotsIni(ini, sizeof(ini));
     Section(slot, sec, sizeof(sec));
-    WritePrivateProfileStringA(sec, key, value, ini);
+    u8::IniWrite(sec, key, value, ini);
 }
 
 void WriteId(int slot, const char* key, uint64_t id) {
@@ -975,30 +971,23 @@ bool RestartGame(const char* why, int tag) {
     }
     SetEnvironmentVariableA("DD_COOP_RESTARTED_FOR", mine);
 
-    char exe[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, exe, sizeof(exe));
-    std::string cmd = GetCommandLineA();
+    wchar_t exe[MAX_PATH] = {}, cwd[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    GetCurrentDirectoryW(MAX_PATH, cwd);
+    std::wstring cmd = GetCommandLineW();
     // WITHOUT THE INTRO. The restarted game opens on the front end's intro, and a
     // joining guest's input is held at the menu (input_gate: the join drives it), so
     // nobody could click the intro away (2026-10-25, release hand test). The game's
     // own option skips it -- the test harness has always launched with it.
-    if (cmd.find("-skipfeflowintro") == std::string::npos) cmd += " -skipfeflowintro";
-    std::vector<char> cmdbuf(cmd.begin(), cmd.end());
-    cmdbuf.push_back('\0');
-    char cwd[MAX_PATH] = {};
-    GetCurrentDirectoryA(sizeof(cwd), cwd);
-    STARTUPINFOA si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessA(exe, cmdbuf.data(), nullptr, nullptr, FALSE, 0, nullptr, cwd, &si, &pi)) {
+    if (cmd.find(L"-skipfeflowintro") == std::wstring::npos) cmd += L" -skipfeflowintro";
+    DWORD pid = 0;
+    if (!u8::StartProgram(exe, cmd.c_str(), nullptr, cwd, &pid)) {
         Logf("restart: could not start the game again (error %lu) -- restart it by hand",
              GetLastError());
         return false;
     }
     Logf("restart: %s -- restarting once so the menu can see it (new pid %lu)", why,
-         pi.dwProcessId);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
+         pid);
     CrashInfoCleanExit();
     LogClose();
     TerminateProcess(GetCurrentProcess(), 0);

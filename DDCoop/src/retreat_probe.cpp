@@ -38,6 +38,7 @@
 // void(bool,bool,bool,bool,bool), which puts arguments on the stack.
 
 #include "retreat_probe.h"
+#include "mem.h"
 #include "ini_gate.h"
 
 #include <windows.h>
@@ -54,14 +55,12 @@
 #include "movement.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // The battle's own retreat bookkeeping. AttemptBattleRetreat (0x7499A0) rolls from
 // the stream at Battle+0x2F0 (its state at +0x08, as every stream's) against a chance
 // that grows with the failed attempts counted at Battle+0x208.
-constexpr ptrdiff_t kBattle_RetreatFails = 0x208;
-constexpr ptrdiff_t kBattle_RetreatStream = 0x2F0;
-constexpr ptrdiff_t kStreamState = 0x08;
 
 bool SafeReadInt(uintptr_t addr, int* out) {
     __try {
@@ -72,22 +71,10 @@ bool SafeReadInt(uintptr_t addr, int* out) {
     }
 }
 
-constexpr ptrdiff_t kShowRetreatButton    = 0x74B430;
-constexpr ptrdiff_t kAttemptBattleRetreat = 0x7499A0;
-constexpr ptrdiff_t kCampaignPartyRetreat = 0x5A92D0;
-
 // The globals ShowRetreatButton reads. DAT_141179a08 is the Raid/Darkest object
 // every gate hangs off; DAT_142a5f878 is the quest type compared against.
-constexpr ptrdiff_t kGlobal_Raid          = 0x118E2C8;
-constexpr ptrdiff_t kGlobal_BlockingQuest = 0x2A71238;
 
 // Field offsets on that object, read straight out of the decompile.
-constexpr ptrdiff_t kRaid_Quest    = 0x52C0;   // -> quest object
-constexpr ptrdiff_t kQuest_Flag104 = 0x104;    // char
-constexpr ptrdiff_t kQuest_Type40  = 0x40;     // int
-constexpr ptrdiff_t kRaid_4B20     = 0x4B20;   // int
-constexpr ptrdiff_t kRaid_5118     = 0x5118;   // int
-constexpr ptrdiff_t kRaid_563C     = 0x563C;   // char
 
 using ShowFn    = void (*)(uintptr_t panel, float f);
 using AttemptFn = void (*)(uintptr_t panel);
@@ -99,41 +86,25 @@ RetreatFn g_campaign_original = nullptr;
 uintptr_t g_base = 0;
 bool g_active = false;
 
-bool Read(uintptr_t at, void* out, size_t n) {
-    if (!at) return false;
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(reinterpret_cast<void*>(at), &mbi, sizeof(mbi))) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    const DWORD ok = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
-                     PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-    if (!(mbi.Protect & ok) || (mbi.Protect & PAGE_GUARD)) return false;
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 // Called every frame while the panel is up, so it reports only when the answer
 // CHANGES. A probe that writes a line per frame is a probe nobody reads.
 void ReportGates() {
     uintptr_t raid = 0;
-    if (!Read(g_base + kGlobal_Raid, &raid, sizeof(raid)) || !raid) return;
+    if (!SafeCopy(g_base + kGlobal_Raid, &raid, sizeof(raid)) || !raid) return;
 
     uintptr_t quest = 0;
-    Read(raid + kRaid_Quest, &quest, sizeof(quest));
+    SafeCopy(raid + kRaid_Quest, &quest, sizeof(quest));
     char quest_flag = 0;
     int quest_type = 0, blocking_type = -1;
-    Read(quest + kQuest_Flag104, &quest_flag, 1);
-    Read(quest + kQuest_Type40, &quest_type, sizeof(quest_type));
-    Read(g_base + kGlobal_BlockingQuest, &blocking_type, sizeof(blocking_type));
+    SafeCopy(quest + kQuest_Flag104, &quest_flag, 1);
+    SafeCopy(quest + kQuest_Type40, &quest_type, sizeof(quest_type));
+    SafeCopy(g_base + kGlobal_BlockingQuest, &blocking_type, sizeof(blocking_type));
 
     int r4b20 = 0, r5118 = 0;
     char r563c = 0;
-    Read(raid + kRaid_4B20, &r4b20, sizeof(r4b20));
-    Read(raid + kRaid_5118, &r5118, sizeof(r5118));
-    Read(raid + kRaid_563C, &r563c, 1);
+    SafeCopy(raid + kRaid_4B20, &r4b20, sizeof(r4b20));
+    SafeCopy(raid + kRaid_5118, &r5118, sizeof(r5118));
+    SafeCopy(raid + kRaid_563C, &r563c, 1);
 
     // Which gate hides the button, in the order the function tests them.
     //
@@ -177,19 +148,16 @@ void AttemptDetour(uintptr_t panel);
 volatile bool g_peer_retreated = false;
 bool g_replaying = false;
 
-// THE HOST'S FAILED RETREAT, played here (2026-11-10).
+// THE HOST'S FAILED RETREAT, played here. A failed roll spends the hero's turn.
 //
-// A failed roll spends the hero's turn. Tried and dropped, both ending in guest
-// crashes on the next retreat (Darkest+0x607A72 / 0x731D87: the dungeon screen
-// reading the turn's UI after the fight was gone):
-//   - writing what the failure branch writes (fails +1, state = bs_after_turn):
-//     the turn's UI never ended on the guest;
-//   - running AttemptBattleRetreat on the guest's own panel: the panel's update
-//     does not run on a turn the guest is not playing, so it never happened, and
-//     the owner of that hero (still choosing a skill) crashed the same way.
-// What every guest does now: at that hero's turn, the failure count becomes the
-// host's, and the turn ends through the engine's own pass (Actor_MoveSkill to the
-// rank it holds, sent nowhere) -- the normal turn end, UI and all.
+// What every guest does: at that hero's turn, the failure count becomes the host's, and the turn
+// ends through the engine's own pass (Actor_MoveSkill to the rank it holds, sent nowhere) -- the
+// normal turn end, UI and all.
+//
+// Two other ways do NOT work, both ending in a crash on the next retreat because the turn's UI
+// never ends: writing what the failure branch writes (fails +1, state = bs_after_turn), and running
+// AttemptBattleRetreat on the guest's own panel, whose update does not run on a turn the guest is
+// not playing.
 struct PendingFail {
     bool on = false;
     uint32_t guid = 0;
@@ -235,7 +203,7 @@ void AttemptDetour(uintptr_t panel) {
     int dice = 0;
     if (battle) {
         SafeReadInt(battle + kBattle_RetreatFails, &fails_before);
-        SafeReadInt(battle + kBattle_RetreatStream + kStreamState, &dice);
+        SafeReadInt(battle + kBattle_RetreatStream + kStream_State, &dice);
     }
     if (g_attempt_original) g_attempt_original(panel);
     int fails_after = -1;

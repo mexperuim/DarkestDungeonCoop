@@ -13,9 +13,9 @@ struct TileFightMsg;
 // raid SCREEN reacts to the party stepping onto a tile:
 //
 //   RaidDisplay::HandleStepOnNewTile
-//     -> RaidDisplay::HandleTileContents(ui, tile, knowledge)   rva 0x772F20
+//     -> RaidDisplay::HandleTileContents(ui, tile, knowledge)
 //          corridor: StartEncounter at once; room: a queued callback that does
-//     -> "Battle!" -> Battle::Create (rva 0x5A1870) -> bs_create
+//     -> "Battle!" -> Battle::Create -> bs_create
 //
 // The guest never walks -- it is moved -- so its screen never gets the call, and
 // it stood beside the Webbers with its party idle while the host fought them.

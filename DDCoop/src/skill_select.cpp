@@ -1,38 +1,33 @@
-// Which combat skills each party hero has equipped -- watched on every game.
+// Which combat skills each party hero has equipped -- the same on every game.
 //
-// WHY (2026-12-29). In the
-// dungeon, outside a fight, a player can change which 4 of a hero's 7 combat skills
-// are equipped (the character sheet). Nothing in the mod sends that change, so the
-// suspicion is that only the game where it was made knows it, and the next fight
-// offers different skills on different games.
-//
-// FOUND TRUE (qt skill_swap, 2026-12-29): after the host swapped Reynauld's skills,
-// the host had slots 1,2,6,3 and both guests still 0,1,2,6, into the fight.
+// In the dungeon, outside a fight, a player can change which 4 of a hero's 7 combat skills are
+// equipped (the character sheet). Unsent, the next fight would offer different skills on different
+// games.
 //
 // What this does:
 //  - every game, in the raid: each party hero's equipped skill slots, logged when
 //    first seen and on every change ("skills: Reynauld has equipped slots ...");
-//  - THE FIX: the host sends a change made outside a fight (SkillSelect, protocol 63);
-//    each guest applies it outside a fight through the same toggle, removals first
-//    (the 4-skill limit), and logs whether it now matches;
+//  - the host sends a change made outside a fight (SkillSelect); each guest applies
+//    it outside a fight through the same toggle, removals first (the 4-skill
+//    limit), and logs whether it now matches;
 //  - [diag] test_skill_swap=1 (the host, tests only): once, outside a fight, the lead
 //    hero swaps one equipped skill for one it does not have equipped, through the
 //    game's own toggle -- what a click on the character sheet does.
 //
-// Engine facts (build 6AE4C882, found 2026-12-29 in Ghidra project DD1_6AE4C882):
-//  - Hero+0x13C8 / +0x13D0: vector<uint32> of the equipped skill SLOT numbers
-//    (written to the save as "selected_combat_skills", FUN_1405d1ad0).
-//  - Hero+0x1320 -> +0xBD0: the class's skill slots, 0x18 each; slot[0] -> the
-//    first upgrade level's Skill, whose id is a std::string at +0x8 (as the save writes it).
-//  - FUN_1405d4f70(hero, slot) -> bool: the toggle. Removes the slot if equipped,
-//    else adds it if FUN_1405d43e0 allows (the 4-skill limit), and resets
-//    Hero+0x1418 to -1. Returns 1 when it changed something.
+// Engine facts (offsets in dd_offsets.h):
+//  - A hero keeps a vector<uint32> of the equipped skill SLOT numbers (written to
+//    the save as "selected_combat_skills").
+//  - The class's skill slots are 0x18 each; slot[0] -> the first upgrade level's
+//    Skill, whose id is a std::string at +0x8 (as the save writes it).
+//  - The toggle (hero, slot) -> bool removes the slot if equipped, else adds it if
+//    the 4-skill limit allows, and returns 1 when it changed something.
 #include "skill_select.h"
 
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
 
+#include "mem.h"
 #include "battle_probe.h"
 #include "controller.h"
 #include "dd_offsets.h"
@@ -42,12 +37,9 @@
 #include "net.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
-constexpr ptrdiff_t kRaid_PartyBegin = 0x08;
-constexpr ptrdiff_t kRaid_PartyEnd   = 0x10;
-constexpr ptrdiff_t kHero_Selected   = 0x13C8;   // vector<uint32> begin; end at +8
-constexpr ptrdiff_t kHero_ToggleSkill = 0x5D4F70;
 constexpr int kMaxHeroes = 4;
 constexpr int kMaxSlots = 16;
 
@@ -55,24 +47,15 @@ using ToggleFn = unsigned long long(__fastcall*)(uintptr_t hero, unsigned slot);
 
 uintptr_t g_base = 0;
 
-bool Read(uintptr_t at, void* out, size_t n) {
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 int Party(uintptr_t* out) {
     uintptr_t raid = 0, b = 0, e = 0;
-    if (!Read(g_base + off::kGlobal_Raid, &raid, 8) || !raid) return 0;
-    if (!Read(raid + kRaid_PartyBegin, &b, 8) || !Read(raid + kRaid_PartyEnd, &e, 8) || !b ||
+    if (!SafeCopy(g_base + off::kGlobal_Raid, &raid, 8) || !raid) return 0;
+    if (!SafeCopy(raid + kRaid_PartyBegin, &b, 8) || !SafeCopy(raid + kRaid_PartyEnd, &e, 8) || !b ||
         e < b) return 0;
     int n = 0;
     for (uintptr_t p = b; p < e && n < kMaxHeroes; p += 8) {
         uintptr_t h = 0;
-        if (Read(p, &h, 8) && h) out[n++] = h;
+        if (SafeCopy(p, &h, 8) && h) out[n++] = h;
     }
     return n;
 }
@@ -80,18 +63,18 @@ int Party(uintptr_t* out) {
 // The equipped slots, in the game's order. -1 when the vector cannot be read.
 int Selected(uintptr_t hero, unsigned* out) {
     uintptr_t b = 0, e = 0;
-    if (!Read(hero + kHero_Selected, &b, 8) || !Read(hero + kHero_Selected + 8, &e, 8)) return -1;
+    if (!SafeCopy(hero + kHero_Selected, &b, 8) || !SafeCopy(hero + kHero_Selected + 8, &e, 8)) return -1;
     if (b == e) return 0;
     if (!b || e < b || (e - b) / 4 > kMaxSlots) return -1;
     const int n = static_cast<int>((e - b) / 4);
-    return Read(b, out, n * 4) ? n : -1;
+    return SafeCopy(b, out, n * 4) ? n : -1;
 }
 
 unsigned SlotCount(uintptr_t hero) {
     uintptr_t outer = 0, sb = 0, se = 0;
-    if (!Read(hero + off::kActor_HeroSkillOuter, &outer, 8) || !outer) return 0;
-    if (!Read(outer + off::kHeroOuter_SlotsBegin, &sb, 8) ||
-        !Read(outer + off::kHeroOuter_SlotsEnd, &se, 8) || !sb || se <= sb) return 0;
+    if (!SafeCopy(hero + off::kActor_HeroSkillOuter, &outer, 8) || !outer) return 0;
+    if (!SafeCopy(outer + off::kHeroOuter_SlotsBegin, &sb, 8) ||
+        !SafeCopy(outer + off::kHeroOuter_SlotsEnd, &se, 8) || !sb || se <= sb) return 0;
     const size_t n = (se - sb) / off::kHeroSlotStride;
     return n > kMaxSlots ? kMaxSlots : static_cast<unsigned>(n);
 }

@@ -5,6 +5,7 @@
 
 #include <windows.h>
 #include <cstdio>
+#include <cstdlib>
 
 namespace ddc {
 namespace {
@@ -52,6 +53,18 @@ void CheckGameBuild() {
                          GetEnvironmentVariableA("DD_COOP_TEST_UNKNOWN_BUILD", fake,
                                                  sizeof(fake)) && fake[0] == '1';
     if (pretend) return;
+
+#ifdef DDCOOP_DEV
+    // Developer builds only: tools\update_game.py tries the mod on a new version before it
+    // is accepted (the variable names the one version meant).
+    char trying[16] = {};
+    if (GetEnvironmentVariableA("DD_COOP_TRY_BUILD", trying, sizeof(trying)) &&
+        strtoul(trying, nullptr, 16) == g_stamp && g_stamp) {
+        g_supported = true;
+        g_name = "being tried";
+        return;
+    }
+#endif
 
     for (const KnownBuild& k : kKnown) {
         if (k.stamp == g_stamp && k.image_size == g_image) {

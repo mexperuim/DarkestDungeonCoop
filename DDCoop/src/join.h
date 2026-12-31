@@ -4,59 +4,30 @@ namespace ddc {
 
 // Put the guest inside the host's game, without a human driving it.
 //
-// THE SHAPE WE ARE AFTER. The host hosts: it plays its own campaign, normally,
-// and is not asked to do anything on the mod's behalf. The guest JOINS. It has
-// no campaign of its own and never picks one -- it should connect, receive the
-// host's game, and arrive there.
+// The guest has no campaign of its own and never picks one: it connects, receives the
+// host's save (save_transfer.h) and loads it by itself.
 //
-// WHAT WAS IN THE WAY. The guest could be given the host's campaign (a copied
-// profile is proven to produce identical parties AND identical actor guids --
-// nothing else has), but not told to LOAD it. Loading meant a person clicking a
-// save slot, which is not joining a game, and which put a real save one misclick
-// away. The launcher's -Mirror is that gap papered over: it copies before launch,
-// so it has to guess the campaign before the host has even chosen one.
-//
-// THE WAY IN. Loading a campaign is two states of the app machine, and the mod
-// already watches the global they live in:
+// Loading a campaign is a chain of states of the app machine (game_state.h):
 //
 //     24  as_fe_flow_finish      the front end is done
 //      1  as_process_profile     CreateCampaignSystems + LoadProfile()
 //      2  as_load_campaign       spawns a detached "load_campaign" thread
 //     18  as_town_visit_start -> 19 as_town_visit_update, the Hamlet
 //
-// That chain was read live on the host, arriving in the Hamlet 6 seconds after
-// the click. State 1 takes no argument naming a profile: -profile N has already
-// selected one by then. So a guest launched onto the right profile can be put
-// into its campaign by entering state 1 -- the same road the engine walks
-// itself, which is the only kind of lever this codebase trusts.
+// State 1 takes no argument naming a profile: the profile has been selected by then. So a
+// guest at the menu, with the received slot selected, is put on the same road the engine
+// walks itself.
 //
-// STATUS: THIS IS THE EXPERIMENT, NOT THE ANSWER. Writing the state global has
-// been rejected once before on evidence, though under labels now known to be
-// wrong (state 2 was recorded as "front end"; it is the campaign loader). So it
-// is off by default and reports what happens either way.
-//
-//   join_mode = 0  off
-//   join_mode = 1  join when the peer enters a campaign
-//   join_mode = 2  self-test: join alone, no host needed, so this can be
-//                  measured without asking anyone to sit and play
-void InstallJoin(int mode, int settle_ms, int join_state, int profile);
+//   mode = 0  not following (LeaveToMainMenu, or before Join is pressed)
+//   mode = 1  follow: load whenever the host is in a campaign and its save is here
+//   mode = 2  load at the menu without waiting for another player (JoinHostAutoload)
+void InstallJoin(int mode, int join_state, int profile);
 
-// Adopt the host campaign again, mid-session.
+// Load the host's campaign again, mid-session (a new save has arrived).
 //
-// The join used to fire once and never again, which made every kind of
-// re-synchronisation impossible: a guest could not pick up a campaign created
-// after it launched, and could not re-adopt one the host had since played. It
-// also meant a single REFUSAL was permanent -- a guest that started before the
-// host's campaign existed gave up for good.
-//
-// Leaving a loaded campaign asks for as_unload_campaign and lets
-// UpdateStateInternal tear it down at its own safe point.
-//
-// NOT by calling Darkest::ToMainMenu, which was the first attempt and killed the
-// guest 125ms later: this runs from the per-frame poll at the start of
-// UpdateLogicInternal, so ToMainMenu freed the campaign and the rest of that
-// same frame walked the freed structures. The crash chain named
-// UpdateLogicInternal itself.
+// Leaving a loaded campaign asks for as_unload_campaign and lets UpdateStateInternal tear
+// it down at its own safe point. NOT by calling Darkest::ToMainMenu: from the per-frame poll
+// that frees the campaign while the rest of the same frame still uses it, and crashes.
 void RequestRejoin(const char* why);
 // This guest has been told to reload the host's campaign and has not left yet.
 bool RejoinPending();
@@ -64,6 +35,10 @@ bool RejoinPending();
 void LogWorkshopState(const char* when);
 // The panel's Join button: follow the host's campaign from now on.
 void JoinSetMode(int mode);
+// The host's campaign cannot be loaded here (it could not be saved, or a DLC is missing): stop
+// following, so that nobody waits for this game. JoinCanLoad: a campaign has arrived that can.
+void JoinCannotLoad();
+void JoinCanLoad();
 // Is this game following the host's campaign (Join pressed, not left since)?
 bool JoinFollowing();
 
@@ -81,7 +56,7 @@ void JoinSetProfile(int profile);
 // The profile_N this game has loaded (-1 outside a campaign).
 int CurrentCampaignSlot();
 // DEVELOPER TEST ONLY ([diag] host_autoload=1): the host loads its own slot
-// at the menu by itself, so a whole host -> guest session can run unattended.
+// at the menu by itself, so a whole host -> guest session can run by itself.
 void JoinHostAutoload(int host_profile);
 
 // Every frame, on the game thread -- the same thread the state machine runs on,

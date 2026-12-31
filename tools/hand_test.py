@@ -9,7 +9,7 @@ its own folder (DDCoop\\joined\\<k>), so the windows cannot collide whichever
 campaign is hosted.
 
 The Cove test campaign in co-op slot 5 is put back to its start first.
-Install the release ini before using this (STATE.md says where the test inis are).
+Install the release ini before using this.
 """
 import os
 import subprocess

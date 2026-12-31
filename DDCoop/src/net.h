@@ -12,12 +12,12 @@ namespace ddc {
 // game when the multiplayer flag was set standalone. A plain socket of our own
 // cannot touch the engine's netcode and cannot cause a suspicious-match report.
 //
-// TCP. This was UDP first, which was wrong: the game is turn-based and the gate
+// TCP: the game is turn-based, so latency hardly matters, while a lost or reordered message
+// would part the fights for good. It also says when a player is gone.
 // already waits ~1s per turn, so latency is not a constraint, while a single
 // lost action costs a gate timeout and a permanently diverged battle. UDP also
 // has no notion of "connected", so a timeout was the only way to notice a dead
 // peer -- and a turn-gate timeout is the most damaging failure this mod has.
-// MenaceCoop, which works, used TCP.
 
 enum class Role : uint8_t { None = 0, Host = 1, Guest = 2 };
 
@@ -100,16 +100,9 @@ struct BattleStartMsg {
 
 // Where the host is, so the guest can follow it.
 //
-// The guest plays no campaign -- no estate, no roster, no quest -- so it cannot
-// arrive anywhere by playing and has to be told. Darkest::UpdateStateInternal is
-// one switch over a single global (see kGlobal_GameState), and the values were
-// read live: 2 front end, 6/7/8 raid, 18 town, 19 the Hamlet.
-//
-// Reported, not obeyed. The guest displays this; it does not put itself into the
-// host's state. Mirroring 19 would only show it an empty Hamlet, and the one
-// case where the guest should actually MOVE -- the host entering a battle -- is
-// worth building separately and deliberately rather than falling out of a
-// number changing.
+// The guest cannot arrive anywhere by playing and has to be told. The values are those of the
+// engine's own state global (game_state.h): 2 front end, 6/7/8 raid, 18 town, 19 the Hamlet.
+// Reported, not obeyed: what moves a guest are the save (join.h), AreaMove and TileFight.
 // WHAT THIS MACHINE IS DOING ABOUT THE CURRENT TURN (v41). A stuck or parted fight
 // is PROVEN from these reports, never guessed from how long a turn has taken --
 // in a strategy game a player may think for minutes.
@@ -345,74 +338,10 @@ struct SnapshotMsg {
 };
 #pragma pack(pop)
 
-// v4: GameState and BattleStart messages, and names in the snapshot so the guest
-// can render the host's battle rather than only diff it. Bumped so an old build
-// refuses rather than misreading.
-// v5: GuidMap. Monster guids differ between the two processes, so the wire
-// now carries the host's numbering and the guest translates -- see guid_map.h.
-// An older build must refuse rather than keep resolving guids to the wrong
-// monsters, which is what it was doing.
-// v6: PartyPos, so corridor fights -- which fire at a spot, not on entry -- can
-// reach the guest.
-// v7: TileFight -- fights start from the raid screen's tile handling.
-// v8: TileFight carries the heroes' positions.
-// v9: PartyPos carries torchlight.
-// v10: TrinketState.
-// v11: ItemUse.
-// v12: PartyState.
-// v13: PartyPos carries the heroes' own x.
-// v14: the save travels over the connection (SaveBegin/Chunk/End).
-// v15: TileFight carries the host's torchlight at the step.
-// v16: ResyncRequest (the FIX DESYNC button).
-// v17: SaveBegin names the campaign, so the guest picks its own co-op slot.
-// v18: Hello carries the mod version and the game build (HelloMsg).
-// v19: BattleSurprise -- the host decides who is surprised.
-// v20: TileFightMsg carries the host's tile record.
-// v21: a move or pass on the mover's own turn is sent as an Action (kind Move).
-// v22: DlcMissing -- the guest says it cannot load the campaign, and why.
-// v23: the snapshot carries stress, so mental state cannot drift inside a fight.
-// v37: EffectApply -- curio and trap effects (effect_sync.cpp).
-// v38: Seats / SeatRequest -- teams and who commands each unit (seats.cpp);
-//      RoundRng -- each round is rolled from the host's dice (initiative_sync.cpp).
-// v39: up to three guests (a star through the host): PlayerAssign, SeatsMsg.present,
-//      guests' Actions/RankMoves relayed by the host.
-// v40: PartyPos carries each hero's walking speed; the guest's heroes walk along.
-// v41: GameState says what the machine is doing about the turn and counts the
-//      messages each way -- stalls are proven, not timed.
-// v45: Cursor -- each player's mouse in the Hamlet, drawn as a dot for the others.
-// v46: PlayerName / PlayerNames -- display names (player_names.cpp).
-// v47: HamletInput -- the host's Hamlet, live on the guests (hamlet_mirror.cpp).
-// v48: HamletInput and Cursor positions are in the game's layout units, not
-//      fractions of the window -- players need not share a window shape.
-//      HamletSave -- the host's estate saves, fingerprinted, so a guest can prove
-//      its Hamlet is the host's (hamlet_mirror.cpp).
-// v49: HamletScreen -- which Hamlet screen each game shows (the town, a building,
-//      the game menu), so a guest whose screen has parted from the host's stops
-//      taking the host's input (hamlet_mirror.cpp).
-//      THE PASSWORD: before any message, a handshake proves both sides know the
-//      session password, and every message after it is sealed (net_auth.h). The
-//      wire is now [u32 length][record], not bare messages.
-//      ResyncRequest carries why it was sent (ResyncReason) for the host's log.
-//      HamletScreen carries the embark screens (quest map, provisions) and the
-//      party picked there.
-// v50: WaveStep -- the Farmstead's wave rolls and Onward (wave_sync.cpp);
-//      ResyncReason::Wave.
-// v51: TileFight carries the party's corridor position (party_pos).
-// v52: GuidMap carries monsters held only in the party (summons raised this
-//      round), at kPartyIndexBase + their order; up to 24 entries.
-// v53: no new message -- HamletSave's fingerprint is computed differently
-//      (hamlet_mirror.cpp MaskOwnBytes / RosterFingerprint), so a 1.1.0 game would
-//      see every Hamlet save "differ" and reload; the versions must not mix.
-// v54: (also) GuidMap's name_hash is the MONSTER'S CLASS ("brigand_cutthroat_A"),
-//      not its display name, which is in each player's language (guid_map.cpp
-//      IdentityHash) -- a 1.1.2 game would refuse every pairing with it.
-//      (also) ResolveRng -- a resolve check in a fight is rolled from the host's dice.
-// v56: TileFight carries the host's conditional encounter pick (cond_known, cond_index).
-// v57: ActionMsg carries the acting monster's brain cooldowns (cd_count/keys/vals).
-constexpr uint8_t kProtocolVersion = 65;   // 65: CampAsk.., PropAsk.. (guests use camping skills, traps, curios); 64: SharedLog (every player's masked log); 63: SkillSelect (equipped skills changed in the dungeon); 62: ItemRefused (a guest hears why its item was not used); 61: HamletInput kMirrorDecide (the host answered its Embark warning); 60: a turn's start (bleed, blight, Death's Door) from the host's dice
-// 59: the host's random salt ("DDS1") + Steam invite codes in the handshake
-// 58: the party inventory's slot layout follows the host
-// 57: decisions carry monster-brain cooldowns (Farmstead Foreman)
+// Raised with EVERY change to a message or its meaning: games with different numbers refuse
+// each other instead of misreading. The build checks it (tools/check_source.py); what each
+// number brought is in the git history.
+constexpr uint8_t kProtocolVersion = 65;   // 65: CampAsk.., PropAsk.. (guests use camping skills, traps, curios)
 
 struct PlayerAssignMsg { uint8_t player; uint8_t pad[3]; };
 
@@ -556,8 +485,8 @@ struct PartyRetreatMsg {
 };
 void SendPartyRetreat(const PartyRetreatMsg& m);
 
-// Host -> guests: the host pressed Retreat on this hero's turn and the roll FAILED
-// (2026-11-10). A failed retreat spends the hero's turn, and nothing crossed: the
+// Host -> guests: the host pressed Retreat on this hero's turn and the roll FAILED.
+// A failed retreat spends the hero's turn, and nothing crossed: the
 // host's game moved on while every guest still waited on that hero ("Player 3's
 // fight is on unit 2, this one on unit 419"). Each guest now runs the engine's own
 // attempt at that turn with the host's dice and failure count, so it fails the same
@@ -795,9 +724,9 @@ struct TileFightMsg {
     // after a fight starts, the battle screen reads the tile under it and goes back
     // to exploring unless that tile is a fight (decomp of RaidDisplay::Update,
     // display state 4 -> 5 -> 2). A guest trailing the host (walking speed 600)
-    // still stood on the tile before, and its fight never started (2026-10-24).
+    // still stood on the tile before, and its fight never started.
     float    party_pos;
-    // v56: THE HOST'S CONDITIONAL ENCOUNTER (2026-12-07). A hallway fight can be
+    // v56: THE HOST'S CONDITIONAL ENCOUNTER. A hallway fight can be
     // replaced by a "conditional" one (The Collector when the bag is full, the
     // Shambler in darkness): the chooser at rva 0x5F7250 rolls that on the RULES
     // stream from the bag's fill and the torch, and the engine stores the pick in
@@ -1140,7 +1069,7 @@ unsigned NetDropCount();
 // Host: why listening failed, in plain language; "" when it did not.
 const char* NetHostError();
 
-// HALF-LOADED GAMES DO NOT CONNECT (2026-12-29). Start-up (dllmain InitThread)
+// HALF-LOADED GAMES DO NOT CONNECT. Start-up (dllmain InitThread)
 // says at its end whether the mod is whole -- the frame hook, which runs every
 // per-frame job, is in. Until then, and for good if it is not, NetStart refuses
 // (host and guest alike): a game whose sync is half installed only desyncs.

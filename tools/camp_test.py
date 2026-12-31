@@ -26,7 +26,10 @@ REST, bad = "640 194", []
 
 
 def log(role):
-    return open(coop.log_path(coop.install_for(role)), encoding="utf-8", errors="replace").read()
+    try:
+        return open(coop.log_path(coop.install_for(role)), encoding="utf-8", errors="replace").read()
+    except OSError:
+        return ""           # the game is starting and has just put the old log away
 
 
 def wait(role, pat, secs, n=1):
@@ -78,6 +81,19 @@ def save_dir(role):
         return coop.profile_dir(coop.HOST_SLOT)
     n, slot = {"guest": ("1", coop.GUEST_SLOT), "guest2": ("2", coop.GUEST2_SLOT), "guest3": ("3", coop.GUEST3_SLOT)}[role]
     return os.path.join(coop.COOP_ROOT, "joined", n, "profile_%d" % slot)
+
+
+def pack(role):
+    """How many of each item the party has, from this game's own raid save."""
+    d = save_dir(role)
+    tree = dsave.load(os.path.join(d, "persist.raid.json"))
+    out = {}
+    for inv in dsave.find(tree, "inventory"):
+        for items in dsave.find(inv, "items"):
+            for it in items.get("children") or []:
+                f = {c["name"]: dsave.value(c) for c in it["children"] if not c.get("children")}
+                out[f.get("id")] = out.get(f.get("id"), 0) + (f.get("amount") or 0)
+    return out
 
 
 def rest():
@@ -158,6 +174,11 @@ def camp():
     for r in ROLES:
         expect(wait(r, r"campfire screen CLOSED", 40), "%s: the camp ended" % r)
     time.sleep(5)
+    for r in ROLES:
+        do(r, "save", "sleep 1200")
+    p = {r: pack(r) for r in ROLES}
+    expect(p["host"] == p["guest"] == p["guest2"], "the same pack on every game: %s" % p["host"])
+    expect(sum(p["host"].values()) == 8, "firewood and one meal of 4 paid, once (12 things before the meal, 8 now): %d" % sum(p["host"].values()))
     h = {r: heroes(r) for r in ROLES}
     expect(h["host"] == h["guest"] == h["guest2"] and len(h["host"]) == 4, "health, stress and buffs the same on every game")
     if "IGNITED" not in log("host"):

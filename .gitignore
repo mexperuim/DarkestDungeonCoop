@@ -22,10 +22,6 @@
 /DDCoop/*
 !/DDCoop/src/
 !/DDCoop/ddcoop.ini
-# working notes stay local (STATE.md, NEXT-SESSION.md, handoffs and the like are not published)
-*NEXT-SESSION*.md
-STATE.md
-HANDOFF*.md
 
 # build; reverse-engineering scripts
 !/Build.ps1

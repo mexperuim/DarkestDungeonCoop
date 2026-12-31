@@ -29,10 +29,12 @@
 #include <cstdio>
 #include <cstring>
 
+#include "mem.h"
 #include "dd_offsets.h"
 #include "log.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 bool g_enabled = false;
@@ -51,18 +53,6 @@ bool AlreadySeen(const char* name) {
         ++g_seen_count;
     }
     return false;
-}
-
-bool Readable(uintptr_t addr, size_t n) {
-    if (!addr) return false;
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(reinterpret_cast<void*>(addr), &mbi, sizeof(mbi))) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    const DWORD ok = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
-                     PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-    if (!(mbi.Protect & ok) || (mbi.Protect & PAGE_GUARD)) return false;
-    const uintptr_t end = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
-    return addr + n <= end;
 }
 
 // One line per 16 bytes: offset, hex, ASCII. Floats are printed alongside,
@@ -89,20 +79,10 @@ void DumpRange(uintptr_t base, ptrdiff_t from, ptrdiff_t to, const char* what) {
     }
 }
 
-
 // --- phase 1: the presentation record -------------------------------------
 //
 // Offsets confirmed in live fights, not guessed. The class walk is the engine's
 // own (actor -> GetDefinition() -> +0x13F8), so the pointer is known good.
-constexpr ptrdiff_t kClass_IdName    = 0x08;    // "swine_drummer_A"
-constexpr ptrdiff_t kClass_Display   = 0x89;    // "Swine Drummer"
-constexpr ptrdiff_t kClass_MaxHp     = 0xB98;   // 15 / 21 / 8 matched three creatures
-constexpr ptrdiff_t kClass_Resists   = 0xB10;   // six floats, the base stat array
-constexpr ptrdiff_t kSkill_Name      = 0x08;
-constexpr ptrdiff_t kSkill_Category  = 0x50;
-constexpr ptrdiff_t kSkill_Acc       = 0x380;   // unconfirmed: read 0.88 live
-constexpr ptrdiff_t kSkill_Crit      = 0x384;   // unconfirmed: read 0.12 live
-constexpr ptrdiff_t kHero_StressF    = 0x12FC;
 
 MonsterViewData g_view{};
 
@@ -247,8 +227,8 @@ void DumpMonsterStructs(uintptr_t actor, uintptr_t skill_begin, int skill_count,
         // live fight ("munch", "melee"). Printed directly now; the head dump
         // stays because the numbers around them are still unidentified.
         char nm[32] = {}, cat[24] = {};
-        if (Readable(sk + 0x08, sizeof(nm))) memcpy(nm, reinterpret_cast<const void*>(sk + 0x08), sizeof(nm) - 1);
-        if (Readable(sk + 0x50, sizeof(cat))) memcpy(cat, reinterpret_cast<const void*>(sk + 0x50), sizeof(cat) - 1);
+        if (Readable(sk + kSkill_Name, sizeof(nm))) memcpy(nm, reinterpret_cast<const void*>(sk + kSkill_Name), sizeof(nm) - 1);
+        if (Readable(sk + kSkill_Category, sizeof(cat))) memcpy(cat, reinterpret_cast<const void*>(sk + kSkill_Category), sizeof(cat) - 1);
         nm[sizeof(nm) - 1] = 0;
         cat[sizeof(cat) - 1] = 0;
         Logf("   skill[%d] name=\"%s\" category=\"%s\"", k, nm, cat);

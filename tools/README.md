@@ -18,7 +18,7 @@ Run from the repository root, e.g. `python tools\qt.py --list`.
 | `qt.py` | **quick tests** — short single-goal tests fired back to back ([docs/TESTING.md](../docs/TESTING.md)) |
 | `coop.py` | launch / drive / kill test sessions (`session --three --teams HHM [--seed <save point>] [--hand]`) |
 | `cove_walk.py` | a session, then the walk to the first Cove fight |
-| `cove_full.py` | a whole Cove expedition, unattended |
+| `cove_full.py` | a whole Cove expedition, automatic |
 | `regress.py` | the long scenario battery (whole expeditions) |
 | `hand_test.py`, `manual3.py` | windows for a hand test, nothing automated |
 | `check_fight.py` | did one fight play out the same on both games |
@@ -61,10 +61,18 @@ Run from the repository root, e.g. `python tools\qt.py --list`.
 
 | Tool | |
 | --- | --- |
+| `update_game.py` | **start here**: all of it in one command (docs/GAME-UPDATE.md) |
 | `port_bytes.py` | re-find every engine address the mod uses in a new build, by byte signature |
 | `remap_offsets.py` | rewrite the mod's address constants for the new build |
 | `func_diff.py`, `pair_insn.py` | what changed in a function; where an instruction went |
 | `field_shift.py`, `offset_diff.py` | did struct fields move |
+
+## Checking the source
+
+| Tool | |
+| --- | --- |
+| `check_source.py` | the rules the build enforces: addresses in one file, protocol number, the file table |
+| `same_code.py` | did a refactor change the built DLL? |
 
 ## Releasing
 

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "mem.h"
 #include "dd_offsets.h"
 #include "game_state.h"
 #include "hover_probe.h"
@@ -14,6 +15,7 @@
 #include "window_label.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 using BarkFn = float (*)(uintptr_t display, uintptr_t actor, const char* key, char skip_check,
@@ -69,12 +71,7 @@ unsigned g_said_key = 0;       // the reason+turn last said; 0 after an accepted
 
 uintptr_t ReadPtr(uintptr_t at) {
     uintptr_t v = 0;
-    __try {
-        v = *reinterpret_cast<const uintptr_t*>(at);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        v = 0;
-    }
-    return v;
+    return SafeRead(at, &v) ? v : 0;
 }
 
 // The party's first hero, from the Raid (Raid+8..+0x10 is the party's vector of
@@ -83,7 +80,7 @@ uintptr_t ReadPtr(uintptr_t at) {
 uintptr_t FirstPartyHero() {
     const uintptr_t raid = ReadPtr(Base() + off::kGlobal_Raid);
     if (!raid) return 0;
-    const uintptr_t b = ReadPtr(raid + 8), e = ReadPtr(raid + 0x10);
+    const uintptr_t b = ReadPtr(raid + kRaid_PartyBegin), e = ReadPtr(raid + kRaid_PartyEnd);
     if (!b || e <= b || e - b > 8 * sizeof(uintptr_t)) return 0;
     return ReadPtr(b);
 }
@@ -136,7 +133,7 @@ void NoteTurn(uintptr_t actor, uint8_t seat, unsigned turn_key) {
 
 void SayWhyIgnored(IgnoredWhy why) {
     if (CurrentGameState() != 8) return;
-    const unsigned key = why == kIgnoredOthersTurn ? g_turn_key * 4u + 1u : 2u;
+    const unsigned key = why == kIgnoredOthersTurn ? g_turn_key * 4u + 1u : static_cast<unsigned>(why);
     if (key == g_said_key) return;
     g_said_key = key;
     char text[96] = {};
@@ -150,7 +147,8 @@ void SayWhyIgnored(IgnoredWhy why) {
         }
     } else {
         who = FirstPartyHero();
-        strcpy_s(text, "The host leads outside of fights.");
+        strcpy_s(text, why == kIgnoredLeaving ? "The host takes us home."
+                                              : "The host leads outside of fights.");
     }
     if (who) ActorSay(who, "ddcoop_click_ignored", text);
 }

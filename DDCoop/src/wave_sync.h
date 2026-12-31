@@ -37,7 +37,7 @@ bool WaveMoveIsOurs();
 
 // The host's wave fight is not to be replayed here yet: this game is still making
 // the move, or its raid screen is still arriving (fading in). A fight started under
-// the arrival left the guest's screen black for good (2026-10-23); once the screen
+// the arrival left the guest's screen black for good; once the screen
 // is back at rest the engine starts the wave's fight itself.
 bool WaveFightMustWait();
 

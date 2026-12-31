@@ -1,5 +1,31 @@
 # DD Co-op changelog
 
+## 1.5.2 (2026-12-31)
+Works together with 1.5.0 and 1.5.1, but each fix works on the PC that has it, so it is best if everyone updates.
+- **Fixed: a player could not join, and was told the disk was full or a DLC was missing when neither was
+  true.** The mod said "disk full" whenever Windows refused to save the host's campaign, and showed that to
+  the host under "missing DLC".
+  - It happened every time if the Windows user name or the Documents folder has letters the PC's own
+    language setting doesn't cover, for example Cyrillic or Chinese on an English Windows. That works now.
+    The same goes for the folder the game is in: there, the settings, the log and the bug report failed too.
+  - For any other reason, the message now says what Windows answered and what to do, for example to allow
+    Darkest.exe in Windows' ransomware protection. The disk is only blamed if it really is full.
+  - The host's message now names the player, and goes away when they are in or have left. The host no longer
+    has to press F10 to play on without them.
+- **Fixed: a friend without The Butcher's Circus could not join**, although that free mode has nothing to do
+  with a campaign. The Fire's Edge is now checked like the other DLC.
+- **Fixed: outside a fight, a guest's hero could get a different affliction or virtue than on the host's
+  screen**, for example after a curio or a trap.
+- **Fixed: a guest could leave the dungeon alone** after pressing F10. Now the host takes everyone home.
+- **Fixed: a fight could get stuck when an afflicted hero refused to make room** for another player's hero.
+  Now every game sees the same refusal, and that player can choose again.
+- **Fixed: with auto-battle on, a fight could go out of step** when an afflicted hero changed its place. The
+  mod then had to load the fight again.
+- **Joining is about 8 seconds faster:** the campaign loads as soon as the game's menu is ready.
+- **Fixed: a player who joined later was not warned about a missing mod.** Only the first players were.
+- The guest's panel says in plain words where the host is.
+- If another program is using a save file, joining waits for it instead of failing.
+
 ## 1.5.1 (2026-12-30)
 Works together with 1.5.0, but the host needs 1.5.1 for these fixes, so it is best if everyone updates.
 - **Fixed: over a very slow connection, the host's game could play a guest's hero by itself** at the start

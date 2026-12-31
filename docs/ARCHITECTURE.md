@@ -1,5 +1,7 @@
 # Architecture
 
+Looking for the file behind something? [WHERE-TO-LOOK.md](WHERE-TO-LOOK.md).
+
 ## Loading
 
 `Darkest.exe` imports one function from `dbghelp.dll` (`MiniDumpWriteDump`), dbghelp is not a
@@ -26,14 +28,15 @@ patched game files.
 
 No hardcoded addresses where it can be avoided: `resolve.cpp` finds functions from unique log/assert
 strings (string → referencing code → function start), `rtti.cpp` builds class name → vtable from the
-game's RTTI at runtime. What cannot be found that way is an rva or struct offset in the module that
-uses it (`dd_offsets.h`, `constexpr ptrdiff_t k...`), each with a comment saying how it was found.
+game's RTTI at runtime. What cannot be found that way is an rva or struct offset in `dd_offsets.h`, the only file
+where they are allowed (the build checks it; [GAME-UPDATE.md](GAME-UPDATE.md) says how they are carried over).
 Hooks are MinHook detours (or import-table patches for SDL/Win32 calls).
 
 ## Roles and players
 
 One **host** and up to seven **guests**. The host owns the campaign and drives everything outside
-fights; guests follow it and act only in fights, only on their own units. `seats.cpp` puts each
+fights; guests follow it and act only with their own units: in fights, and outside them by asking the
+host (camping skills, curios, scouted traps, items). `seats.cpp` puts each
 player on **Heroes / Monsters / Spectators** and decides which player commands which unit;
 `controller.cpp` turns that into Local / Remote / AI per actor for the current fight.
 
@@ -113,7 +116,7 @@ builds ignore developer settings), `game_version`, `frame_hook`, `game_state`, `
 `monster_view`, `monster_panel`, `monster_tooltip`, `skill_info`, `art`, `overlay`, `guest_ui`,
 `input_gate`, `window_label`, `hover_probe`.
 
-**Developer / test only** (inert in release builds) — `hero_ai` (scoring hero AI for unattended
+**Developer / test only** (inert in release builds) — `hero_ai` (scoring hero AI for automated
 fights), `remote` (scripted input from a request file), `screenshot`, `assert_skip`,
 `instance_bypass` (a second game on one PC).
 

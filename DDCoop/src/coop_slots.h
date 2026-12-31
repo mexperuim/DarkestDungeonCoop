@@ -30,11 +30,9 @@ constexpr int kCoopSlots = 9;
 //                                game that joined them. One <k> per running game,
 //                                held by a lock for as long as that game runs.
 //
-// A game that joins never reads or writes the hosted campaigns, and two games
-// that join from one PC never share a folder. Before this, every game on a PC
-// used DDCoop\profile_N: on 2026-10-10 three joining games were all given slot 3,
-// wrote it at the same moment ("16 of 18 files, SOME FAILED") and two of them
-// crashed loading what was left.
+// A game that joins never reads or writes the hosted campaigns, and two games that join from one PC
+// never share a folder: writing one slot at the same moment leaves a torn save that crashes the
+// game.
 bool CoopRoot(char* out, size_t cap);     // this game's own area (see above)
 bool CoopBaseRoot(char* out, size_t cap); // ...\Documents\Darkest\DDCoop, always
 // DllMain, right after the save redirect goes in: a game started as a guest takes

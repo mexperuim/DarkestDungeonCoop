@@ -1,11 +1,12 @@
-# Darkest Dungeon Co-op v1.5.1
+# Darkest Dungeon Co-op v1.5.2
 
 > Mostly tested as several windows on one PC. See *Known limits* and *If something
 > goes wrong* below — logs from every player are the most useful thing you can send.
 
 Up to eight players, one campaign. The **host** owns the campaign: it walks the
-party, opens curios, camps, retreats and runs the Hamlet. Everyone else's game
-follows the host everywhere and plays **in fights only**. The host puts each
+party, rests, retreats and runs the Hamlet. Everyone else's game follows the host
+everywhere and plays its **own heroes**: in fights, and outside them with camping
+skills, curios, scouted traps and items. The host puts each
 player on a team:
 
 - **Heroes** — the party is shared out among these players. Everyone starts here.
@@ -59,7 +60,7 @@ normal profile.
   up your nine campaign slots, and a guest cannot touch a campaign you host.
   Joining the same host again reuses its copy; the nine most recent hosts are
   kept. A host's campaign is saved on your PC complete or not at all — if it
-  cannot be written (a full disk), nothing changes and the panel says so.
+  cannot be written, nothing changes and the screen says why.
   To carry a joined campaign on as your own, open *Co-op saves → Import*: it is
   listed there as a *Joined game*.
 - **One game per campaign.** If a campaign is already open in another game
@@ -270,8 +271,11 @@ opens with the game (it closes with the game; `window=0` under `[log]` in
 - **MOD MISMATCH:** enable the same Workshop mods on every PC.
 - **"This campaign is already open in another game window":** two windows on
   one PC have the same campaign loaded. Close one; nothing was lost.
-- **"The host's campaign could not be saved on this PC":** free some disk space
-  and press Join again. Nothing was changed.
+- **"The host's campaign could not be saved on this PC":** the message gives
+  Windows' reason. Most often its ransomware protection blocks the game: in
+  *Windows Security → Virus & threat protection → Ransomware protection*, allow
+  `Darkest.exe` under *Controlled folder access*. Then join again. Nothing was
+  changed.
 - **Can't connect:** check the address and port, that the host pressed *Host a
   game*, and (over the internet) Tailscale or the forwarded port. Through Steam:
   both players need Steam running and online, and the host must still be hosting.

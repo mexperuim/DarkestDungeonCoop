@@ -36,6 +36,8 @@
 // worse bug than the one it fixes: [net] guest_hide_hero_ui=0.
 
 #include "guest_ui.h"
+#include "mem.h"
+#include "dd_offsets.h"
 #include "hamlet_mirror.h"
 #include "ini_gate.h"
 #include "seats.h"
@@ -46,11 +48,14 @@
 #include "../../third_party/minhook/include/MinHook.h"
 #include "controller.h"
 #include "log.h"
+#include "join.h"
+#include "hero_say.h"
 #include "monster_tooltip.h"
 #include "net.h"
 #include "resolve.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // THE FIRST ATTEMPT HOOKED THE WRONG PANEL, and said so by staying silent:
@@ -65,8 +70,6 @@ namespace {
 //     Panel_Hero::ShowSelectedHero()            AEAAXXZ -> this only
 //     Panel_Inventory::Show(RaidDisplay&)       UEAAX...  -> this + one
 // Both fit in registers.
-constexpr ptrdiff_t kShowSelectedHero = 0x7344C0;
-constexpr ptrdiff_t kInventoryShow    = 0x735DB0;
 // Panel_Hero::Show -- the whole panel, portrait and skill strip included.
 //
 // ShowSelectedHero cleared the stat block but left the portrait, the class name
@@ -75,7 +78,6 @@ constexpr ptrdiff_t kInventoryShow    = 0x735DB0;
 // Panel_Inventory::Show is VIRTUAL and sits in vtable slot 2, both panels derive
 // from the same base, and slot 2 of Panel_Hero's vtable is this. Same signature,
 // so the same two-register forward is safe.
-constexpr ptrdiff_t kHeroPanelShow    = 0x734330;
 
 // EVERY panel's Show, so the next miss is a bisect rather than a guess.
 //
@@ -90,9 +92,6 @@ constexpr ptrdiff_t kHeroPanelShow    = 0x734330;
 // Default 7 (hero + inventory + the banner: the portrait and skill strip the
 // guest has no use for -- 3 left it on screen in 0.7.2-dev). DungeonView draws the world and the creatures,
 // so hiding it is a diagnostic, never something to ship.
-constexpr ptrdiff_t kBannerShow      = 0x718BA0;
-constexpr ptrdiff_t kMapShow         = 0x73D9C0;
-constexpr ptrdiff_t kDungeonViewShow = 0x725870;
 
 using ShowHeroFn = void (*)(uintptr_t self);
 using ShowInvFn  = void (*)(uintptr_t self, uintptr_t raid_display);
@@ -139,7 +138,7 @@ void HeroInfoDetour(uintptr_t self) {
     // at +0xC8; pass that on so the substitution can recognise its own call.
     int selected = -1;
     __try {
-        selected = *reinterpret_cast<const int*>(self + 0xC8);
+        selected = *reinterpret_cast<const int*>(self + kHeroPanel_Tab);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         selected = -1;
     }
@@ -219,33 +218,18 @@ void ViewDetour(uintptr_t self, uintptr_t rd) {
     if (g_view_original) g_view_original(self, rd);
 }
 
-// THE GUEST DOES NOT LOOT (2026-09-24, the player's call). Its inventory
-// already follows the host's (item_sync.cpp's supplies sync adds and removes to
-// match), so a victory or curio loot screen on the guest only lets it take
-// things the host is also taking. OverlayLoot::ShowScreen (0x715610, RTTI
-// lambdas) is immediate-mode; its buttons, built in
-// RenderCloseAndTakeAllButtons 0x717700, only set a byte on the overlay:
-//     <lambda_1> 0x717D80: +0x218 = 1  -> Take All (adds the items, 0x5E0460)
-//     <lambda_2> 0x717D40: +0x219 = 1  -> Close    (0x717620, leaves the loot)
+// THE GUEST DOES NOT LOOT. Its inventory already follows the host's (item_sync.cpp adds what it
+// lacks and removes its surplus), so a loot screen on the guest would only let it take things the
+// host is also taking.
 //
-// PRESSING THOSE BUTTONS LEFT GUESTS STUCK (player report, 2026-10-20: "the
-// victory after a fight thing can't be closed"). Close first counts the loot's
-// QUEST items and, if there are any, opens the "cant_discard_quest_item_confirm"
-// popup instead of closing -- a popup the held guest cannot click. Take All,
-// the old fallback, does not close a screen whose items do not fit (a full
-// inventory, the normal state mid-dungeon). Every saved guest log shows Close
-// never closing (Take All always followed 0.5 s later); the harness inventory
-// was simply never full.
+// The screen's own buttons cannot be pressed for it. Close first counts the loot's QUEST items and,
+// if there are any, opens a confirm popup the held guest cannot click. Take All does not close a
+// screen whose items do not fit, and a full inventory is normal mid-dungeon.
 //
-// So the guest closes the screen with the routine both buttons end in,
-// 0x717620, called right after the engine's own frame of the screen -- where
-// ShowScreen itself calls it -- and only while the screen is OPEN. The screen's
-// state is its first int (decomp addr_1407091a0.txt): 0 idle, 1 opening, 2 open
-// (buttons live), 3 closing, 4 the next batch of loot is due. Nothing is taken:
-// the guest's inventory follows the host's (item_sync.cpp adds what it lacks
-// and removes its surplus).
-constexpr ptrdiff_t kLootShowScreen = 0x715610;
-constexpr ptrdiff_t kLootClose      = 0x717620;
+// So the guest closes the screen with the routine both buttons end in, called right after the
+// engine's own frame of the screen -- where OverlayLoot::ShowScreen itself calls it -- and only
+// while the screen is OPEN. The screen's state is its first int: 0 idle, 1 opening, 2 open (buttons
+// live), 3 closing, 4 the next batch of loot is due. Nothing is taken.
 constexpr int       kLootStateOpen  = 2;
 ShowInvFn g_loot_original = nullptr;
 uintptr_t g_loot_close = 0;
@@ -279,8 +263,8 @@ void HostLootDetour(uintptr_t self, uintptr_t rd) {
             return;
         }
         TestDismissDialogs(true);
-        volatile uint8_t* take = reinterpret_cast<volatile uint8_t*>(self + 0x218);
-        volatile uint8_t* close = reinterpret_cast<volatile uint8_t*>(self + 0x219);
+        volatile uint8_t* take = reinterpret_cast<volatile uint8_t*>(self + kLootScreen_Take);
+        volatile uint8_t* close = reinterpret_cast<volatile uint8_t*>(self + kLootScreen_Close);
         if (took != self) {
             took = self;
             *take = 1;
@@ -313,41 +297,27 @@ void HostLootDetour(uintptr_t self, uintptr_t rd) {
 // (resync.cpp), which "continue" leaves it in. Where it is not offered, the
 // guest waits on the screen for that same resync. The handler is called as the
 // button calls it -- it reads only its functor's QuestInfo (+8).
-bool Read(uintptr_t addr, void* out, size_t n) {
-    if (!addr) return false;
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(addr), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
-constexpr ptrdiff_t kQuestPresentation   = 0x74E880;
-constexpr ptrdiff_t kQuestContinue       = 0x7504E0;
-constexpr ptrdiff_t kGlobal_PlotQuests   = 0x118E0B0;
-constexpr ptrdiff_t kGlobal_RaidForQuest = 0x118E2C8;
 using QuestPresentationFn = void (*)(uintptr_t quest_info);
 QuestPresentationFn g_quest_original = nullptr;
 uintptr_t g_base_ui = 0;
 
 bool QuestAllowsContinuing() {
     uintptr_t raid = 0, quest = 0;
-    if (!Read(g_base_ui + kGlobal_RaidForQuest, &raid, 8) || !raid ||
-        !Read(raid + 0x52C0, &quest, 8) || !quest) return true;
+    if (!SafeCopy(g_base_ui + kGlobal_RaidForQuest, &raid, 8) || !raid ||
+        !SafeCopy(raid + kRaid_Quest, &quest, 8) || !quest) return true;
     uint8_t plot = 0;
-    if (!Read(quest + 0x104, &plot, 1) || !plot) return true;
+    if (!SafeCopy(quest + kQuest_IsPlot, &plot, 1) || !plot) return true;
     int32_t id = 0;
     uintptr_t db = 0, b = 0, e = 0;
-    if (!Read(quest + 0x40, &id, 4) || !Read(g_base_ui + kGlobal_PlotQuests, &db, 8) || !db ||
-        !Read(db + 0x48, &b, 8) || !Read(db + 0x50, &e, 8)) return true;
+    if (!SafeCopy(quest + kQuest_PlotId, &id, 4) || !SafeCopy(g_base_ui + kGlobal_PlotQuests, &db, 8) || !db ||
+        !SafeCopy(db + kPlotDb_Begin, &b, 8) || !SafeCopy(db + kPlotDb_End, &e, 8)) return true;
     uintptr_t found = 0;
     for (uintptr_t q = b; q && q < e; q += 0x780) {
         int32_t qid = 0;
-        if (Read(q + 0x40, &qid, 4) && qid == id) found = q;
+        if (SafeCopy(q + kPlotQuest_Id, &qid, 4) && qid == id) found = q;
     }
     uint8_t can = 1;
-    if (found) Read(found + 0x584, &can, 1);
+    if (found) SafeCopy(found + kPlotQuest_CanRetreat, &can, 1);
     return can != 0;
 }
 
@@ -356,10 +326,10 @@ void QuestPresentationDetour(uintptr_t qi) {
     if (CurrentRole() != Role::Guest || !NetPeerConnected() || !qi) return;
     static uintptr_t waiting_said = 0;
     __try {
-        const int state = *reinterpret_cast<volatile int*>(qi + 0x148);
+        const int state = *reinterpret_cast<volatile int*>(qi + kQuestInfo_State);
         if (state != 1 && state != 2) { waiting_said = 0; return; }
-        const int fade = *reinterpret_cast<volatile int*>(qi + 0x150);
-        const float alpha = *reinterpret_cast<volatile float*>(qi + 0x15C);
+        const int fade = *reinterpret_cast<volatile int*>(qi + kQuestInfo_Fade);
+        const float alpha = *reinterpret_cast<volatile float*>(qi + kQuestInfo_Alpha);
         if (fade != 1 && alpha != 1.0f) return;
         if (!QuestAllowsContinuing()) {
             if (waiting_said != qi) {
@@ -376,6 +346,42 @@ void QuestPresentationDetour(uintptr_t qi) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         Logf("guest UI: the quest-complete screen faulted");
     }
+}
+
+// ONLY THE HOST TAKES THE PARTY HOME. A guest whose input is its own (F10) can reach the two
+// buttons that end the expedition: the quest panel's leave question answered yes, and "return
+// to the Hamlet" on the quest-complete screen. Pressed first by a guest, its game went home
+// alone and neither side noticed. So on a guest that follows the host they work only once the
+// host's own report says it is no longer in the dungeon.
+using ButtonFn = uintptr_t (*)(uintptr_t functor, uintptr_t b);
+ButtonFn g_leave_original = nullptr;
+ButtonFn g_return_original = nullptr;
+
+bool HostStillInDungeon() {
+    if (CurrentRole() != Role::Guest || !NetPeerConnected() || !JoinFollowing()) return false;
+    GameStateMsg host{};
+    if (!PeerGameState(&host)) return true;                       // not reported yet
+    return (host.state >= 5 && host.state <= 8) || host.state == 25;   // 25: its loading screen
+}
+
+uintptr_t LeaveDetour(uintptr_t functor, uintptr_t b) {
+    if (HostStillInDungeon()) {
+        Logf("guest UI: leaving the dungeon is the host's decision -- not done here, the host is "
+             "still in it");
+        SayWhyIgnored(kIgnoredLeaving);
+        return 0;
+    }
+    return g_leave_original(functor, b);
+}
+
+uintptr_t ReturnDetour(uintptr_t functor, uintptr_t b) {
+    if (HostStillInDungeon()) {
+        Logf("guest UI: going home is the host's decision -- not done here, the host is still in "
+             "the dungeon");
+        SayWhyIgnored(kIgnoredLeaving);
+        return 0;
+    }
+    return g_return_original(functor, b);
 }
 
 bool HookOne(uintptr_t fn, void* detour, void** original, const char* what) {
@@ -475,6 +481,17 @@ bool InstallGuestUi(const Resolver& res, int hide_hero_ui, int panel_mask) {
     if (HookOne(base + kQuestPresentation, reinterpret_cast<void*>(&QuestPresentationDetour),
                 &o, "QuestInfo::DrawQuestCompletePresentation")) {
         g_quest_original = reinterpret_cast<QuestPresentationFn>(o);
+    }
+
+    o = nullptr;
+    if (HookOne(base + off::kFnLeaveDungeon, reinterpret_cast<void*>(&LeaveDetour), &o,
+                "the leave-the-dungeon button")) {
+        g_leave_original = reinterpret_cast<ButtonFn>(o);
+    }
+    o = nullptr;
+    if (HookOne(base + off::kQuestReturnHome, reinterpret_cast<void*>(&ReturnDetour), &o,
+                "the return-to-the-Hamlet button")) {
+        g_return_original = reinterpret_cast<ButtonFn>(o);
     }
 
     if (g_enabled) {

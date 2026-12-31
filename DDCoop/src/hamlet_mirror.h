@@ -7,7 +7,7 @@ namespace ddc {
 // DEVELOPER TEST ONLY ([diag] test_take_loot): answer the game's dialogs while on.
 void TestDismissDialogs(bool on);
 
-// THE HOST'S HAMLET, LIVE ON EVERY GUEST (2026-10-22, user: "whenever the host
+// THE HOST'S HAMLET, LIVE ON EVERY GUEST (2026-10-22: "whenever the host
 // opens the weapon menu, the guests see all menus open").
 //
 // Every guest loads the host's campaign, so all the Hamlets start identical, and
@@ -55,7 +55,7 @@ int EngineTweensRunning();
 
 // The engine has a save file queued or being written by its storage thread
 // (Storage+0x110 / +0x150, the two command deques). Never unload or overwrite the
-// save folder while this is true (2026-12-07).
+// save folder while this is true.
 bool EngineSaveInFlight();
 
 // A line for the player when a guest is not following the host's screen (on the

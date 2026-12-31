@@ -17,7 +17,7 @@ namespace {
 
 ModList g_peer{};
 bool g_peer_known = false;
-bool g_sent = false;
+unsigned g_sent_at = 0;        // NetConnectCount() when the list last went out, 0 = not yet
 bool g_reported = false;
 
 // Where Workshop content lives: steamapps\workshop\content\262060, alongside
@@ -261,13 +261,18 @@ bool CurrentSaveDir(char* out, size_t cap) {
 }
 
 void SendModListIfHost() {
-    if (g_sent) return;
     if (CurrentRole() != Role::Host || !NetPeerConnected()) return;
     // Only once a campaign is actually loaded -- before that there is no save
     // directory to read and the answer would be an empty list, which the guest
     // would take as "this campaign needs no mods".
     const int state = CurrentGameState();
-    if (state < 5 || state > 20) return;
+    if (state < 5 || state > 20) {
+        if (state >= 21 && state <= 24) g_sent_at = 0;   // the menu: the next campaign has its own list
+        return;
+    }
+    // Again for every player who connects: one who joined later was never told, and a mod missing
+    // on that PC went unsaid.
+    if (g_sent_at == NetConnectCount()) return;
 
     char dir[MAX_PATH] = {};
     if (!CurrentSaveDir(dir, sizeof(dir))) return;
@@ -278,7 +283,13 @@ void SendModListIfHost() {
     for (int i = 0; i < m.count; ++i) {
         ReadModTitle(m.id[i], m.name[i], kModNameLen);
     }
-    g_sent = true;
+    const bool again = g_sent_at != 0;
+    g_sent_at = NetConnectCount();
+    if (again) {
+        Logf("mods: another player has connected -- telling them the %d mod(s) too", m.count);
+        SendModList(m);
+        return;
+    }
     Logf("mods: this campaign requires %d mod(s); telling the guest", m.count);
     for (int i = 0; i < m.count; ++i) {
         Logf("   requires %s%s%s", m.id[i], m.name[i][0] ? "  " : "", m.name[i]);

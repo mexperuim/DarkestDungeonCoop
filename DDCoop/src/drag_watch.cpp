@@ -5,10 +5,12 @@
 #include <cstdio>
 #include <cstring>
 
+#include "dd_offsets.h"
 #include "MinHook.h"
 #include "log.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // HeroDragObject::Render, 0x7CF060: the function whose assert reads
@@ -16,7 +18,6 @@ namespace {
 // this build's own string, and the function the crash was in. It is reached through
 // the drag object's vtable but is not in the six slots the RTTI dump lists, so it is
 // hooked by address, its first bytes checked against this build.
-constexpr uintptr_t kHeroDragRender = 0x7CF060;
 constexpr unsigned char kPrologue[] = {0x48, 0x8B, 0xC4};
 
 using RenderFn = void (*)(uintptr_t self, uintptr_t a, uintptr_t b, uintptr_t c);

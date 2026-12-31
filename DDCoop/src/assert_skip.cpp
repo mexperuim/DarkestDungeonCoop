@@ -1,4 +1,4 @@
-// assert_skip.cpp -- dismiss the game's assert dialogs for unattended runs.
+// assert_skip.cpp -- dismiss the game's assert dialogs for automated runs.
 //
 // Booting straight into a raid (-profile/-firstroombattle) trips at least two
 // asserts before the battle is playable:

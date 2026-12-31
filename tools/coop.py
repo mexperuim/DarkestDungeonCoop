@@ -55,7 +55,7 @@ COOP_ROOT = os.path.join(os.environ.get("USERPROFILE", ""),
 
 # MASTER is the campaign worth keeping and is only ever READ. Each session
 # copies it into the scratch slot the host plays, so a fight lost or a hero
-# killed by an unattended run lands on the copy.
+# killed by an automated run lands on the copy.
 MASTER_SLOT = 1
 HOST_SLOT = 5
 GUEST_SLOT = 6
@@ -214,7 +214,7 @@ def running():
     The path matters: killing by pid alone once left one of the two installs
     running and the next test ran against a session nobody had accounted for.
 
-    NOT THE USER'S OWN GAME (2026-12-29): tests run beside it on the hidden desktop.
+    NOT THE PLAYER'S OWN GAME (2026-12-29): tests run beside it on the hidden desktop.
     A game in the main install is a test game only with launch()'s arguments."""
     out = subprocess.run(
         ["powershell", "-NoProfile", "-Command",
@@ -256,8 +256,8 @@ def stop_other_sessions():
         pid, _, cmd = line.partition("|")
         if not pid.strip().isdigit() or int(pid) == me:
             continue
-        # THIS repository's coop.py only: other projects on the PC (the MENACE
-        # co-op tools) run test harnesses of their own, never ours to stop.
+        # THIS repository's coop.py only: other projects on the PC may run test
+        # harnesses of their own, never ours to stop.
         if os.path.abspath(__file__).lower() in cmd.lower().replace("/", "\\") and \
                 " session" in cmd:
             print("stopping an older coop.py session (pid %s)" % pid)
@@ -323,7 +323,7 @@ def launch(role, slot, extra=None, flags_override=None):
     flags["host_autoload"] = 1 if role == "host" else 0
     # Our own hero AI (hero_ai.cpp) plays whichever heroes each side has the
     # seat for; a guest seated on the monsters answers its monster turns
-    # itself, so a fight runs start to finish unattended either way.
+    # itself, so a fight runs start to finish by itself either way.
     flags["hero_ai"] = 1
     flags["auto_monsters"] = 1 if mod_role(role) == "guest" else 0
     flags.update(flags_override or {})
@@ -361,7 +361,16 @@ def launch(role, slot, extra=None, flags_override=None):
     if lang:
         argv += ["-start_language", lang]
 
+    # DD_TEST_FOLDER_<ROLE>: a link to that install under another name; the game starts through it.
+    link = os.environ.get("DD_TEST_FOLDER_" + role.upper())
+    if link:
+        argv[0] = os.path.join(win64(link), "Darkest.exe")
+
     env = dict(os.environ)
+    # DD_TEST_DOCUMENTS_<ROLE>: that game's Documents folder (a player's PC with another name).
+    docs = env.pop("DD_TEST_DOCUMENTS_" + role.upper(), None)
+    if docs:
+        env["DD_TEST_DOCUMENTS"] = docs
     env["DD_COOP_ROLE"] = mod_role(role)
     # Per-process, so neither side can pick up the other's slot from an ini.
     env["DD_COOP_HOST_PROFILE" if role == "host" else "DD_COOP_GUEST_PROFILE"] = str(slot)
@@ -384,7 +393,7 @@ def launch(role, slot, extra=None, flags_override=None):
 
 # --- the hidden desktop ---------------------------------------------------
 #
-# Test games on their own Windows desktop ("DDCoopTests"). Nothing there can take the keyboard or come in front of what the user
+# Test games on their own Windows desktop ("DDCoopTests"). Nothing there can take the keyboard or come in front of what the developer
 # is doing; the mod's scripted input goes into the game itself, never through the real
 # mouse. Off for hand tests (a person has to see the game).
 
@@ -561,7 +570,7 @@ def into_campaign(role, timeout=240.0):
     standing between a load and the dungeon is the "Press [SPACE] or [CLICK] to
     Continue" screen, which is its own game state and waits forever. That screen
     is the whole of the "host hangs in as_loading_screen_wait" mystery in
-    STATE.md -- nothing was hanging, there was simply nobody there to press a
+    the notes -- nothing was hanging, there was simply nobody there to press a
     key."""
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -675,8 +684,8 @@ def main(argv):
         # monster AI on every guest, which a hand test must not have.
         hand = "--hand" in argv
         if hand:
-            # ...nor the unattended runs' helpers, which cove_full.py leaves in the
-            # host's ini: a person takes their own loot (2026-11-13, the user).
+            # ...nor the automated runs' helpers, which cove_full.py leaves in the
+            # host's ini: a person takes their own loot (2026-11-13).
             host_flags.update({"hero_ai": 0, "test_take_loot": 0, "background_window": 0})
         if "--host-flags" in argv:
             for pair in argv[argv.index("--host-flags") + 1].split(","):

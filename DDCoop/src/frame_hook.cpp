@@ -5,12 +5,6 @@
 //   Darkest::UpdateLogicInternal   anchor "Darkest::UpdateLogicInternal"
 //       The per-frame logic tick. Its `this` is the Darkest singleton, which is
 //       how the mod gets hold of the object at all.
-//
-// Was mp_probe.cpp until 2026-11-10: it began as a probe of the engine's own
-// multiplayer flag (Darkest::EnableMultiplayer, Darkest+0x34B -- a dead end, the
-// mod never uses the engine's networking) and grew into the frame loop. The
-// probe, its "flip" experiment and the heartbeat log line are gone; copies in
-// research\removed_probes_2026-11-10.
 
 #include "frame_hook.h"
 
@@ -109,7 +103,7 @@ void __fastcall TickDetour(uintptr_t self, float dt) {
     // and rebuilds presentation; calling into that from the start of
     // UpdateLogicInternal is exactly how the rejoin crashed.
     //
-    // The host's retreat too (2026-11-10): it ends the fight and walks the party
+    // The host's retreat too: it ends the fight and walks the party
     // back into the previous area. Followed from the start of the frame, the guests
     // crashed 0.7 s later, intermittently, in the dungeon screen's creature list
     // (Darkest+0x731D87, +0x607A72): it still held the fight's freed creatures.

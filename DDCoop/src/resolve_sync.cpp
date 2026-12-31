@@ -3,7 +3,7 @@
 //
 // WHY (2026-11-12, a player's report). A decision carries the deciding
 // machine's dice for both streams (Battle and Rules), so a resolve check INSIDE
-// an action has always rolled the same everywhere (NEXT-SESSION 2026-09-12). A
+// an action has always rolled the same everywhere. A
 // check with no decision in front of it did not: stress from a bleed or blight
 // ticking at the start of a turn, an afflicted hero's outburst. Each machine
 // rolled its own -- Selfish on one, Focused on the other -- and the snapshot then
@@ -31,6 +31,7 @@
 #include <windows.h>
 #include <cstring>
 
+#include "dd_offsets.h"
 #include "../../third_party/minhook/include/MinHook.h"
 #include "action.h"
 #include "battle_probe.h"
@@ -43,6 +44,7 @@
 #include "rng_probe.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 using CheckFn = uintptr_t (*)(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d);
@@ -75,9 +77,33 @@ bool TakeHostState(uint32_t clock, uint32_t sub, ResolveRngMsg* out) {
 }
 
 uintptr_t Detour(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d) {
-    if (!g_enabled || CurrentRole() == Role::None || !NetPeerConnected() || !BattleIsLive() ||
-        !hero) {
+    if (!g_enabled || CurrentRole() == Role::None || !NetPeerConnected() || !hero) {
         return g_original ? g_original(a, hero, c, d) : 0;
+    }
+    if (!BattleIsLive()) {
+        // OUTSIDE A FIGHT ONLY THE HOST ROLLS. A trap's stress is replayed on the
+        // guests (effect_sync.cpp), it took their Reynauld to 100, and their own games then
+        // rolled: paranoid there, nothing on the host. The host's result comes with the party
+        // state, and its save brings the hero's changes (trinket_sync.cpp ApplyParty). The
+        // function returns nothing; skipping it only leaves the hero at 100 until then.
+        float stress = 0.0f;
+        __try { stress = *reinterpret_cast<const float*>(hero + kHero_Stress); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        const bool guest = CurrentRole() == Role::Guest;
+        char who[48] = {};
+        ActorName(hero, who, sizeof(who));
+        if (guest) {
+            if (stress >= 100.0f) LogV("resolve check: %s is at %.0f stress outside a fight -- the host rolls it", who, stress);
+            return 0;
+        }
+        const uintptr_t r = g_original ? g_original(a, hero, c, d) : 0;
+        if (stress >= 100.0f) {
+            int now[4] = {};
+            __try { memcpy(now, reinterpret_cast<const void*>(hero + kHero_Affliction), 8); memcpy(now + 2, reinterpret_cast<const void*>(hero + kHero_PendingAffliction), 8); }
+            __except (EXCEPTION_EXECUTE_HANDLER) {}
+            LogV("resolve check: %s at %.0f stress outside a fight -- affliction %d, virtue %d, about to show %d / %d",
+                 who, stress, now[0], now[1], now[2], now[3]);
+        }
+        return r;
     }
     uint32_t clock = 0, sub = 0;
     NextKey(&clock, &sub);

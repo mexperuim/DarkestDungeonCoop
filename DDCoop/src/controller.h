@@ -6,16 +6,15 @@ namespace ddc {
 
 class RttiIndex;
 
-// Who decides what an actor does.
+// WHO DECIDES WHAT AN ACTOR DOES on this machine, for the fight that is on.
 //
-// This is the one abstraction both game modes share:
+// It follows from the seats (seats.h: which player commands which unit): this player's own
+// units are Local, every other player's are Remote, and monsters nobody commands are the
+// game's (AI on the host, Remote on the guests, who play the host's outcome). Co-op and PvP
+// are the same code with different seats.
 //
-//   PvP  (built first)  heroes = Local, monsters = Remote
-//   Co-op (later)       heroes 1-2 = Local, heroes 3-4 = Remote, monsters = AI
-//
-// Everything above it -- the turn gate, the wire format, input gating, turn
-// handoff -- is identical between the two. Only the injection primitive
-// differs, and for monsters that primitive is already proven.
+// Owns: the table of the fight's actors (ControllerTable, rebuilt each round).
+// Changed by: battle_probe.cpp only. Tests: tools/qt.py fight, monster_pick.
 enum class Controller : uint8_t {
     AI = 0,      // the game's own brain decides
     Local = 1,   // the player at this machine decides

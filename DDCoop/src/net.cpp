@@ -19,7 +19,6 @@
 //     single most damaging failure this mod has. With a stream socket, a dropped
 //     peer is directly observable and the gate can wait as long as it needs to.
 //
-// MenaceCoop, which works, used TCP.
 //
 // Still entirely non-blocking and polled from the frame tick: connect, accept
 // and recv are all issued on non-blocking sockets, so a missing or slow peer
@@ -350,7 +349,7 @@ void ReleaseLagged(Peer& p) {
     for (size_t& e : p.lag_end) e -= bytes;
 }
 
-// NOT A CONNECTION FLOOD (2026-10-22). A refused dial fails within a frame, and
+// NOT A CONNECTION FLOOD. A refused dial fails within a frame, and
 // the next frame dialled again: up to ~30 attempts a second at a host that was
 // not up yet, or that kept turning this game away (a version mismatch, a full
 // game) -- the pattern firewalls and routers block as a flood. Each failure now
@@ -417,7 +416,7 @@ void FlushTx(Peer& p) {
     if (done) p.tx.erase(p.tx.begin(), p.tx.begin() + static_cast<ptrdiff_t>(done));
 }
 
-// TRAFFIC METER (2026-10-22): what this machine sends, by message type, written
+// TRAFFIC METER: what this machine sends, by message type, written
 // to the log once a minute while connected -- so a bug report shows whether
 // anything floods the connection, instead of us guessing.
 uint32_t g_tx_count[256] = {};
@@ -947,8 +946,11 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         for (char* c = m.text; *c; ++c) {
             if (*c < 0x20 || *c > 0x7E) *c = '?';
         }
-        Logf("net: the guest cannot load this campaign -- %s", m.text);
-        SetDlcProblem(m.text);
+        if (CurrentRole() != Role::Host) break;
+        Logf("net: Player %u cannot load this campaign -- %s", NetCurrentPlayer() + 1u, m.text);
+        char title[80] = {};
+        sprintf_s(title, sizeof(title), "PLAYER %u CANNOT JOIN YET", NetCurrentPlayer() + 1u);
+        SetJoinProblem(title, m.text, NetCurrentPlayer());
         break;
     }
     case MsgType::ResyncRequest: {

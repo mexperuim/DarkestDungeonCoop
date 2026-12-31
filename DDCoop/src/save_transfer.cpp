@@ -26,6 +26,8 @@ uint32_t g_next_sync = 1;
 // Guest staging: nothing touches the disk until the set is complete.
 uint32_t g_rx_sync = 0;
 uint32_t g_rx_expected = 0;
+SaveEndMsg g_end_held{};              // received whole, waiting to be put in place
+bool g_end_is_held = false;
 uint64_t g_rx_campaign = 0;
 char g_rx_label[48] = {};
 bool g_rx_bad = false;
@@ -48,39 +50,15 @@ bool ReadWhole(const char* path, std::vector<char>* out) {
     return ok && got == out->size();
 }
 
-// Replace a save file without ever leaving it half-written where the game can
-// see it.
-//
-// A restarted guest's menu reads its slots at the same moment the host re-sends
-// the campaign (it does so on every connect). Writing in place -- truncate, then
-// fill -- let the menu catch an empty persist.game.json, list the slot as EMPTY,
-// and the join was refused. So identical files are left alone, and changed ones
-// are written beside the original and swapped in with a single rename.
-bool WriteWhole(const char* path, const std::vector<char>& data) {
-    std::vector<char> have;
-    if (ReadWhole(path, &have) && have == data) return true;
+// Why the last file could not be written, for the player and the log.
+struct WriteFault {
+    DWORD error = 0;
+    char file[MAX_PATH] = {};
+} g_fault;
 
-    char tmp[MAX_PATH] = {};
-    sprintf_s(tmp, sizeof(tmp), "%s.ddcoop_tmp", path);
-    HANDLE f = CreateFileA(tmp, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                           FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return false;
-    DWORD put = 0;
-    const BOOL ok = data.empty() ||
-                    WriteFile(f, data.data(), static_cast<DWORD>(data.size()), &put, nullptr);
-    CloseHandle(f);
-    if (!ok || put != data.size()) {
-        DeleteFileA(tmp);
-        return false;
-    }
-    // The game may have the file open for a moment; a short retry beats failing
-    // the whole campaign over it.
-    for (int attempt = 0; attempt < 20; ++attempt) {
-        if (MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) return true;
-        Sleep(50);
-    }
-    DeleteFileA(tmp);
-    return false;
+void NoteFault(const char* path, DWORD error) {
+    g_fault.error = error;
+    strncpy_s(g_fault.file, path, _TRUNCATE);
 }
 
 // ALL OF A CAMPAIGN OR NONE OF IT, in two steps. Stage: every file that differs is
@@ -96,12 +74,17 @@ int StageFile(const char* path, const std::vector<char>& data) {
     sprintf_s(tmp, sizeof(tmp), "%s.ddcoop_tmp", path);
     HANDLE f = CreateFileA(tmp, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return 0;
+    if (f == INVALID_HANDLE_VALUE) {
+        NoteFault(tmp, GetLastError());
+        return 0;
+    }
     DWORD put = 0;
     const BOOL ok = data.empty() ||
                     WriteFile(f, data.data(), static_cast<DWORD>(data.size()), &put, nullptr);
+    const DWORD error = ok ? ERROR_DISK_FULL : GetLastError();   // written short: no room
     CloseHandle(f);
     if (!ok || put != data.size()) {
+        NoteFault(tmp, error);
         DeleteFileA(tmp);
         return 0;
     }
@@ -117,14 +100,58 @@ void UnstageFile(const char* path) {
 bool CommitFile(const char* path) {
     char tmp[MAX_PATH] = {};
     sprintf_s(tmp, sizeof(tmp), "%s.ddcoop_tmp", path);
-    // The game may have the file open for a moment; a short retry beats failing
-    // the whole campaign over it.
-    for (int attempt = 0; attempt < 20; ++attempt) {
-        if (MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) return true;
-        Sleep(50);
-    }
+    if (MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) return true;
+    NoteFault(path, GetLastError());
     DeleteFileA(tmp);
     return false;
+}
+
+// Some program (the game, a virus scanner, a backup) has this file open in a way that keeps it
+// from being replaced. Asked before a campaign is put in place: it then waits for the file to
+// be free, however long that takes, rather than ending half replaced.
+bool FileBusy(const char* path) {
+    const HANDLE f = CreateFileA(path, DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                 nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f != INVALID_HANDLE_VALUE) {
+        CloseHandle(f);
+        return false;
+    }
+    return GetLastError() == ERROR_SHARING_VIOLATION;
+}
+
+// WHAT WENT WRONG, IN WORDS A PLAYER CAN ACT ON. From Windows' own answer and the free space as
+// it is: "disk full" is only said when the disk is full.
+void ExplainFault(const char* dir, uint64_t needed, char* mine, size_t mine_cap, char* theirs,
+                  size_t theirs_cap) {
+    ULARGE_INTEGER room{};
+    const bool measured = GetDiskFreeSpaceExW(u8::Wide(dir).c_str(), &room, nullptr, nullptr) != 0;
+    const DWORD e = g_fault.error;
+    Logf("save transfer: writing %s failed with Windows error %lu; free space there: %s%llu MB, "
+         "needed %llu KB", g_fault.file, e, measured ? "" : "not known, ",
+         static_cast<unsigned long long>(room.QuadPart >> 20),
+         static_cast<unsigned long long>(needed >> 10));
+    if (e == ERROR_DISK_FULL || e == ERROR_HANDLE_DISK_FULL || (measured && room.QuadPart < needed)) {
+        sprintf_s(mine, mine_cap, "The disk with your Documents folder is full. Make room, then "
+                  "join again (F9).");
+        sprintf_s(theirs, theirs_cap, "The campaign cannot be saved on their PC: the disk is full.");
+    } else if (e == ERROR_ACCESS_DENIED || e == ERROR_FILE_NOT_FOUND ||
+               e == ERROR_PATH_NOT_FOUND || e == ERROR_WRITE_PROTECT || e == ERROR_VIRUS_INFECTED) {
+        // Controlled folder access answers "access denied" or "not found" for a new file or folder.
+        sprintf_s(mine, mine_cap,
+                  "Windows does not let the game write to Documents\\Darkest\\DDCoop (error %lu). "
+                  "Open Windows Security > Virus & threat protection > Ransomware protection, and "
+                  "allow Darkest.exe under Controlled folder access (or check your antivirus). "
+                  "Then join again (F9).", e);
+        sprintf_s(theirs, theirs_cap, "Windows on their PC does not let the game write to the "
+                  "Documents folder. Their screen says what to change.");
+    } else {
+        sprintf_s(mine, mine_cap,
+                  "Windows could not write to Documents\\Darkest\\DDCoop (error %lu). Check that the "
+                  "Documents folder can be opened (OneDrive, a disconnected drive), then join "
+                  "again (F9).", e);
+        sprintf_s(theirs, theirs_cap, "The campaign could not be saved in the Documents folder of "
+                  "their PC (Windows error %lu).", e);
+    }
 }
 
 // A name from the wire is only ever a plain "<something>.json": no directories,
@@ -259,6 +286,7 @@ void OnSaveBegin(const SaveBeginMsg& m) {
     memcpy(g_rx_label, m.label, sizeof(g_rx_label));
     g_rx_label[sizeof(g_rx_label) - 1] = 0;
     for (char* c = g_rx_label; *c; ++c) if (*c < 0x20 || *c > 0x7E) *c = '?';
+    g_end_is_held = false;            // a newer campaign replaces one that was waiting
     g_rx_bad = m.file_count == 0 || m.file_count > 64 || m.campaign_id == 0;
 }
 
@@ -289,16 +317,13 @@ void OnSaveChunk(const SaveChunkHeader& h, const char* data, int len) {
     if (len) memcpy(buf.data() + h.offset, data, static_cast<size_t>(len));
 }
 
-// NOT OVER A SAVE THE ENGINE IS STILL WRITING (2026-12-07). The host's "next
+// NOT OVER A SAVE THE ENGINE IS STILL WRITING. The host's "next
 // save" lands just after the guest, following it, entered the same area -- whose
 // own save is then still queued on the engine's storage thread. Written now, the
 // engine's queued write lands after ours and puts this game's old file back over
 // the host's; and the unload that follows frees the data that command still
 // points at (both guests crashed on the storage thread). Held until the engine's
 // save queue is empty -- its own state, not a wait.
-SaveEndMsg g_end_held{};
-bool g_end_is_held = false;
-
 void OnSaveEnd(const SaveEndMsg& m) {
     if (CurrentRole() != Role::Guest || m.sync_id != g_rx_sync) return;
     if (EngineSaveInFlight()) {
@@ -310,7 +335,6 @@ void OnSaveEnd(const SaveEndMsg& m) {
         g_end_is_held = true;
         return;
     }
-    g_end_is_held = false;
     uint64_t total = 0;
     for (const auto& kv : g_rx_files) total += kv.second.size();
     if (g_rx_bad || g_rx_files.size() != m.file_count || m.file_count != g_rx_expected ||
@@ -318,6 +342,7 @@ void OnSaveEnd(const SaveEndMsg& m) {
         Logf("save transfer: incomplete campaign (%zu of %u file(s), %llu of %u bytes) -- "
              "NOT written", g_rx_files.size(), m.file_count,
              static_cast<unsigned long long>(total), m.total_bytes);
+        g_end_is_held = false;
         g_rx_files.clear();
         return;
     }
@@ -333,6 +358,7 @@ void OnSaveEnd(const SaveEndMsg& m) {
              g_rx_label, kCoopSlots);
         SetGuestSlotStatus("No free co-op save slot for the host's campaign. Delete a "
                            "co-op campaign in the game's menu, then rejoin.");
+        g_end_is_held = false;
         g_rx_files.clear();
         return;
     }
@@ -366,19 +392,34 @@ void OnSaveEnd(const SaveEndMsg& m) {
     if (failed) {
         for (const std::string& path : staged) UnstageFile(path.c_str());
         Logf("save transfer: the host's campaign \"%s\" could NOT be written into co-op slot "
-             "%d (disk full, or the folder cannot be written) -- nothing was changed, and "
-             "nothing is loaded", g_rx_label, slot + 1);
-        SetGuestSlotStatus("The host's campaign could not be saved on this PC (is the disk "
-                           "full?). Nothing was changed. Fix that, then press Join again.");
+             "%d -- nothing was changed, and nothing is loaded", g_rx_label, slot + 1);
+        char mine[400] = {};
         DlcMissingMsg m{};
-        strncpy_s(m.text, sizeof(m.text), "could not save the host's campaign on its PC "
-                  "(disk full?)", _TRUNCATE);
+        ExplainFault(dir, total, mine, sizeof(mine), m.text, sizeof(m.text));
+        SetGuestSlotStatus(mine);
+        SetJoinProblem("THE HOST'S CAMPAIGN COULD NOT BE SAVED ON THIS PC", mine);
         SendDlcMissing(m);
+        JoinCannotLoad();
+        g_end_is_held = false;
         g_rx_files.clear();
         return;
     }
-    // COMMIT. A rename inside one folder; it fails only if something holds the
-    // file open for a whole second.
+    // A FILE IN USE BY ANOTHER PROGRAM: wait for it, however long it takes. Nothing has been
+    // changed yet; PollSaveTransfer asks again every frame.
+    for (const std::string& path : staged) {
+        if (!FileBusy(path.c_str())) continue;
+        if (!g_end_is_held) {
+            Logf("save transfer: %s is in use by another program -- the campaign is put in "
+                 "place as soon as it is free", path.c_str());
+            SetGuestSlotStatus("Another program is using the co-op save files. The host's "
+                               "campaign loads as soon as it lets go of them.");
+        }
+        g_end_held = m;
+        g_end_is_held = true;
+        return;
+    }
+    g_end_is_held = false;
+    // COMMIT. A rename inside one folder.
     for (const std::string& path : staged) {
         if (!CommitFile(path.c_str())) { ++failed; --written; }
     }
@@ -415,8 +456,13 @@ void OnSaveEnd(const SaveEndMsg& m) {
         Logf("save transfer: co-op slot %d could not be completed -- it is marked EMPTY so "
              "the half-written campaign cannot be loaded; rejoin to receive it again",
              slot + 1);
-        SetGuestSlotStatus("The host's campaign could not be saved completely on this PC. "
-                           "Nothing will be loaded. Press Join again.");
+        char mine[400] = {};
+        DlcMissingMsg m2{};
+        ExplainFault(dir, total, mine, sizeof(mine), m2.text, sizeof(m2.text));
+        SetGuestSlotStatus(mine);
+        SetJoinProblem("THE HOST'S CAMPAIGN COULD NOT BE SAVED ON THIS PC", mine);
+        SendDlcMissing(m2);
+        JoinCannotLoad();
         return;
     }
 
@@ -439,15 +485,17 @@ void OnSaveEnd(const SaveEndMsg& m) {
     {
         char why[200] = {};
         if (MissingDlcForCampaign(dir, why, sizeof(why))) {
-            SetDlcProblem(why);
+            SetJoinProblem("MISSING DLC", why);
             SetGuestSlotStatus(why);
             DlcMissingMsg m{};
             strncpy_s(m.text, sizeof(m.text), why, _TRUNCATE);
             SendDlcMissing(m);
+            JoinCannotLoad();
             Logf("save transfer: NOT joining -- %s", why);
             return;                       // the slot keeps the files; nothing loads
         }
-        SetDlcProblem("");
+        SetJoinProblem("", "");
+        JoinCanLoad();
     }
 
     char status[200] = {};

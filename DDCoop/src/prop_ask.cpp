@@ -35,26 +35,10 @@
 #include "window_label.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
-constexpr ptrdiff_t kInteractTrap = 0x774410, kInteractProp = 0x7747C0;
-constexpr ptrdiff_t kHiddenDoor = 0x7745E0;               // RaidDisplay::InteractWithHiddenDoor
-constexpr ptrdiff_t kCanTrap = 0x7742E0, kCanProp = 0x774650;
-constexpr ptrdiff_t kInvestigate = 0x7111E0, kOpenCurio = 0x712B70, kItemOnCurio = 0x712E40;
-constexpr ptrdiff_t kHeroDeselectSkill = 0x5CDF70;
-constexpr ptrdiff_t kVtCurioLeave = 0xEC8508;         // the curio window's X, a closure holding the event
-constexpr ptrdiff_t kDisplay_Event = 0x20B8, kDisplay_Popup = 0x2F10, kDisplay_HeroPage = 0x3F88;
-constexpr ptrdiff_t kDisplay_State = 0x40B0, kDisplay_StateTime = 0x4110;
-constexpr ptrdiff_t kEvent_Curio = 0x6A0, kEvent_ItemType = 0x76C, kEvent_ItemId = 0x770, kEvent_ItemIndex = 0x774;
-constexpr ptrdiff_t kEvent_ByHand = 0x778, kEvent_Hero = 0xD78, kEvent_State = 0xD88;
-constexpr ptrdiff_t kProp_Kind = 0x0C, kProp_Live = 0x10, kProp_Type = 0xC8;
-constexpr ptrdiff_t kProp_X = 0xE0, kProp_Clickable = 0x123, kProp_HasWindow = 0x124, kProp_Name = 0x125;
 constexpr int kCurio = 0, kTrap = 2;                  // 1 is a door, 3 an obstacle: the host's
-constexpr ptrdiff_t kArea_PropsBegin = 0x118, kArea_PropsEnd = 0x120;
-constexpr ptrdiff_t kRaid_CurrentHero = 0x438, kRaid_Battle = 0x4B20, kRaid_Area = 0x55D0;
-constexpr ptrdiff_t kRaid_PartyBegin = 0x08, kRaid_PartyEnd = 0x10;
-constexpr ptrdiff_t kRaid_CampPhase = 0x5118;
-constexpr ptrdiff_t kHero_ChosenSkill = 0x141C;
 
 enum Use : uint8_t { kByHand = 0, kWithItem = 1, kDisarm = 2 };
 enum Why : uint8_t { kDone = 0, kNotYours, kGone, kSpent, kFight, kNoItem, kHostOnly };
@@ -223,7 +207,7 @@ uint64_t PropDetour(uintptr_t display, uintptr_t prop, int which, char near_only
         const uintptr_t raid = Raid();
         if (which != 0 || At<int>(prop, kProp_Kind) != kCurio || !Reachable(raid, display, prop) || g_my_ask) return 0;
         const uintptr_t type = At<uintptr_t>(prop, kProp_Type);
-        const bool window = At<char>(prop, kProp_HasWindow) && (!type || At<char>(type, 0x649));
+        const bool window = At<char>(prop, kProp_HasWindow) && (!type || At<char>(type, kPropType_HasWindow));
         if (!window) { Ask(raid, prop, kByHand, 0, 0); return 0; }   // the game would act at once
         const uintptr_t me = MyHero(raid);
         if (!me) { ActorSay(At<uintptr_t>(raid, kRaid_CurrentHero), "ddcoop_prop", WhyText(kNotYours)); return 0; }
@@ -292,7 +276,7 @@ void Serve(uintptr_t raid, uintptr_t display) {
         ok = (g_trap_orig(display, prop) & 0xFF) != 0;
     } else {
         const uintptr_t type = At<uintptr_t>(prop, kProp_Type);
-        if (!(At<char>(prop, kProp_HasWindow) && (!type || At<char>(type, 0x649)))) {
+        if (!(At<char>(prop, kProp_HasWindow) && (!type || At<char>(type, kPropType_HasWindow)))) {
             ok = (g_prop_orig(display, prop, 0, 0) & 0xFF) != 0;
         } else {
             At<int>(display, kDisplay_State) = 3;
@@ -513,7 +497,7 @@ void PollPropAsk() {
         const uintptr_t event = display + kDisplay_Event, prop = At<uintptr_t>(event, kEvent_Curio);
         if (prop && At<int>(event, kEvent_State) == 2 && (BattleIsLive() || !Reachable(raid, display, prop))) {
             uintptr_t closure[2] = {g_base + kVtCurioLeave, event};
-            reinterpret_cast<void (*)(uintptr_t)>(At<uintptr_t>(closure[0], 0x10))(reinterpret_cast<uintptr_t>(closure));
+            reinterpret_cast<void (*)(uintptr_t)>(At<uintptr_t>(closure[0], kFuncVt_Call))(reinterpret_cast<uintptr_t>(closure));
             Logf("prop: the party moved on -- the curio's window here is closed");
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {

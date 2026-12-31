@@ -1,6 +1,7 @@
 // desync.cpp -- compare battle OUTCOMES between the two machines.
 
 #include "battle_probe.h"
+#include "mem.h"
 #include "guid_map.h"
 #include "desync.h"
 
@@ -14,18 +15,8 @@
 #include "net.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 // Snapshots keyed by decision index, from BOTH sides.
 //
@@ -86,15 +77,8 @@ float BitsToHp(uint32_t bits) {
 
 // Stress, read the same way. Hero+0x12FC, the float the save calls "m_Stress"
 // (trinket_sync.cpp uses the same offset for the out-of-fight sync).
-constexpr ptrdiff_t kHero_Stress = 0x12FC;
 // "stunned" in the actor save block, serialized right after current_hp (0x1038).
-constexpr ptrdiff_t kActor_Stunned = 0x1090;
 // Mental state, from the engine's own asserts (Actor::SetPendingAffliction).
-constexpr ptrdiff_t kHero_MindTrait         = 0x124C;
-constexpr ptrdiff_t kHero_Affliction        = 0x1250;
-constexpr ptrdiff_t kHero_Virtue            = 0x1254;
-constexpr ptrdiff_t kHero_PendingAffliction = 0x1258;
-constexpr ptrdiff_t kHero_PendingVirtue     = 0x125C;
 
 int32_t ReadI32(uintptr_t at) {
     int32_t v = 0;
@@ -159,7 +143,7 @@ int CompareStored(Slot& slot) {
 
         // STUN, for heroes and monsters alike. Adopted from the host by value:
         // whether an actor skips its next turn is not something two machines can
-        // be allowed to disagree about (see NEXT-SESSION, the Carrion Eater turn
+        // be allowed to disagree about (the Carrion Eater turn
         // one side skipped).
         if (ours->stun_bits != theirs.stun_bits) {
             ++bad;

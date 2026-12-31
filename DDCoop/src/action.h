@@ -5,21 +5,18 @@
 
 namespace ddc {
 
-// Monster decisions crossing the wire.
+// DECISIONS CROSSING THE WIRE: what one unit does with its turn, hero or monster.
 //
-// DIRECTION: guest -> host. In the PvP shape this mod is being built toward,
-// player 2 (the guest) commands the monsters, so the guest is where a monster
-// decision originates and the host is where it must be reproduced. The two
-// injection seams it lands on are already proven -- battle_probe returns a
-// skill pointer, target_probe rewrites the selector's chosen rank -- so this
-// layer only has to decide WHAT they inject, never HOW.
+// The game that commands the unit decides and sends; the host passes a guest's decision on
+// to the other guests (net.cpp Relay), and every game plays the same thing with the
+// decider's dice.
 //
-// A decision is (guid, skill index, target rank). All three mean the same thing
-// in both processes: the guid comes from Actor vtable slot 5 and was verified
-// identical across two live instances, the skill index is a position in the
-// actor's own skill array, and the target rank is 0-based within the target
-// party. Nothing here is a pointer or an initiative-array position -- the actor
-// array is re-sorted every round, so a position would be meaningless remotely.
+// A decision names the unit and its targets by guid in the HOST's numbering (guid_map.h),
+// the skill by the engine's id, and carries the state of both dice. Nothing in it is a
+// pointer or a place in the initiative order: that is sorted anew every round.
+//
+// Owns: decisions received and not played yet. Read by battle_probe.cpp and
+// player_monster.cpp. Tests: tools/qt.py fight, foreign_move, lag1000.
 //
 // The decision is assembled in two steps because the engine makes it in two
 // steps: the monster brain picks a skill first, then the selector picks a
@@ -65,6 +62,8 @@ bool TakeRemoteSkill(uint32_t actor_guid, int32_t* skill_id);
 // captures its state immediately before executing, so the receiver has to
 // restore it at exactly the same point.
 // rules_state, when given, receives the sender's Rules stream state too (0 = none).
+// The decision taken last did not end its turn (a refused move): the turn waits for another.
+void ForgetTakenDecision();
 int32_t TakeRngCorrection(int32_t* rules_state = nullptr);
 
 // Is a decision for this actor in hand that this turn can use (expected_seq 0 =

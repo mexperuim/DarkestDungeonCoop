@@ -20,7 +20,7 @@ ROLES, do, log, wait, expect = t.ROLES, t.do, t.log, t.wait, t.expect
 
 def start(setup="altar", corridor="coNO", what="altar_of_light", flags="", host=""):
     r = t.subprocess.run([t.PY, os.path.join(t.HERE, "coop.py"), "session", "--three", "--teams", "HHH", "--no-shot",
-                          ] + (["--setup", setup] if setup else []) + ["--host-flags", "hero_ai=2,test_item_outside=none" + (host or ",test_keep_curio=0"), "--guest-flags", "hero_ai=2" + (flags or ",test_lag_ms=0,test_bad_asks=0")],
+                          ] + (["--setup", setup] if setup else []) + ["--host-flags", "hero_ai=2,test_item_outside=none" + (host or ",test_keep_curio=0,test_effect="), "--guest-flags", "hero_ai=2" + (flags or ",test_lag_ms=0,test_bad_asks=0")],
                          capture_output=True, text=True)
     if "session ready" not in r.stdout:
         raise SystemExit("no session:\n" + r.stdout[-400:])
@@ -37,20 +37,11 @@ def start(setup="altar", corridor="coNO", what="altar_of_light", flags="", host=
 
 HAND, LEAVE, WATER = "824 310", "975 310", "733 545"
 PAINEL, ESPEC, THING = "371 330", "250 330", "700 290"
+CRATE = ("675 410", "730 410", "785 410")       # the party stops a little nearer or farther
 GOT = r'effect sync: host.s hero guid=(\d+) got "([^"]+)"'
 
 
-def pack(role):
-    """How many of each item the party has, from this game's own raid save."""
-    d = t.save_dir(role)
-    tree = t.dsave.load(os.path.join(d, "persist.raid.json"))
-    out = {}
-    for inv in t.dsave.find(tree, "inventory"):
-        for items in t.dsave.find(inv, "items"):
-            for it in items.get("children") or []:
-                f = {c["name"]: t.dsave.value(c) for c in it["children"] if not c.get("children")}
-                out[f.get("id")] = out.get(f.get("id"), 0) + (f.get("amount") or 0)
-    return out
+pack = t.pack
 
 
 def same_after(what):
@@ -153,7 +144,7 @@ def loot(what="secret_stash", setup="stash", clicks=None):
 
 def crate():
     """No window: the click on it is the choice."""
-    loot("crate", "crate", (PAINEL, "675 405"))
+    loot("crate", "crate", (PAINEL,) + CRATE)
 
 
 def hostopen():
@@ -205,6 +196,101 @@ def badasks():
     expect(wait("host", r"prop: Player 2: Painel uses", 8), "an honest request afterwards still works")
 
 
+def trapboth():
+    """The host and a guest click the same trap at the same moment."""
+    start("trap", what=TRAP)
+    x = [t.threading.Thread(target=t.click, args=(who, "870 422")) for who in ("host", "guest")]
+    [k.start() for k in x]
+    [k.join() for k in x]
+    time.sleep(6)
+    n = len(re.findall(r"effect sync: host's hero guid=\d+ got \"(?:Heal Stress TrapD|Lurker)", log("host")))
+    expect(n == 1, "the trap acts once (%d)" % n)
+    print("        the guest: " + (re.findall(r"prop: the host did.*", log("guest")) or ["had no need to ask"])[-1])
+    same()
+
+
+def same(what="on every game"):
+    for r in ROLES:
+        do(r, "save", "sleep 1200")
+    h, p = {r: t.heroes(r) for r in ROLES}, {r: pack(r) for r in ROLES}
+    expect(all(h[r] == h["host"] for r in ROLES) and len(h["host"]) == 4, "health, stress and buffs the same " + what)
+    expect(all(p[r] == p["host"] for r in ROLES), "the pack the same " + what + ": %s" % p["host"])
+    if not all(h[r] == h["host"] for r in ROLES):
+        print("       ", h)
+    return h["host"], p["host"]
+
+
+def lootopen():
+    """The host's loot window is open. A guest's item waits; nothing is lost."""
+    start("crate", what="crate", host=",test_take_loot=0,test_keep_curio=1")
+    t.click("guest", PAINEL, *CRATE)
+    expect(wait("host", r"prop: Player 2: Painel uses", 6), "Player 2's Painel opens the crate")
+    time.sleep(4)
+    t.subprocess.call([t.PY, os.path.join(t.HERE, "coop.py"), "shot", "host"], stdout=t.subprocess.DEVNULL)
+    do("guest2", "grclick " + WATER, "sleep 1500")
+    print("        Player 3 asked: %s" % ("asked the host to use holy_water" in log("guest2")))
+    expect("asked to use holy_water" not in log("host"), "the item waits while the loot is open")
+    do("host", "key space", "sleep 1500")
+    expect(wait("host", r"asked to use holy_water on their hero guid=8 -- used", 8), "loot taken: Player 3's item is used")
+    time.sleep(2)
+    same()
+
+
+def trinket():
+    """The host takes a trinket off Reynauld in the dungeon and puts it back on."""
+    start()
+    before = pack("host")
+    do("host", "keydown a", "sleep 900", "keyup a", "sleep 700", "click 1103 672", "sleep 900", "drag 510 652 950 545", "sleep 2500")
+    _, p = same("with the trinket off")
+    expect(sum(p.values()) == sum(before.values()) + 1, "the trinket is in the pack")
+    do("host", "drag 950 545 510 652", "sleep 2500")
+    _, p = same("with the trinket on again")
+    expect(sum(p.values()) == sum(before.values()), "and out of it")
+
+
+def shovel():
+    """The Shipwreck in the first corridor to the west (coOP) costs one shovel, once, and every
+    party comes to stand at the same place behind it."""
+    x = t.subprocess.run([t.PY, os.path.join(t.HERE, "coop.py"), "session", "--three", "--teams", "HHH", "--no-shot",
+                          "--host-flags", "hero_ai=2,test_walk_speed=600", "--guest-flags", "hero_ai=2,test_walk_speed=600,test_lag_ms=0"],
+                         capture_output=True, text=True)
+    if "session ready" not in x.stdout:
+        raise SystemExit("no session")
+    do("host", "keydown d", "sleep 3000", "keyup d", "sleep 1000", "travel coOP", "sleep 1500",
+       "keydown d", "sleep 4000", "keyup d", "obstacle", "sleep 3500")
+    expect("obstacle -- pressed" in log("host"), "the host digs through the Shipwreck")
+    do("host", "keydown d", "sleep 900", "keyup d", "sleep 1500")
+    _, p = same("behind the wreck")
+    expect(p.get("shovel") == 1, "one shovel used: %s left" % p.get("shovel"))
+
+
+def mind(role):
+    """Every hero's affliction or virtue, from this game's own save."""
+    tree, out = t.dsave.load(os.path.join(t.save_dir(role), "persist.roster.json")), {}
+    for rd in t.dsave.find(tree, "raw_data"):
+        h = t.dsave.nested(rd)
+        name = t.dsave.value(t.dsave.find(h, "name")[0]) if t.dsave.find(h, "name") else ""
+        if name in t.HERO:
+            out[name] = tuple(str(t.dsave.value(f[0])).replace("0100000000", "-") for f in
+                              (t.dsave.find(h, "affliction_type_id"), t.dsave.find(h, "virtue_type_id")) if f)
+    return out
+
+
+def afflict():
+    """Stress outside a fight takes a hero over 100: the host rolls what he becomes."""
+    start("stress95", what="discarded_pack", host=",test_keep_curio=0,test_effect=Stress 2")
+    expect(wait("host", r'TEST -- gave hero guid=1 "Stress 2"', 5), "Reynauld (99 stress) gets stress on the first step")
+    for wait_s in (0, 12, 15):
+        time.sleep(wait_s)
+        for r in ROLES:
+            do(r, "save", "sleep 1200")
+        print("        " + " | ".join("%s %s" % (r, mind(r).get("Reynauld")) for r in ROLES), flush=True)
+    m = {r: mind(r) for r in ROLES}
+    expect(any(v != "-" for v in m["host"].get("Reynauld", ())), "he became %s on the host" % (m["host"].get("Reynauld"),))
+    expect(all(m[r] == m["host"] for r in ROLES), "the same affliction or virtue on every game")
+    same("after the break")
+
+
 TRAP = "lurker"
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "hand"
@@ -212,7 +298,7 @@ if __name__ == "__main__":
         start(*{"trap": ("trap", "coNO", TRAP), "stash": ("stash", "coNO", "secret_stash"), "crate": ("crate", "coNO", "crate")}.get(sys.argv[-1], ()))
         sys.exit(0)
     try:
-        {"hostopen": hostopen, "mixed": mixed, "badasks": badasks, "loot": loot, "crate": crate, "pack": pack_item, "hand": hand, "item": item, "both": both, "gone": gone, "disarm": disarm}[which]()
+        {"shovel": shovel, "trapboth": trapboth, "lootopen": lootopen, "trinket": trinket, "afflict": afflict, "hostopen": hostopen, "mixed": mixed, "badasks": badasks, "loot": loot, "crate": crate, "pack": pack_item, "hand": hand, "item": item, "both": both, "gone": gone, "disarm": disarm}[which]()
         for role in ROLES:
             for pat in ("ACCESS_VIOLATION", "DESYNC @", "raised an exception", "STALL:"):
                 if pat in log(role):

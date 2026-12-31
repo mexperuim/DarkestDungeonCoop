@@ -1,4 +1,4 @@
-// effect_sync.cpp -- curio and trap effects follow the host (2026-09-23).
+// effect_sync.cpp -- curio and trap effects follow the host.
 //
 // THE GAP. The guest never processes its own steps (tile_fight.cpp refuses them:
 // traps, curios, hunger and fights come from the host) and never interacts with
@@ -33,6 +33,7 @@
 // follow from the replayed actions.
 
 #include "effect_sync.h"
+#include "mem.h"
 #include "ini_gate.h"
 
 #include <windows.h>
@@ -49,12 +50,10 @@
 #include "resolve.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
-constexpr ptrdiff_t kQueueEffect       = 0x60B400;  // Raid::QueueEffect
-constexpr ptrdiff_t kProcessEffects    = 0x60BD40;  // Raid::ProcessEffectQueue
-constexpr ptrdiff_t kCurioEffectApply  = 0x4B2CC0;  // CurioInteractionEffectResult::Apply
-// TRAPS (2026-10-24). A trap stepped on opens the event overlay; the outcome runs
+// TRAPS. A trap stepped on opens the event overlay; the outcome runs
 // later, from the overlay's closures, outside the host's step -- so its effects
 // were never forwarded: "Lurker Trap Debuff 1" (-SPD) sat on the host's Espec
 // only, the next fight's initiative parted (rooM, 3 players) and a reload was
@@ -64,23 +63,13 @@ constexpr ptrdiff_t kCurioEffectApply  = 0x4B2CC0;  // CurioInteractionEffectRes
 //   0x714B80  the trap is disarmed: its reward effects (+0x618..0x620)
 // Torch and HP follow the host by value already; the effects are bracketed here
 // like a curio's.
-constexpr ptrdiff_t kTrapTriggered     = 0x70ECC0;
-constexpr ptrdiff_t kTrapDisarmed      = 0x714B80;
 const unsigned char kTrapTriggeredPrologue[] = {0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x56, 0x41,
                                                 0x57, 0x48, 0x8D, 0x6C, 0x24, 0xD1};
 const unsigned char kTrapDisarmedPrologue[]  = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74,
                                                 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20};
-constexpr ptrdiff_t kFindEffect        = 0x4F3E50;  // Effect* (?, const char* name)
-constexpr ptrdiff_t kRngDraw           = 0x28FCD0;  // int draw(RngStream*), as the curio uses it
-constexpr ptrdiff_t kRngStream         = 0x2ADD250; // the stream the curio draws its seed from
-constexpr ptrdiff_t kRaid_PartyBegin   = 0x08;
-constexpr ptrdiff_t kRaid_PartyEnd     = 0x10;
 // ProcessEffectQueue rolls from Raid+0x4B88 when Raid+0x4B20 != 0, else from the
 // global Rules stream (0x2ADD250). An RngStream's state is the int at +0x08.
-constexpr ptrdiff_t kRaid_StreamSelect = 0x4B20;
-constexpr ptrdiff_t kRaid_Stream       = 0x4B88;
-constexpr ptrdiff_t kStream_State      = 0x08;
-// THE PER-STEP DOT TICK (2026-09-24). HandleStepOnNewTile loops over the party
+// THE PER-STEP DOT TICK. HandleStepOnNewTile loops over the party
 // (Raid+0x08..0x10) calling 0x60A350(raid, hero, flag, &0x2AB6AE0) -- which rolls
 // from the same Raid stream and reaches the bleed/poison tick display (0x778650,
 // "/general/status/bleed_dot"). It spends the DOT's DURATION. The guest refuses its
@@ -88,8 +77,6 @@ constexpr ptrdiff_t kStream_State      = 0x08;
 // round in the next fight: the fight ended 2 HP apart (HP itself is synced by
 // value; duration is not). Forwarded like effects: only calls inside the host's
 // step, with the stream state, replayed through the same function.
-constexpr ptrdiff_t kDotTick           = 0x60A350;
-constexpr ptrdiff_t kDotTickGlobal     = 0x2AB6AE0;  // its fourth argument at the step call
 
 using QueueFn = void (*)(uintptr_t raid, uintptr_t target, uintptr_t source, uintptr_t effect,
                          int32_t seed, uint8_t flag, uint32_t p7, uint32_t p8, uint32_t p9);
@@ -120,7 +107,7 @@ bool g_process_ready = false;   // guest: the host has processed; apply with its
 EffectProcessMsg g_process = {};
 DWORD g_pending_since = 0;
 
-// EVERYTHING FROM THE HOST, IN THE ORDER IT CAME (2026-10-22). The effects, the
+// EVERYTHING FROM THE HOST, IN THE ORDER IT CAME. The effects, the
 // roll they were processed with and the DOT ticks used to be kept apart: effects in
 // a list, the roll in ONE slot, ticks in another list. Two host steps arriving
 // before this game's next frame -- easy over a slow connection -- applied every
@@ -151,29 +138,20 @@ void PopEvents(int n) {
     g_event_count -= n;
 }
 
-bool Read(uintptr_t at, void* out, size_t n) {
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 uintptr_t Raid() {
     uintptr_t r = 0;
-    Read(g_base + off::kGlobal_Raid, &r, sizeof(r));
+    SafeCopy(g_base + off::kGlobal_Raid, &r, sizeof(r));
     return r;
 }
 
 uintptr_t HeroByGuid(unsigned guid) {
     const uintptr_t raid = Raid();
     uintptr_t b = 0, e = 0;
-    if (!raid || !guid || !Read(raid + kRaid_PartyBegin, &b, 8) ||
-        !Read(raid + kRaid_PartyEnd, &e, 8) || !b || e < b) return 0;
+    if (!raid || !guid || !SafeCopy(raid + kRaid_PartyBegin, &b, 8) ||
+        !SafeCopy(raid + kRaid_PartyEnd, &e, 8) || !b || e < b) return 0;
     for (uintptr_t p = b; p < e; p += 8) {
         uintptr_t a = 0;
-        if (Read(p, &a, 8) && a && ActorGuid(a) == guid) return a;
+        if (SafeCopy(p, &a, 8) && a && ActorGuid(a) == guid) return a;
     }
     return 0;
 }
@@ -181,7 +159,7 @@ uintptr_t HeroByGuid(unsigned guid) {
 // Effect+0 is the effect's name. Accept it only as a short printable string.
 bool EffectName(uintptr_t effect, char* out, size_t cap) {
     char tmp[64] = {};
-    if (!effect || !Read(effect, tmp, sizeof(tmp) - 1)) return false;
+    if (!effect || !SafeCopy(effect, tmp, sizeof(tmp) - 1)) return false;
     size_t n = 0;
     while (n < sizeof(tmp) - 1 && tmp[n]) {
         if (tmp[n] < 0x20 || tmp[n] > 0x7E) return false;
@@ -219,7 +197,7 @@ void QueueDetour(uintptr_t raid, uintptr_t target, uintptr_t source, uintptr_t e
 // The stream ProcessEffectQueue is about to roll from, chosen by its own rule.
 uintptr_t ProcessStream(uintptr_t raid, bool* raid_stream) {
     int32_t select = 0;
-    Read(raid + kRaid_StreamSelect, &select, sizeof(select));
+    SafeCopy(raid + kRaid_StreamSelect, &select, sizeof(select));
     if (raid_stream) *raid_stream = select != 0;
     return select != 0 ? raid + kRaid_Stream : g_base + kRngStream;
 }
@@ -234,7 +212,7 @@ void ProcessDetour(uintptr_t raid) {
         EffectProcessMsg m{};
         bool rs = false;
         const uintptr_t stream = ProcessStream(raid, &rs);
-        Read(stream + kStream_State, &m.stream_state, sizeof(m.stream_state));
+        SafeCopy(stream + kStream_State, &m.stream_state, sizeof(m.stream_state));
         m.used_raid_stream = rs ? 1 : 0;
         SendEffectProcess(m);
         g_forwarded = 0;
@@ -248,7 +226,7 @@ void DotTickDetour(uintptr_t raid, uintptr_t hero, uintptr_t flag, uintptr_t glo
         DotTickMsg m{};
         m.hero = ActorGuid(hero);
         m.flag = static_cast<uint8_t>(flag & 0xFF);
-        Read(ProcessStream(raid, nullptr) + kStream_State, &m.stream_state, sizeof(m.stream_state));
+        SafeCopy(ProcessStream(raid, nullptr) + kStream_State, &m.stream_state, sizeof(m.stream_state));
         SendDotTick(m);
     }
     g_dot_orig(raid, hero, flag, global);
@@ -410,7 +388,7 @@ void TestEffectOnce() {
     state = 2;
     const uintptr_t raid = Raid();
     uintptr_t b = 0, hero = 0;
-    if (!raid || !Read(raid + kRaid_PartyBegin, &b, 8) || !b || !Read(b, &hero, 8) || !hero) {
+    if (!raid || !SafeCopy(raid + kRaid_PartyBegin, &b, 8) || !b || !SafeCopy(b, &hero, 8) || !hero) {
         Logf("effect sync: TEST -- no party hero to use");
         return;
     }

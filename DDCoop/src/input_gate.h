@@ -2,10 +2,10 @@
 
 namespace ddc {
 
-// Give the guest its input back for a minute (F10, or the panel button), for
-// the game's own screens that the follower hold would otherwise swallow -- the
-// quest-complete prompt being the one that stopped a session. It resumes by
-// itself, so a forgotten release cannot quietly turn the guest loose.
+// F10, or the panel button. While waiting for a player who is loading: stop waiting.
+// Otherwise it switches the guest's input on or off, for one of the game's own screens the
+// follower hold would swallow. It ends by itself when the game moves on, so a forgotten
+// release cannot quietly turn the guest loose.
 void ReleaseGuestInput();
 
 // Is the guest being held at the MAIN MENU while the join drives it there?
@@ -15,25 +15,20 @@ bool GuestLoadHolding();
 int GuestLoadHoldSeconds();
 bool GuestInputReleased();
 
-// Stops a player acting for actors they do not own.
+// Decides which of this player's clicks and keys reach the game.
 //
-// This is the piece that makes the mod a game rather than two synchronised
-// simulations: without it, either player can click any turn, and "one player
-// controls half the squad" is a description of the log rather than of the
-// rules.
+// It filters SDL_PollEvent, the single funnel every mouse click, keypress and controller
+// press passes through. IAT-patched from DllMain: no trampolines under the loader lock.
 //
-// It filters SDL_PollEvent, which is the single funnel every mouse click,
-// keypress and controller press passes through. IAT-patched from DllMain for
-// the same reason the single-instance bypass is: no trampolines under the
-// loader lock.
-//
-// DELIBERATELY NARROW. Input is dropped only while the engine is in
-// bs_turn_select_skill or bs_turn_select_targets AND the acting actor belongs
-// to the other player. Everywhere else -- menus, town, inventory, a resolved
-// battle, an unowned or unknown actor -- every event passes untouched. Taking
-// input away from a live game is the most user-hostile thing this mod does, so
-// the failure mode is chosen to be "a stray click gets through", never "the
-// player cannot use their own game".
+// Input is dropped only
+//   - on every machine, while another player is loading (sync_barrier.h);
+//   - on every machine, during a turn that belongs to another player;
+//   - on a guest, while the join is loading the campaign;
+//   - on a guest, in the Hamlet and in the dungeon outside fights, where the host leads.
+//     What a guest may do there goes through as a request to the host: its heroes' camping
+//     skills (camp_ask.h), traps and curios (prop_ask.h), items (item_sync.h).
+// Escape, the F-keys and the game menu always work. In doubt a click gets through: taking
+// input away from a live game is the most user-hostile thing this mod does.
 void InstallInputGate();
 
 // Events swallowed so far, and whether the gate is holding right now.

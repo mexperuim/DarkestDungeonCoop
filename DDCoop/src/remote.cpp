@@ -3,7 +3,7 @@
 // Testing this mod has always needed a person: two windows, a campaign to load,
 // a dungeon to walk into, a fight to reach, and then a description of what the
 // screen looked like. Every UI change cost a round trip. With screenshot.cpp for
-// the looking and this for the doing, the whole loop can run unattended.
+// the looking and this for the doing, the whole loop can run by itself.
 //
 // HOW THE INPUT GETS IN, and why it is not the obvious way.
 //
@@ -29,6 +29,7 @@
 // one frame is not something any UI is written to survive.
 
 #include "remote.h"
+#include "mem.h"
 #include "dd_offsets.h"
 
 #include <windows.h>
@@ -43,6 +44,7 @@
 #include "net.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // SDL event types and the field offsets we fill. Same values input_gate.cpp
@@ -195,8 +197,8 @@ void Enqueue(const std::string& line) {
         }
         g_queue.push_back({Step::Up, c, d});
     } else if (v == "mclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
-        // A host click its own game IGNORES but the Hamlet mirror still sends
-        // (2026-12-29): what a click on a dialog that is still opening looks like.
+        // A host click its own game IGNORES but the Hamlet mirror still sends:
+        // what a click on a dialog that is still opening looks like.
         g_queue.push_back({Step::Move, a, b});   // the hover both games need; harmless here
         g_queue.push_back({Step::Sleep, 300});
         Step d{Step::Down, a, b}; d.mirror_only = true; g_queue.push_back(d);
@@ -208,10 +210,10 @@ void Enqueue(const std::string& line) {
     } else if (v == "save") {
         // The engine's own save, now: tests compare the games' files.
         Step m{Step::Mark, 0, 0};
-        m.fn = [](int) { reinterpret_cast<void (*)()>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + 0x60D610)(); };
+        m.fn = [](int) { reinterpret_cast<void (*)()>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + kSaveGame)(); };
         g_queue.push_back(m);
     } else if (v == "gclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
-        // A click the co-op input gate judges as a player's (2026-12-29): tests
+        // A click the co-op input gate judges as a player's: tests
         // of "why was my click ignored". Every other scripted input skips the gate.
         g_queue.push_back({Step::Move, a, b});
         Step d{Step::Down, a, b}; d.gated = true; g_queue.push_back(d);
@@ -305,9 +307,9 @@ unsigned SdlTicks() {
     return fn ? fn() : GetTickCount();
 }
 
-// THE GAME'S WINDOW, ASKED OF SDL when no real event has told us (2026-09-23).
+// THE GAME'S WINDOW, ASKED OF SDL when no real event has told us.
 //
-// An unattended game that never gets focus, a mouse or a window event never
+// An automated game that never gets focus, a mouse or a window event never
 // learns its window id, and its scripted events went out as window 0. The game
 // itself does not look at the id, so walking and map clicks still worked -- but
 // ImGui's SDL backend drops events for a window it does not own, so the guest's
@@ -459,34 +461,15 @@ void ReadRequest() {
     Logf("remote input: batch %lu, %d commands (window id %u)", g_batches, lines, g_window_id);
 }
 
-// THE ROUTE DRIVER: "travel" and "door" go through the engine's own calls, not
-// the screen (2026-09-24).
+// THE ROUTE DRIVER: "travel" and "door" go through the engine's own calls, not the screen, where a
+// map click depends on the open tab, the hover and a few pixels.
 //
-// The map click was the flakiest step in every unattended walk: the right-hand
-// panel opened on the inventory tab, the hover had not caught up, the click
-// landed a few pixels off. None of that is the mod's to test. So "travel" does
-// what the gamepad does for a direction (0x42CF50 -> 0x42C3F0(area, slot)),
-// behind the same "may the party travel now" gate 0x42C290 the map click and
-// the stick both check, and "door" does what W does at a corridor's end
-// (0x7657A0: prop = 0x76E160(); 0x7747C0(RaidDisplay, prop, 0, 1)). Both run
-// here, on the game thread, from the SDL_PollEvent hook. Addresses and their
-// meaning: research\route_driver_findings.md.
+// "travel" does what the gamepad does for a direction, behind the same "may the party travel now"
+// gate the map click and the stick both check, and "door" does what W does at a corridor's end.
+// Both run here, on the game thread, from the SDL_PollEvent hook.
 //
-// A route step HOLDS THE QUEUE until the party has arrived somewhere else and
-// the display is back to exploring, so the next "keydown d" walks the new area
-// instead of the fade.
-constexpr ptrdiff_t kRaidGlobalRva        = 0x118E2C8;
-constexpr ptrdiff_t kRaidDisplayGlobalRva = 0x118E570;
-constexpr ptrdiff_t kRaidCurrentArea      = 0x55D0;
-constexpr ptrdiff_t kAreaName             = 0x18;    // 4cc
-constexpr ptrdiff_t kAreaType             = 0x1C;    // 0 room, 1 corridor
-constexpr ptrdiff_t kAreaDoorSlots        = 0x28;    // 8 x 16 bytes, +0 target 4cc
-constexpr ptrdiff_t kRdState              = 0x40B0;  // 2 = exploring
-constexpr ptrdiff_t kPropKind             = 0x0C;
-constexpr ptrdiff_t kFnTravelGate         = 0x42C290;
-constexpr ptrdiff_t kFnTravelSlot         = 0x42C3F0;
-constexpr ptrdiff_t kFnInteractableProp   = 0x76E160;
-constexpr ptrdiff_t kFnInteractWithProp   = 0x7747C0;
+// A route step HOLDS THE QUEUE until the party has arrived somewhere else and the display is back
+// to exploring, so the next "keydown d" walks the new area instead of the fade.
 constexpr int kNoDoor = 0x656E6F6E;   // 'none'
 constexpr int kStateExploring = 2;
 constexpr DWORD kRouteStartLimitMs = 15000;
@@ -503,10 +486,6 @@ struct RouteState {
 
 uintptr_t GameBase() { return reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr)); }
 
-bool ReadPtr(uintptr_t addr, uintptr_t* out) {
-    __try { *out = *reinterpret_cast<uintptr_t*>(addr); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
-}
 bool ReadInt(uintptr_t addr, int* out) {
     __try { *out = *reinterpret_cast<int*>(addr); return true; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -534,7 +513,7 @@ bool CallInteract(uintptr_t rd, uintptr_t prop) {
 
 void Name4(uintptr_t area, char out[5]) {
     int v = 0;
-    if (!area || !ReadInt(area + kAreaName, &v)) v = 0x3F3F3F3F;   // "????"
+    if (!area || !ReadInt(area + kArea_Name, &v)) v = 0x3F3F3F3F;   // "????"
     memcpy(out, &v, 4);
     out[4] = '\0';
 }
@@ -547,9 +526,9 @@ int RouteStep(const Step& s) {
 
     uintptr_t raid = 0, rd = 0, cur = 0;
     int state = -1;
-    const bool live = ReadPtr(GameBase() + kRaidGlobalRva, &raid) && raid &&
-                      ReadPtr(GameBase() + kRaidDisplayGlobalRva, &rd) && rd &&
-                      ReadPtr(raid + kRaidCurrentArea, &cur) && ReadInt(rd + kRdState, &state);
+    const bool live = SafeRead(GameBase() + kRaidGlobalRva, &raid) && raid &&
+                      SafeRead(GameBase() + kRaidDisplayGlobalRva, &rd) && rd &&
+                      SafeRead(raid + kRaid_Area, &cur) && ReadInt(rd + kDisplay_State, &state);
 
     if (g_route.issued) {
         // Arrived = a new area and the display back to exploring -- or a new area
@@ -587,7 +566,7 @@ int RouteStep(const Step& s) {
 
     if (s.kind == Step::Travel) {
         int type = -1;
-        if (!ReadInt(cur + kAreaType, &type)) return 0;
+        if (!ReadInt(cur + kArea_Kind, &type)) return 0;
         char here[5];
         Name4(cur, here);
         if (type != 0) {
@@ -599,7 +578,7 @@ int RouteStep(const Step& s) {
             return 0;
         }
         int names[8] = {};
-        for (int i = 0; i < 8; ++i) ReadInt(cur + kAreaDoorSlots + i * 0x10, &names[i]);
+        for (int i = 0; i < 8; ++i) ReadInt(cur + kArea_DoorSlots + i * 0x10, &names[i]);
         int slot = -1;
         if (s.b == 1) {
             for (int i = 0; i < 8; ++i) if (names[i] == s.a) { slot = i; break; }
@@ -644,7 +623,7 @@ int RouteStep(const Step& s) {
             return -1;
         }
         int kind = -1;
-        if (!prop || !ReadInt(prop + kPropKind, &kind) || kind > 1) {
+        if (!prop || !ReadInt(prop + kProp_Kind, &kind) || kind > 1) {
             if (!g_route.said_waiting) {
                 g_route.said_waiting = true;
                 Logf("route: door waits -- nothing the W key could use is in reach yet");
@@ -670,7 +649,6 @@ int RouteStep(const Step& s) {
 // confirm handler 0x74CE00 (decomp addr_0x1407444C0: the "/general/map/
 // exit_dungeon" sound, then 0x612BF0, the raid's own exit). Out of fights only,
 // with the party exploring. Test harness only (remote input is a [diag] switch).
-constexpr ptrdiff_t kFnLeaveDungeon = 0x74CE00;
 
 int LeaveStep() {
     static const unsigned char kPrologue[] = {0x48, 0x83, 0xEC, 0x68, 0x48, 0x8D, 0x44, 0x24,
@@ -679,9 +657,9 @@ int LeaveStep() {
     if (!g_route.first_try) g_route.first_try = now;
     uintptr_t raid = 0, rd = 0;
     int state = -1;
-    const bool live = ReadPtr(GameBase() + kRaidGlobalRva, &raid) && raid &&
-                      ReadPtr(GameBase() + kRaidDisplayGlobalRva, &rd) && rd &&
-                      ReadInt(rd + kRdState, &state);
+    const bool live = SafeRead(GameBase() + kRaidGlobalRva, &raid) && raid &&
+                      SafeRead(GameBase() + kRaidDisplayGlobalRva, &rd) && rd &&
+                      ReadInt(rd + kDisplay_State, &state);
     if (!live || state != kStateExploring) {
         if (now - g_route.first_try > kRouteStartLimitMs) {
             Logf("route: leave -- the party was not exploring for %lu s (display state %d) "
@@ -692,7 +670,9 @@ int LeaveStep() {
         return 0;
     }
     const uintptr_t fn = GameBase() + kFnLeaveDungeon;
-    if (memcmp(reinterpret_cast<void*>(fn), kPrologue, sizeof(kPrologue)) != 0) {
+    // Or a jump: on a guest the mod itself decides there (guest_ui.cpp LeaveDetour).
+    if (*reinterpret_cast<unsigned char*>(fn) != 0xE9 &&
+        memcmp(reinterpret_cast<void*>(fn), kPrologue, sizeof(kPrologue)) != 0) {
         Logf("route: leave -- the game's leave-the-dungeon code is not where this build has it");
         return -1;
     }
@@ -734,7 +714,7 @@ int NextStep() {
 }
 
 // "obstacle": the item button of an obstacle dialog (the Shipwreck's shovel),
-// pressed through the engine's own handler (2026-09-24).
+// pressed through the engine's own handler.
 //
 // The dialog is immediate-mode: Overlay_Event::ShowObstacle 0x70F3C0 rebuilds,
 // every frame, a std::function holding its "use the item" closure (RTTI:
@@ -746,8 +726,6 @@ int NextStep() {
 // check the item is in the inventory, take one, apply the obstacle's result,
 // close the dialog (lambda_3 body 0x70FF50). Research:
 // research\decomp\addr_0x140702F50.txt.
-constexpr ptrdiff_t kFnItemSlotRender   = 0x7E8050;
-constexpr ptrdiff_t kVtObstacleUseItem  = 0xEC8460;
 constexpr unsigned char kItemSlotPrologue[] = {0x48, 0x8B, 0xC4, 0x4C, 0x89, 0x48, 0x20};
 
 using ItemSlotRenderFn = char* (*)(char*, long long*, void*, long long*, long long*, char,
@@ -760,7 +738,7 @@ bool CallStoredFunction(uintptr_t impl) {
     using DoCall = void (*)(uintptr_t);
     __try {
         const uintptr_t vt = *reinterpret_cast<uintptr_t*>(impl);
-        reinterpret_cast<DoCall>(*reinterpret_cast<uintptr_t*>(vt + 0x10))(impl);   // _Do_call
+        reinterpret_cast<DoCall>(*reinterpret_cast<uintptr_t*>(vt + kFuncVt_Call))(impl);   // _Do_call
         return true;
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -772,8 +750,6 @@ bool CallStoredFunction(uintptr_t impl) {
 // closures are RTTI ShowHunger <lambda_1> / <lambda_2>, _Func_impl vtables
 // 0xEC8890 / 0xEC8498 (researchtable_index.csv, build 6AE4C882). Whichever
 // reaches an item slot is pressed through its own handler, <lambda_1> first.
-constexpr ptrdiff_t kVtHungerButton1 = 0xEC8890;
-constexpr ptrdiff_t kVtHungerButton2 = 0xEC8498;
 int g_hunger_only2_frames = 0;
 
 int HungerButton(long long* fn, uintptr_t* impl) {
@@ -846,8 +822,6 @@ void InstallObstacleHook() {
 // alone, as a player walking on would. Its closure holds just the overlay
 // (+8), so the same closure is built here and called once per showing.
 // (<lambda_2>, 0xEC8660, is "investigate"; research: tools/disasm.py on both.)
-constexpr ptrdiff_t kFnShowCurio = 0x7107C0;
-constexpr ptrdiff_t kVtCurioLeave = 0xEC8508;
 constexpr unsigned char kShowCurioPrologue[] = {0x48, 0x8B, 0xC4, 0x55, 0x53, 0x56, 0x57,
                                                 0x41, 0x54, 0x41, 0x55, 0x41, 0x56};
 using ShowCurioFn = void (*)(uintptr_t self, uintptr_t raid_display);
@@ -858,7 +832,7 @@ void ShowCurioDetour(uintptr_t self, uintptr_t raid_display) {
     g_show_curio_orig(self, raid_display);
     if (CurrentRole() != Role::Host || !self) return;
     int state = 0;
-    __try { state = *reinterpret_cast<volatile int*>(self + 0xD88); }
+    __try { state = *reinterpret_cast<volatile int*>(self + kEvent_State); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     if (state != 2) { g_curio_left = 0; return; }
     static int keep = -1;                 // [diag] test_keep_curio=1: a test answers it by clicks
@@ -953,7 +927,7 @@ void RemoteInjectMirror(int kind, int a, int b) {
     // when the button goes down over one it has highlighted, and the highlight
     // follows the mouse a frame or more behind: a press that arrived 50 ms after
     // the mouse jumped onto the Blacksmith was a hover on one machine and a click
-    // on the other (2026-10-23). So a press somewhere new rests on its spot first.
+    // on the other. So a press somewhere new rests on its spot first.
     // And no motion between press and release where there was none -- a move
     // while the button is held is how a drag begins.
     const bool press = kind == kMirrorLeftDown || kind == kMirrorRightDown;
@@ -1038,7 +1012,7 @@ void RemoteNoteEvent(const void* sdl_event) {
     // SDL_WINDOWEVENT counts too, and it matters that it does: with nobody at
     // the keyboard there are no real mouse or key events to learn from, and a
     // window event (focus, move, expose) is the only one that ever arrives in an
-    // unattended session.
+    // automated session.
     constexpr unsigned kSdlWindowEvent = 0x200;
     if (type != kSdlMouseMotion && type != kSdlMouseButtonDown && type != kSdlKeyDown &&
         type != kSdlKeyUp && type != kSdlWindowEvent) {

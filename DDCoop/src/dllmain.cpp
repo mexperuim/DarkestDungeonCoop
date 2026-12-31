@@ -139,8 +139,7 @@ DWORD WINAPI InitThread(LPVOID) {
     Sleep(delay > 0 ? static_cast<DWORD>(delay) : 0);
 
     ddc::LogOpen("dbghelp proxy");
-    // The log window opens with the game for everyone (user, 2026-10-23, as Menace
-    // co-op does): players and the developer see the same lines live. [log]
+    // The log window opens with the game for everyone: players and the developer see the same lines live. [log]
     // window=0 turns it off; [diag] console=1 is the old developer switch.
     ddc::LogSetConsole(IniInt("log", "window", 1) != 0 || IniInt("diag", "console", 0) != 0);
     ddc::LogSetVerbose(IniInt("diag", "verbose", 0) != 0);
@@ -367,7 +366,6 @@ DWORD WINAPI InitThread(LPVOID) {
             ? RoleInt("DD_COOP_JOIN_MODE", "net", "join_mode", 1)
             : 0;
     ddc::InstallJoin(join_mode,
-                     IniInt("net", "join_settle_ms", 8000),
                      IniInt("net", "join_state", 24),
                      // No slot until the host's save arrives and the guest
                      // picks one; it never loads a slot it was merely told.
@@ -453,6 +451,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         // below still goes in, so the panel can say why.
         ddc::CheckGameBuild();
         if (ddc::GameBuildSupported()) {
+#ifdef DDCOOP_DEV
+            ddc::u8::TestDocumentsForTheGame();
+#endif
             ddc::BootstrapAutoHost();
             // Co-op saves in their own folder, switched on before the game can
             // read a single save -- the init thread below starts seconds later.

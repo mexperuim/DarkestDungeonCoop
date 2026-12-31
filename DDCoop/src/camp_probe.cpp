@@ -1,14 +1,8 @@
-// camp_probe.cpp -- does camping happen on both machines, or only one?
+// camp_probe.cpp -- the campfire on every game follows the host's. See camp_probe.h.
 //
-// Camping has never been played in co-op. It is not a small corner either: the
-// camp screen hands out buffs, heals, removes stress and consumes food, and all
-// of that lands on the party the battle snapshots are compared against. If the
-// guest never opens its camp, the two parties walk out of the campfire with
-// different numbers and the first fight afterwards desyncs.
-//
-// This does not sync camping. It reports whether the camp screen opens on each
-// side and when, which is the thing nobody can currently answer -- neither
-// camping nor retreat appears in any log we have, because nothing is hooked.
+// The camp screen hands out buffs, heals, removes stress and eats food, and all of that
+// lands on the party the battle snapshots compare: a camp on one game only sends different
+// parties into the next fight.
 //
 // ADDRESSES FROM RTTI, in this binary: each function declares a lambda whose
 // _Func_impl_no_alloc vtable names the enclosing function, and the code
@@ -17,12 +11,12 @@
 //     Overlay_Camp::Intro    0x707FF0   QEAAXAEAVRaidDisplay@@@Z -> void(RaidDisplay&)
 //     Overlay_Camp::Skills   0x70A1E0   same shape
 //
-// Both take (this, RaidDisplay&): two register arguments, so forwarding them is
-// exact. Camping::PerformCampingSkill (0x5C7420) is deliberately NOT hooked --
-// its signature carries several more arguments, which would put some on the
-// stack where a detour cannot forward them safely.
+// Both take (this, RaidDisplay&): two register arguments, so forwarding them is exact.
+// Camping::PerformCampingSkill has six; its detour declares all of them, so the compiler
+// forwards the two on the stack.
 
 #include "camp_probe.h"
+#include "dd_offsets.h"
 #include "camp_ask.h"
 
 #include <windows.h>
@@ -37,10 +31,8 @@
 #include "rng_probe.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
-
-constexpr ptrdiff_t kOverlayCampIntro  = 0x707FF0;
-constexpr ptrdiff_t kOverlayCampSkills = 0x70A1E0;
 
 using CampFn = void (*)(uintptr_t screen, uintptr_t display);
 
@@ -58,9 +50,6 @@ using CampFn = void (*)(uintptr_t screen, uintptr_t display);
 // host's phase at exactly the two player-driven steps, by doing what the engine's
 // own lambdas do -- phase, the overlay's +0x08 flag, the engine's save -- and
 // adopts the host's Rules dice where the camp rolls them.
-constexpr ptrdiff_t kGlobal_Raid     = 0x118E2C8;
-constexpr ptrdiff_t kRaid_CampPhase  = 0x5118;
-constexpr ptrdiff_t kSaveGame        = 0x60D610;   // FUN_1405FEB80, persist.*.json
 constexpr int kPhaseRolls = 2, kPhaseMeal = 3, kPhaseAfterMeal = 4;
 constexpr int kPhaseSkills = 6, kPhaseLeave = 7;
 
@@ -69,8 +58,6 @@ constexpr int kPhaseSkills = 6, kPhaseLeave = 7;
 // passed it: the check wants another room in state 3, and room states do not follow
 // the host (seen 23:46: host 1 of 12, guest 0 of 12). The guest's firewood is spent
 // by then either way, so only the camp start is missing.
-constexpr ptrdiff_t kGlobal_RaidDisplay = 0x118E570;
-constexpr ptrdiff_t kStartCamp          = 0x771F20;   // FUN_140763070(RaidDisplay*)
 DWORD g_host_open_at = 0;
 bool g_started_for_host = false;
 
@@ -78,8 +65,6 @@ bool g_started_for_host = false;
 // uint skill, uint target); the Skills overlay calls it as (Raid+0x5100, Raid+0x08,
 // Raid+0x5140, performer, Hero+0x13AC, target). Six arguments: the detour declares all
 // six, so the two stack arguments are forwarded by the compiler, not by hand.
-constexpr ptrdiff_t kPerformCampingSkill = 0x5C7420;
-constexpr ptrdiff_t kRaid_Camp = 0x5100, kRaid_Party = 0x08, kRaid_Loot = 0x5140;
 using PerformFn = void (*)(uintptr_t camp, uintptr_t party, uintptr_t loot,
                            uint32_t performer, int32_t skill, uint32_t target);
 PerformFn g_perform_original = nullptr;
@@ -111,9 +96,9 @@ bool AdvanceCamp(uintptr_t screen, int to_phase, bool clear_0x24) {
         const uintptr_t raid = *reinterpret_cast<uintptr_t*>(g_base + kGlobal_Raid);
         if (!raid || !screen) return false;
         *reinterpret_cast<int*>(raid + kRaid_CampPhase) = to_phase;
-        *reinterpret_cast<uint8_t*>(screen + 0x08) = 0;
+        *reinterpret_cast<uint8_t*>(screen + kCampScreen_Choosing) = 0;
         reinterpret_cast<void (*)()>(g_base + kSaveGame)();
-        if (clear_0x24) *reinterpret_cast<uint8_t*>(screen + 0x24) = 0;
+        if (clear_0x24) *reinterpret_cast<uint8_t*>(screen + kCampScreen_Leaving) = 0;
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -292,7 +277,7 @@ void PollCamp() {
         strcat_s(ini, "ddcoop.ini");
         certain = GetPrivateProfileIntA("diag", "test_ambush", 0, ini) == 1;
     }
-    float* chance = reinterpret_cast<float*>(g_base + 0x2ADD5EC);
+    float* chance = reinterpret_cast<float*>(g_base + kGlobal_AmbushChance);
     if (certain && g_base && ReadCampPhase() > 0 && *chance > 0.3f && *chance < 0.4f) {
         *chance = 1.0f;
         Logf("camp: TEST -- the night's ambush is certain");

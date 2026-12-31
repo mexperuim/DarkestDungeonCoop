@@ -21,6 +21,7 @@
 // instructions in this build's code before any of them is used.
 
 #include "append.h"
+#include "mem.h"
 #include "hero_ai.h"
 
 #include <windows.h>
@@ -39,24 +40,13 @@
 #include "sync_barrier.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
-constexpr ptrdiff_t kRva_AutoSelect   = 0x5AAE30;
-constexpr ptrdiff_t kRva_SkillUsable  = 0x5AE3F0;
-constexpr ptrdiff_t kRva_ValidTargets = 0x5AA8C0;
-constexpr ptrdiff_t kRva_FreeVector   = 0x233DE0;
 constexpr size_t    kAutoSelectSize   = 706;
 constexpr size_t    kSkillUsableSize  = 237;
 
-constexpr int kVtbl_CombatSkillCount = 0x58 / 8;
-constexpr int kVtbl_CombatSkill      = 0x60 / 8;
-
 // Skill fields read by the selector and the target builder.
-constexpr ptrdiff_t kSkill_IsMove      = 0x3AC;   // non-zero: the engine skips it
-constexpr ptrdiff_t kSkill_TargetsSide = 0x90;    // hero skill: 1 = aims at allies
-constexpr ptrdiff_t kSkill_NameOff     = 0x08;
-constexpr ptrdiff_t kSkill_CategoryOff = 0x50;
-constexpr ptrdiff_t kHero_Stress       = 0x12FC;
 
 using CountFn   = int (*)(uintptr_t actor, char kind);
 using GetFn     = uintptr_t (*)(uintptr_t actor, char kind, unsigned index, uint64_t level);
@@ -107,17 +97,6 @@ int RankOf(unsigned mask) {
 struct HpSeen { unsigned guid; float max; };
 HpSeen g_hp_seen[32] = {};
 
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 void CopyStr(uintptr_t at, char* out, size_t cap) {
     out[0] = 0;
     if (!at || IsBadReadPtr(reinterpret_cast<void*>(at), cap)) return;
@@ -162,7 +141,6 @@ float HpRatio(unsigned guid, float hp) {
 // A HERO'S REAL MAXIMUM, Actor+0x80 (float): the STATS dumps of 2026-10-23 read
 // 33 / 23 / 22 / 24 for Reynauld / Dismas / Painel / Espec, the "x / max" the
 // game shows. The highest HP seen (above) underrated a hero first seen hurt.
-constexpr ptrdiff_t kHero_MaxHp = 0x80;
 
 float HeroHpRatio(uintptr_t actor, unsigned guid, float hp) {
     float mx = 0.0f;
@@ -440,7 +418,7 @@ void HeroAiPollTurn(uintptr_t battle, uintptr_t actor) {
             w_polls = 0;
             return;
         }
-        // Not while another player loads this fight (2026-10-24): this path played
+        // Not while another player loads this fight: this path played
         // Dismas's turn 200 ms after the host sent its save, the loading guest
         // arrived on that turn while the host was on the next, and the turn order
         // parted (STALL, a second reload). A person could not click now either.
@@ -751,7 +729,7 @@ uintptr_t HeroAiChoose(uintptr_t battle, uintptr_t actor, bool allow_move) {
                 // THE ONE IN MOST DANGER FIRST -- the healer only when that is the
                 // healer. "Its own life first" (a Flagellant bled out healing allies
                 // who were fine) became a Vestal at 12% healing herself while an ally
-                // lay on Death's Door (user, 2026-10-23). A heal for anyone under 40%
+                // lay on Death's Door. A heal for anyone under 40%
                 // outranks everything but a kill, as the healer's own did.
                 if (IsHealName(name) && low_ratio < 0.4f) {
                     urgent = true;

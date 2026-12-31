@@ -383,7 +383,7 @@ bool SeatInBattle(const ActorSlot& slot) {
     return PeerInBattle();
 }
 
-// AN OLD REPORT IS NOT AN ABSENCE (2026-12-30). A turn used to be played by the game's AI
+// AN OLD REPORT IS NOT AN ABSENCE. A turn used to be played by the game's AI
 // unless its owner had already said "in a fight". Over a slow connection, or from a slow PC,
 // that word is still on its way when the first turn comes: the host played the guest's hero
 // itself, the guest's own move arrived later, and the fights had parted. The report only
@@ -609,7 +609,7 @@ void PollSeats() {
     // (FIX DESYNC, or the reload a stalled turn asks for): its game forgot every
     // monster's player with the fight it left (SeatsBattleOver), nothing has
     // changed here to send, and a Monsters player back in the fight took all its
-    // own monsters for the host's (2026-10-10). The end of a hold for a loading
+    // own monsters for the host's. The end of a hold for a loading
     // player is that moment.
     static bool was_holding = false;
     const bool holding = BarrierHolding();

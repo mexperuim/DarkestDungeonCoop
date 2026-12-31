@@ -33,6 +33,7 @@
 // than a guess.
 
 #include "monster_tooltip.h"
+#include "mem.h"
 #include "seats.h"
 
 #include <windows.h>
@@ -49,6 +50,7 @@
 #include "resolve.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // FUN_1407E96D0 WAS THE WRONG FUNCTION: hooked on both sides, hovered enemies on
@@ -81,7 +83,6 @@ namespace {
 // the thing this build looks for, by scanning the object for a pointer that
 // matches an actor the battle already knows. Same method that found the hovered
 // actor: watch real memory during real play instead of reasoning about layout.
-constexpr ptrdiff_t kMonsterPanelDraw = 0x705990;
 
 // THE EXPERIMENT: can the HERO skill grid be pointed at a monster?
 //
@@ -94,7 +95,6 @@ constexpr ptrdiff_t kMonsterPanelDraw = 0x705990;
 // it to a monster and the engine either draws its skills, draws empty boxes, or
 // faults. Nothing is written yet -- this only looks for the field and reports
 // what it finds, because a wrong write here happens inside the renderer.
-constexpr ptrdiff_t kHeroSkillGrid = 0x7B8350;
 
 // Actor::GetSkill(this, byId, slot, level) -- Hero vtable slot 12.
 //
@@ -112,7 +112,6 @@ constexpr ptrdiff_t kHeroSkillGrid = 0x7B8350;
 // category (+0x50) and the rank masks (+0x3A4/+0x3A8) live at the same offsets
 // for monsters as for heroes. Only the ARRAY stride differs (0x4F8 against
 // 0x508), and that stops mattering once one record has been chosen.
-constexpr ptrdiff_t kActorGetSkill = 0x5CDEF0;
 
 // FindActorByIndex(list, index) -- what Panel_Hero::ShowSelectedHero uses to
 // turn its selected index into the creature it draws.
@@ -127,7 +126,6 @@ constexpr ptrdiff_t kActorGetSkill = 0x5CDEF0;
 // So while the guest's hero strip is being built, answer this with the monster
 // being commanded. Everything the panel then draws -- portrait frame, name,
 // skills -- is built from that creature by the engine's own code.
-constexpr ptrdiff_t kFindActorByIndex = 0x60AF80;
 
 using FindActorFn = uintptr_t (*)(uintptr_t list, int index);
 FindActorFn g_find_original = nullptr;
@@ -169,25 +167,6 @@ const ActorSlot* ActorFor(uintptr_t p) {
 
 uintptr_t g_base = 0;
 
-// Region-safe AND overflow-safe. The host crashed reading a page boundary during
-// one of these scans, so the arithmetic gets checked too: at + n can wrap, and a
-// wrapped comparison passes a check it should fail.
-bool Readable(uintptr_t at, size_t n) {
-    if (!at || n == 0) return false;
-    if (at + n < at) return false;                 // wrapped: refuse
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(reinterpret_cast<void*>(at), &mbi, sizeof(mbi))) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    const DWORD ok = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
-                     PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-    if (!(mbi.Protect & ok) || (mbi.Protect & PAGE_GUARD)) return false;
-    const uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
-    if (at < base) return false;
-    const uintptr_t end = base + mbi.RegionSize;
-    if (end < base) return false;
-    return at + n <= end;
-}
-
 // Where and how large the monster sheet draws for a monster player, from
 // ddcoop.ini; applied through the engine's own layout transform (below).
 int g_panel_x = 0, g_panel_y = 0, g_panel_scale = 0;
@@ -202,10 +181,6 @@ int g_panel_x = 0, g_panel_y = 0, g_panel_scale = 0;
 // the moment the panel draws, because the banner detour calls it.
 //
 // These are the numbers a transform is made of.
-constexpr ptrdiff_t kLayoutIndex = 0x11852F4;
-constexpr ptrdiff_t kLayoutStack = 0x11854CC;
-constexpr size_t    kLayoutEntry = 0x40;
-
 
 // Borrow the transform for the engine's own draw of this panel.
 //
@@ -217,8 +192,8 @@ uintptr_t ApplyPanelTransform(float* saved) {
     unsigned idx = 0;
     memcpy(&idx, reinterpret_cast<const void*>(g_base + kLayoutIndex), 4);
     if (idx > 64) return 0;
-    const uintptr_t top = g_base + kLayoutStack + static_cast<size_t>(idx) * kLayoutEntry;
-    if (!Readable(top, kLayoutEntry)) return 0;
+    const uintptr_t top = g_base + kLayoutStack + static_cast<size_t>(idx) * kLayout_EntrySize;
+    if (!Readable(top, kLayout_EntrySize)) return 0;
 
     memcpy(saved, reinterpret_cast<const void*>(top), sizeof(float) * 16);
     volatile float* m = reinterpret_cast<volatile float*>(top);
@@ -237,7 +212,6 @@ uintptr_t ApplyPanelTransform(float* saved) {
 // reads 0, and the fallback picked whichever monster came first in the table --
 // so the bar said "Swine Drummer" while the panel showed a Carrion Eater.
 unsigned g_last_asked = 0;
-
 
 void BuildDetour(uintptr_t self) {
     g_panel = self;
@@ -265,7 +239,7 @@ uintptr_t CommandedMonster() {
         guid = g_last_asked;   // hold the last one rather than jumping
     }
     const ControllerTable& t = BattleControllers();
-    // ONLY A CREATURE THE ENGINE STILL HAS (2026-10-24). The table is rebuilt at
+    // ONLY A CREATURE THE ENGINE STILL HAS. The table is rebuilt at
     // turn boundaries, and a monster that dies is freed by the engine in between
     // (bs_after_turn_check_for_death): the last one asked about stayed in the
     // table, the hero strip was handed it, and the stat panel's buff check made a

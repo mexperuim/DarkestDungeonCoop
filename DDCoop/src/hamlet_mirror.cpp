@@ -9,6 +9,8 @@
 #include <deque>
 #include <vector>
 
+#include "mem.h"
+#include "dd_offsets.h"
 #include "MinHook.h"
 #include "controller.h"
 #include "drag_watch.h"
@@ -21,6 +23,7 @@
 #include "window_label.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 constexpr int kHamlet = 19;
@@ -99,33 +102,23 @@ bool HookChecked(uintptr_t fn, const unsigned char* prologue, size_t n, void* de
            MH_EnableHook(reinterpret_cast<void*>(fn)) == MH_OK;
 }
 
-// THE ESTATE ITSELF IS CHECKED, NOT LEFT TO THE CLICKS (2026-10-23, user: "i don't
-// want critical things like sync handled by unreliable functions like GUI clicks
-// ... if we use gui clicks for anything, i want a more reliable function to
-// accompany it").
+// THE ESTATE ITSELF IS CHECKED, NOT LEFT TO THE CLICKS.
 //
-// The replayed input is the live view only, and it can miss: the same click, given
-// to both games, opened the Blacksmith on the guest while the host's game -- still
-// fading the town in -- took it as a hover (2026-10-23, twice). What the estate IS
-// comes from the engine's own saves. The game builds every save file on its main
-// thread and hands it to Storage::WriteFile (0x2487E0, which makes the
-// StorageWriteFileCommand -- RTTI -- that a worker thread then writes out). Hooked
-// there, a file's exact bytes are seen the moment the engine decides them: no
-// disk, no waiting for the worker.
+// The replayed input is the live view only, and it can miss: a game still fading the town in takes
+// a click as a hover. What the estate IS comes from the engine's own saves. The game builds every
+// save file on its main thread and hands it to Storage::WriteFile (which makes the
+// StorageWriteFileCommand that a worker thread then writes out). Hooked there, a file's exact bytes
+// are seen the moment the engine decides them: no disk, no waiting for the worker.
 //
-// Each machine fingerprints the estate files it saves in the Hamlet, and the host
-// sends its fingerprints. The guest pairs them in order, file by file: its n-th
-// save of persist.estate.json against the host's n-th. The same actions make the
-// same saves in the same order (measured 2026-10-23: a Blacksmith purchase wrote
-// estate + upgrades on both, data identical). A pair that differs, or a host save
-// with no partner once the guest has acted on every input sent before it (the
-// action never happened here -- a missed click), means this Hamlet is no longer
-// the host's: the guest asks for the host's save and reloads it, as FIX DESYNC
-// does.
+// Each machine fingerprints the estate files it saves in the Hamlet, and the host sends its
+// fingerprints. The guest pairs them in order, file by file: its n-th save of persist.estate.json
+// against the host's n-th. The same actions make the same saves in the same order. A pair that
+// differs, or a host save with no partner once the guest has acted on every input sent before it (a
+// missed click), means this Hamlet is no longer the host's. What happens then: "A DIFFERENT HAMLET"
+// below.
 //
-// Same data, different bytes: the field index carries an engine-internal flag (bit
-// 31 of each 12-byte entry's last word) that differed between two machines writing
-// identical saves. It is masked out of the fingerprint.
+// Same data, different bytes: the field index carries an engine-internal flag (bit 31 of each
+// 12-byte entry's last word) that differs between machines. It is masked out of the fingerprint.
 
 // int* Storage::WriteFile(Storage*, int* handle, const char* container,
 //                         const char* name, const void* data, uint32 size, ...)
@@ -141,17 +134,6 @@ const char* const kEstateFiles[] = {
     "persist.upgrades.json", "persist.progression.json", "persist.quest.json",
 };
 constexpr int kEstateFileCount = sizeof(kEstateFiles) / sizeof(kEstateFiles[0]);
-
-// How many bytes from p may be read (0: none). VirtualQuery, not IsBadReadPtr:
-// that one probes by faulting, and the crash reporter wrote every probe of the
-// save writer's non-string argument as a red "!!! EXCEPTION" (2026-10-23).
-size_t Readable(const void* p) {
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!p || !VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return 0;
-    if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return 0;
-    const uintptr_t end = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
-    return end - reinterpret_cast<uintptr_t>(p);
-}
 
 int EstateFileIndex(const char* name) {
     size_t room = Readable(name);
@@ -377,18 +359,13 @@ bool CheckingHere() {
     return CurrentRole() != Role::None && NetPeerConnected() && CurrentGameState() == kHamlet;
 }
 
-// A DIFFERENT HAMLET NO LONGER SENDS A GUEST TO THE MAIN MENU (2026-10-25, user:
-// "they still keep going to the menu ... fix this now"). Each case found so far
-// was the check, not the Hamlet: map order, ids and counters that loading
-// advances, values a game makes for itself, a guest left on the town view, the
-// save a lost expedition writes early. Every one cost a trip to the main menu and
-// back, and there was always another.
+// A DIFFERENT HAMLET DOES NOT SEND A GUEST TO THE MAIN MENU.
 //
-// And a reload here buys nothing the game needs. A guest does not act in the
-// Hamlet (its input is held; the host runs the town), and the host's save reaches
-// every guest the moment the party embarks -- the raid always starts from it. So
-// a difference is now said (log + the guest's banner) and left to the embark to
-// put right; the panel's FIX DESYNC still reloads at once for a player who wants
+// A reload here buys nothing the game needs. A guest does not act in the Hamlet (its input is held;
+// the host runs the town), and the host's save reaches every guest the moment the party embarks --
+// the raid always starts from it. And a difference found here may be the check's, not the Hamlet's
+// (see SAME ESTATE, DIFFERENT BYTES). So a difference is said (log + the guest's banner) and left
+// to the embark to put right; the panel's FIX DESYNC still reloads at once for a player who wants
 // the view corrected now. Checking stops until the next arrival in the Hamlet.
 char g_differs[160] = {};
 
@@ -420,19 +397,17 @@ void PairSaves(int f) {
         AskForHostSave(what);
         return;
     }
-    // A host save is due once this game has acted on every input that came before
-    // it (the marker, below). The engine saves as it acts, so a due save with no
-    // save of this game's to pair it with is an action that did not happen here --
-    // a replayed click that missed. Ordered by the inputs, not timed.
+    // A host save is due once this game has acted on every input that came before it (the marker,
+    // below). The engine saves as it acts, so a due save with no save of this game's to pair it
+    // with is an action that did not happen here -- a replayed click that missed. Ordered by the
+    // inputs, not timed.
     //
-    // ...AND THE HOST HAS ACTED AGAIN. Some actions save only when the screen they
-    // start has finished animating (the Embark button: the roster is saved as the
-    // town gives way to the quest map, ~0.5 s after the click). This game runs that
-    // animation itself, starting when the replayed click lands, so its save comes
-    // behind the host's -- after the marker. The host's next press, key or wheel
-    // came after the host saw that screen; once this game has acted on it too, a
-    // save still missing here was never made (2026-10-23: decided at the marker,
-    // the Embark click reloaded every guest).
+    // ...AND THE HOST HAS ACTED AGAIN. Some actions save only when the screen they start has
+    // finished animating (the Embark button: the roster is saved as the town gives way to the quest
+    // map). This game runs that animation itself, starting when the replayed click lands, so its
+    // save comes behind the host's -- after the marker. The host's next press, key or wheel came
+    // after the host saw that screen; once this game has acted on it too, a save still missing here
+    // was never made.
     if (!g_host_saves[f].empty() && g_host_saves[f].front().seq < g_marks_reached[f] &&
         g_own_saves[f].empty() && g_press_marks > g_press_at_mark[f]) {
         char what[96] = {};
@@ -550,7 +525,7 @@ void CheckOwnSavesAlone() {
     }
 }
 
-// THE ENGINE'S SAVE QUEUE (2026-12-07). Storage::WriteFile queues a
+// THE ENGINE'S SAVE QUEUE. Storage::WriteFile queues a
 // StorageWriteFileCommand that keeps a POINTER to the caller's data; a worker
 // thread (0x370150 -> 0x24A180, WindowsStorageDevice) writes it out later. The
 // commands sit in two deques (the queue is double-buffered: Storage+0xF8 + slot*0x40,
@@ -567,8 +542,8 @@ bool EngineSaveInFlight() {
     if (!st) return false;
     uint64_t a = 0, b = 0;
     __try {
-        a = *reinterpret_cast<volatile uint64_t*>(st + 0x110);
-        b = *reinterpret_cast<volatile uint64_t*>(st + 0x150);
+        a = *reinterpret_cast<volatile uint64_t*>(st + kStorage_QueueA);
+        b = *reinterpret_cast<volatile uint64_t*>(st + kStorage_QueueB);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -596,29 +571,23 @@ uint8_t WritePathDetour(uintptr_t self, uint8_t device, const char* path, const 
     return g_write_path(self, device, path, data, size);
 }
 
-// WHICH SCREEN EACH GAME SHOWS (2026-10-23, user's hand test: "host clicks on
-// blacksmith. guest syncs. guest press escapes, desync. host press escapes, exits
-// them to the main menu").
+// WHICH SCREEN EACH GAME SHOWS.
 //
-// The replayed input only means the same thing on a game showing the same screen.
-// A guest whose Blacksmith had closed took the host's next Escape as "open the
-// game menu", and the host's next clicks landed on that menu's "Exit to Main Menu"
-// / "Exit to Desktop". So each game reads which screen it shows from the engine,
-// the host sends its own in order with its input, and a guest that differs stops
+// The replayed input only means the same thing on a game showing the same screen. A guest whose
+// Blacksmith had closed would take the host's next Escape as "open the game menu", and the host's
+// next clicks could land on that menu's "Exit to Desktop". So each game reads which screen it shows
+// from the engine, the host sends its own in order with its input, and a guest that differs stops
 // replaying the host's input until the two agree again.
 //
-// THE TOWN (TownUI::Screen::TownDisplay, vtable 0xEC37A8). Its per-frame zoom
-// update (0x6E58E0, (display, dt)) runs the building camera: +0x6064 is set when a
-// building is opened (0x6D8FC0 -- the click's own path) and cleared when its
-// panel is closed (0x6D9550); +0x6050 is which building; +0x58A8 the zoom
-// (0 town, 1 zooming in, 2 inside, 3 zooming out). The flag is the screen: it
-// changes the moment the click or the Escape is taken, before the camera moves.
+// THE TOWN (TownUI::Screen::TownDisplay). Its per-frame zoom update (display, dt) runs the building
+// camera: +0x6064 is set when a building is opened (the click's own path) and cleared when its
+// panel is closed; +0x6050 is which building; +0x58A8 the zoom (0 town, 1 zooming in, 2 inside, 3
+// zooming out). The flag is the screen: it changes the moment the click or the Escape is taken,
+// before the camera moves.
 //
-// THE GAME MENU (UI::Panel::Menu, vtable 0xEE3F10; one per screen, built inside
-// UI::Screen::Base). Its show (0x80E340, plays /ui/dungeon/pause) and hide
-// (0x80E5A0, /ui/dungeon/unpause) say when it is up -- the engine's own state,
-// where input_gate used to guess from Escape presses.
-constexpr uintptr_t kTownDisplayVtable = 0xEC37A8;
+// THE GAME MENU (UI::Panel::Menu; one per screen, built inside UI::Screen::Base). Its show (plays
+// /ui/dungeon/pause) and hide (/ui/dungeon/unpause) say when it is up -- the engine's own state,
+// not a guess from Escape presses.
 uintptr_t g_base = 0;
 
 using TownUpdateFn = void (*)(uintptr_t display, float dt);
@@ -645,8 +614,8 @@ bool TownBuilding(int* id) {
     const uintptr_t t = g_town;
     if (!t || !g_base || Readable(reinterpret_cast<void*>(t)) < 0x6068) return false;
     if (*reinterpret_cast<uintptr_t*>(t) != g_base + kTownDisplayVtable) return false;
-    if (!*reinterpret_cast<uint8_t*>(t + 0x6064)) return false;
-    *id = *reinterpret_cast<int*>(t + 0x6050);
+    if (!*reinterpret_cast<uint8_t*>(t + kTown_BuildingOpen)) return false;
+    *id = *reinterpret_cast<int*>(t + kTown_BuildingId);
     return true;
 }
 
@@ -685,7 +654,7 @@ uintptr_t MenuDtorDetour(uintptr_t m) {
     return g_menu_dtor(m);
 }
 
-// THE EMBARK SCREENS (2026-10-23, user: "it's important for guests to be able to
+// THE EMBARK SCREENS (2026-10-23: "it's important for guests to be able to
 // discuss what heroes"). The Embark button (TownDisplay::ProgressForwardInternal,
 // vtable slot 20, 0x6E2150) moves through panels the town holds inside itself:
 // TownUI::Panel::QuestSelect at +0x3478 (the quest map), TownUI::Panel::EmbarkParty
@@ -694,13 +663,10 @@ uintptr_t MenuDtorDetour(uintptr_t m) {
 // 4 shown, 6 closing -- the same field ProgressForward reads to know where it is.
 // The party: EmbarkParty+0x88/+0x90 is the vector of slot widgets; a widget's
 // +0x158 -> +0x28 is the Hero in it (null when empty) -- 0x679DF0 walks it so.
-constexpr uintptr_t kQuestSelectVtable = 0xEBE530;
-constexpr uintptr_t kEmbarkPartyVtable = 0xEBA728;
-constexpr uintptr_t kProvisionVtable = 0xEBDDE8;
 
 int PanelState(uintptr_t panel, uintptr_t vtable) {
     if (*reinterpret_cast<uintptr_t*>(panel) != g_base + vtable) return 0;
-    return *reinterpret_cast<int*>(panel + 0x58);
+    return *reinterpret_cast<int*>(panel + kPanel_State);
 }
 
 // 0 neither, 1 the quest map, 2 provisions. A panel opening counts, one closing
@@ -710,14 +676,14 @@ int EmbarkStage() {
     if (!t || !g_base || Readable(reinterpret_cast<void*>(t)) < 0x6068) return 0;
     if (*reinterpret_cast<uintptr_t*>(t) != g_base + kTownDisplayVtable) return 0;
     auto up = [](int st) { return st == 2 || st == 4; };
-    const int quest = PanelState(t + 0x3478, kQuestSelectVtable);
-    const int prov = PanelState(t + 0x3770, kProvisionVtable);
+    const int quest = PanelState(t + kTown_QuestSelect, kQuestSelectVtable);
+    const int prov = PanelState(t + kTown_Provision, kProvisionVtable);
     if (up(prov)) return 2;
     if (up(quest)) return 1;
     // Between the two, one panel closes a few frames before the other opens. The
     // party slots stay up through both and close only on the way back to the
     // town, so they say where this is heading.
-    if (up(PanelState(t + 0x3640, kEmbarkPartyVtable))) {
+    if (up(PanelState(t + kTown_EmbarkParty, kEmbarkPartyVtable))) {
         if (quest == 6) return 2;
         if (prov == 6) return 1;
     }
@@ -731,20 +697,20 @@ bool EmbarkParty(uint32_t guid[4], char names[4][16]) {
     memset(names, 0, 4 * 16);
     const uintptr_t t = g_town;
     if (!t || !g_base || Readable(reinterpret_cast<void*>(t)) < 0x6068) return false;
-    const uintptr_t p = t + 0x3640;
+    const uintptr_t p = t + kTown_EmbarkParty;
     if (*reinterpret_cast<uintptr_t*>(p) != g_base + kEmbarkPartyVtable) return false;
-    const uintptr_t* w0 = *reinterpret_cast<uintptr_t* const*>(p + 0x88);
-    const uintptr_t* w1 = *reinterpret_cast<uintptr_t* const*>(p + 0x90);
+    const uintptr_t* w0 = *reinterpret_cast<uintptr_t* const*>(p + kEmbarkParty_SlotsBegin);
+    const uintptr_t* w1 = *reinterpret_cast<uintptr_t* const*>(p + kEmbarkParty_SlotsEnd);
     if (!w0 || w1 < w0 || w1 - w0 > 8 ||
         Readable(w0) < static_cast<size_t>(w1 - w0) * sizeof(uintptr_t)) {
         return false;
     }
     for (int k = 0; k < 4 && w0 + k < w1; ++k) {
         const uintptr_t w = w0[k];
-        if (!w || Readable(reinterpret_cast<void*>(w + 0x158)) < 8) continue;
-        const uintptr_t d = *reinterpret_cast<uintptr_t*>(w + 0x158);
-        if (!d || Readable(reinterpret_cast<void*>(d + 0x28)) < 8) continue;
-        const uintptr_t hero = *reinterpret_cast<uintptr_t*>(d + 0x28);
+        if (!w || Readable(reinterpret_cast<void*>(w + kEmbarkSlot_Drop)) < 8) continue;
+        const uintptr_t d = *reinterpret_cast<uintptr_t*>(w + kEmbarkSlot_Drop);
+        if (!d || Readable(reinterpret_cast<void*>(d + kDropTarget_Hero)) < 8) continue;
+        const uintptr_t hero = *reinterpret_cast<uintptr_t*>(d + kDropTarget_Hero);
         if (!hero || Readable(reinterpret_cast<void*>(hero)) < 0x20) continue;
         guid[k] = ActorGuid(hero);
         char name[48] = {};
@@ -886,7 +852,7 @@ void Unpart() {
 // screen can take the frame after its input to change); the next host input
 // decides then.
 void CompareScreens(bool may_part) {
-    // NOT skipped once a Hamlet difference was found (2026-12-29). It used to be:
+    // NOT skipped once a Hamlet difference was found. It used to be:
     // a guest that had gone ahead alone (a host click its own game ignored) saved
     // alone, the save check set g_reload_asked, and from then on no press was
     // compared -- the guest replayed the host's clicks on another screen, on to the
@@ -944,7 +910,7 @@ void CompareScreens(bool may_part) {
     }
 }
 
-// THE COMPARISON AT THE PRESS'S OWN TURN (2026-12-29). A host press that arrives
+// THE COMPARISON AT THE PRESS'S OWN TURN. A host press that arrives
 // while this game is still replaying earlier input (the mouse moves stream in just
 // before every click) used to skip the comparison -- CompareScreens wants Settled()
 // -- and was replayed unchecked. A press the host's own game ignored (its town-event
@@ -997,44 +963,33 @@ void OnDecideMark(int epoch) {
 // not read it. Only ever forward and only to where the host already is: the last
 // step from provisions is the embark itself, which a guest's game refuses anyway.
 using ProgressFn = void (*)(uintptr_t town, uintptr_t unused);
-constexpr uintptr_t kProgressForward = 0x6E2150;
 bool g_progress_ok = false;          // the routine and its vtable slot are this build's
 int g_caught_up_from = -1;           // the stage this game pressed forward from
 
-// THE EMBARK BUTTON'S CONFIRM DIALOGS (2026-12-06, player reports: "the second
-// player will get stuck on the embark screen ... that menu always stuck on screen
-// whenever we go into a dungeon"; "if the Host starts a mission before the team
-// has updated the guest will have three units and the popup that warns you will
-// be unclickable").
+// THE EMBARK BUTTON'S CONFIRM DIALOGS.
 //
-// ProgressForwardInternal (0x6E2150) checks the party on the quest map and the
-// supplies on the provisions panel; whatever it has to say goes to a
-// ConfirmDialog (ConfirmDialog::System::Show 0x7C7200; the system's pointer is at
-// 0x118E5D0) with Yes/No or a lone OK. A guest replays the host's Embark click, so
-// a guest whose party was not the host's yet (a drag not replayed: three heroes)
-// got a dialog the host never saw. A guest's own clicks are held in the Hamlet,
-// so nobody could answer it -- and the dialog system is global: the dialog
-// outlived the town and stayed over the dungeon.
+// ProgressForwardInternal checks the party on the quest map and the supplies on the provisions
+// panel; whatever it has to say goes to a ConfirmDialog with Yes/No or a lone OK. A guest replays
+// the host's Embark click, so a guest whose party is not the host's yet gets a dialog the host
+// never saw. A guest's own clicks are held in the Hamlet, so nobody could answer it -- and the
+// dialog system is global: the dialog would outlive the town and stay over the dungeon.
 //
-// Now a following guest never shows a dialog the Embark button raises; it takes
-// the host's answer through the engine's own button callbacks instead (a dialog
-// is text[0x200], then its buttons: a vector at +0x200/+0x208, 0x148 apart, each
-// with its std::function's callable at +0xB8 -- what the button's click runs):
+// So a following guest never shows a dialog the Embark button raises; it takes the host's answer
+// through the engine's own button callbacks instead (a dialog is text[0x200], then its buttons: a
+// vector at +0x200/+0x208, 0x148 apart, each with its std::function's callable at +0xB8 -- what the
+// button's click runs):
 //  - catching up (CatchUpEmbark: the host is already past this panel, so it said
 //    Yes or had nothing to answer): the first button runs, Yes. A lone OK (this
 //    party cannot set off at all) runs OK, which gives the party slots back.
 //  - the host's own click, replayed: the last button runs, No / OK, as a player
 //    backing out would -- it gives the party slots back. If the host went on,
 //    this game is now a panel behind and catches up as above.
-// The host's clicks on ITS embark dialog are not sent: on a guest, which has
-// none, they would land on the quest map or the provisions under it. The guests
-// follow the host's answer by the panel it leads to.
+// The host's clicks on ITS embark dialog are not sent: on a guest, which has none, they would land
+// on the quest map or the provisions under it. The guests follow the host's answer by the panel it
+// leads to.
 using DialogShowFn = void (*)(uintptr_t system, uintptr_t dialog);
-constexpr uintptr_t kDialogShow = 0x7C7200;
-constexpr uintptr_t kDialogSystem = 0x118E5D0;
 constexpr unsigned char kDialogShowPrologue[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57,
                                                  0x41, 0x54, 0x41, 0x55, 0x41, 0x56};
-constexpr size_t kDialogButtons = 0x200, kButtonSize = 0x148, kButtonCallable = 0xB8;
 DialogShowFn g_dialog_show = nullptr;
 ProgressFn g_progress_orig = nullptr;
 int g_progress_depth = 0;            // inside the Embark button's routine
@@ -1051,16 +1006,16 @@ size_t DialogsOpen() {
     const void* at = reinterpret_cast<const void*>(g_base + kDialogSystem);
     if (Readable(at) < 8) return 0;
     const uintptr_t sys = *reinterpret_cast<const uintptr_t*>(at);
-    if (!sys || Readable(reinterpret_cast<void*>(sys + 0x20)) < 8) return 0;
-    return *reinterpret_cast<const size_t*>(sys + 0x20);
+    if (!sys || Readable(reinterpret_cast<void*>(sys + kDialogSystem_Count)) < 8) return 0;
+    return *reinterpret_cast<const size_t*>(sys + kDialogSystem_Count);
 }
 
 bool RunDialogButton(uintptr_t button) {
-    const uintptr_t callable = *reinterpret_cast<const uintptr_t*>(button + kButtonCallable);
+    const uintptr_t callable = *reinterpret_cast<const uintptr_t*>(button + kDialogButton_Callable);
     if (!callable) return false;           // a button that only closes the dialog
     __try {
         const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(callable);
-        reinterpret_cast<void (*)(uintptr_t)>(*reinterpret_cast<const uintptr_t*>(vt + 0x10))(
+        reinterpret_cast<void (*)(uintptr_t)>(*reinterpret_cast<const uintptr_t*>(vt + kFuncVt_Call))(
             callable);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -1074,16 +1029,16 @@ void AnswerEmbarkDialog(uintptr_t dialog) {
     for (char* c = text; *c; ++c) {
         if (*c == '\n' || *c == '\r') *c = ' ';
     }
-    const uintptr_t b = *reinterpret_cast<const uintptr_t*>(dialog + kDialogButtons);
-    const uintptr_t e = *reinterpret_cast<const uintptr_t*>(dialog + kDialogButtons + 8);
-    const size_t n = (b && e > b) ? (e - b) / kButtonSize : 0;
+    const uintptr_t b = *reinterpret_cast<const uintptr_t*>(dialog + kDialog_Buttons);
+    const uintptr_t e = *reinterpret_cast<const uintptr_t*>(dialog + kDialog_Buttons + 8);
+    const size_t n = (b && e > b) ? (e - b) / kDialogButton_Size : 0;
     if (n == 0) {
         Logf("hamlet: this game's Embark warning (\"%s\") was not shown -- the host decides", text);
         return;
     }
     const bool yes = g_progress_catchup && n >= 2;
     const size_t k = yes ? 0 : n - 1;
-    const bool ran = RunDialogButton(b + k * kButtonSize);
+    const bool ran = RunDialogButton(b + k * kDialogButton_Size);
     if (yes) {
         Logf("hamlet: this game's Embark warning (\"%s\") was not shown -- the host has already "
              "gone on, so this game goes on too", text);
@@ -1100,10 +1055,10 @@ void DialogShowDetour(uintptr_t system, uintptr_t dialog) {
     // DEVELOPER TEST ONLY (armed by [diag] test_take_loot while its loot screen is
     // open): "not enough room in inventory" would wait for a click nobody makes.
     if (g_test_dismiss_dialogs && dialog) {
-        const uintptr_t b = *reinterpret_cast<const uintptr_t*>(dialog + kDialogButtons);
-        const uintptr_t e = *reinterpret_cast<const uintptr_t*>(dialog + kDialogButtons + 8);
-        const size_t n = (b && e > b) ? (e - b) / kButtonSize : 0;
-        if (n) RunDialogButton(b + (n - 1) * kButtonSize);
+        const uintptr_t b = *reinterpret_cast<const uintptr_t*>(dialog + kDialog_Buttons);
+        const uintptr_t e = *reinterpret_cast<const uintptr_t*>(dialog + kDialog_Buttons + 8);
+        const size_t n = (b && e > b) ? (e - b) / kDialogButton_Size : 0;
+        if (n) RunDialogButton(b + (n - 1) * kDialogButton_Size);
         Logf("loot: DEVELOPER TEST -- the game's dialog was answered (its last button)");
         return;
     }
@@ -1152,7 +1107,7 @@ void TestEmbarkWarning(int own_stage, int host_stage, bool host_known) {
         *reinterpret_cast<uintptr_t*>(t) != g_base + kTownDisplayVtable) {
         return;
     }
-    const int quest = PanelState(t + 0x3478, kQuestSelectVtable);
+    const int quest = PanelState(t + kTown_QuestSelect, kQuestSelectVtable);
     if (quest != 0 && quest != 4) return;
     if (CurrentRole() == Role::Host) {
         static DWORD since = 0;
@@ -1193,8 +1148,8 @@ void CatchUpEmbark() {
     }
     if (g_caught_up_from == own.stage) return;          // pressed; the panel is opening
     const uintptr_t t = g_town;
-    const int quest = PanelState(t + 0x3478, kQuestSelectVtable);
-    const int prov = PanelState(t + 0x3770, kProvisionVtable);
+    const int quest = PanelState(t + kTown_QuestSelect, kQuestSelectVtable);
+    const int prov = PanelState(t + kTown_Provision, kProvisionVtable);
     if ((quest != 0 && quest != 4) || (prov != 0 && prov != 4) || EngineTweensRunning() != 0) {
         return;                                          // still moving; next frame
     }
@@ -1212,21 +1167,15 @@ void CatchUpEmbark() {
     g_progress_catchup = false;
 }
 
-// A GUEST ON THE TOWN VIEW WHILE THE HOST IS IN A BUILDING (2026-10-25, release
-// 1.1.1 hand test: the guests reloaded after a recruit, came back on the town view
-// while the host was still in the Stage Coach, could not follow -- the host's
-// input only means the same thing on the same screen -- and the next recruit
-// happened on the host alone: another reload).
+// A GUEST ON THE TOWN VIEW WHILE THE HOST IS IN A BUILDING cannot follow the host's input, which
+// only means the same thing on the same screen.
 //
-// The guest opens the same building itself, by the engine's own click path. A
-// click on a building is the button callback 0x6E7930, which calls 0x6D8FC0
-// (TownDisplay, building descriptor): it stores the descriptor at +0x6010, sets
-// +0x6064 and starts the zoom; the town's own update (0x6E58E0) then opens the
-// panel (0x6D9370). The descriptor (0x54 bytes) is this game's own: each building
-// widget in the vector at TownDisplay+0x5548..+0x5550 holds one at +0xA4, with the
-// building's id at +0xE4 (= descriptor +0x40 = TownDisplay+0x6050, what the
-// screens compare). Only from rest: town view, no menu, no panel or tween moving.
-constexpr uintptr_t kTownOpenBuilding = 0x6D8FC0;
+// So the guest opens the same building itself, by the engine's own click path: a click on a
+// building calls (TownDisplay, building descriptor), which stores the descriptor at +0x6010, sets
+// +0x6064 and starts the zoom; the town's own update then opens the panel. The descriptor (0x54
+// bytes) is this game's own: each building widget in the vector at TownDisplay+0x5548..+0x5550
+// holds one at +0xA4, with the building's id at +0xE4 (= descriptor +0x40 = TownDisplay+0x6050,
+// what the screens compare). Only from rest: town view, no menu, no panel or tween moving.
 constexpr unsigned char kTownOpenPrologue[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x57};
 bool g_open_ok = false;           // 0x6D8FC0 checked against this build
 int g_opened_for = 0;             // the building this game last opened to catch up
@@ -1244,16 +1193,16 @@ void CatchUpBuilding() {
         *reinterpret_cast<uintptr_t*>(t) != g_base + kTownDisplayVtable) {
         return;
     }
-    if (*reinterpret_cast<int*>(t + 0x58A8) != 0 || EngineTweensRunning() != 0) return;
-    const uintptr_t* it = *reinterpret_cast<uintptr_t* const*>(t + 0x5548);
-    const uintptr_t* end = *reinterpret_cast<uintptr_t* const*>(t + 0x5550);
+    if (*reinterpret_cast<int*>(t + kTown_Busy) != 0 || EngineTweensRunning() != 0) return;
+    const uintptr_t* it = *reinterpret_cast<uintptr_t* const*>(t + kTown_BuildingsBegin);
+    const uintptr_t* end = *reinterpret_cast<uintptr_t* const*>(t + kTown_BuildingsEnd);
     if (!it || end < it || end - it > 64) return;
     for (; it != end; ++it) {
         const uintptr_t w = *it;
         if (!w || Readable(reinterpret_cast<void*>(w)) < 0xF8) continue;
-        if (*reinterpret_cast<const int*>(w + 0xE4) != g_host_screen.building) continue;
+        if (*reinterpret_cast<const int*>(w + kBuildingWidget_Id) != g_host_screen.building) continue;
         unsigned char desc[0x54] = {};
-        memcpy(desc, reinterpret_cast<const void*>(w + 0xA4), sizeof(desc));
+        memcpy(desc, reinterpret_cast<const void*>(w + kBuildingWidget_Desc), sizeof(desc));
         g_opened_for = g_host_screen.building;
         char host[48] = {};
         DescribeScreen(g_host_screen, host, sizeof(host));
@@ -1280,19 +1229,19 @@ void InstallHamletMirror(uintptr_t base) {
     static const unsigned char kA[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8B, 0x1D};
     static const unsigned char kB[] = {0x48, 0x83, 0xEC, 0x38, 0x48, 0x8B, 0x05};
     void* o = nullptr;
-    if (HookChecked(base + 0x6DFB40, kA, sizeof(kA), reinterpret_cast<void*>(&EmbarkDetourA), &o,
+    if (HookChecked(base + kEmbarkA, kA, sizeof(kA), reinterpret_cast<void*>(&EmbarkDetourA), &o,
                     "the embark")) {
         g_embark_a = reinterpret_cast<EmbarkFn>(o);
     }
     o = nullptr;
-    if (HookChecked(base + 0x6E7C70, kB, sizeof(kB), reinterpret_cast<void*>(&EmbarkDetourB), &o,
+    if (HookChecked(base + kEmbarkB, kB, sizeof(kB), reinterpret_cast<void*>(&EmbarkDetourB), &o,
                     "the second embark")) {
         g_embark_b = reinterpret_cast<EmbarkFn>(o);
     }
     static const unsigned char kWrite[] = {0x40, 0x53, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57,
                                            0x48, 0x83, 0xEC, 0x28};
     o = nullptr;
-    if (HookChecked(base + 0x2487E0, kWrite, sizeof(kWrite), reinterpret_cast<void*>(&WriteFileDetour),
+    if (HookChecked(base + kStorage_WriteFile, kWrite, sizeof(kWrite), reinterpret_cast<void*>(&WriteFileDetour),
                     &o, "the game's save writer",
                     "the Hamlet is shown but not checked against the host's saves")) {
         g_write_file = reinterpret_cast<WriteFileFn>(o);
@@ -1300,7 +1249,7 @@ void InstallHamletMirror(uintptr_t base) {
     static const unsigned char kWritePath[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x55, 0x56, 0x57,
                                                0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x30};
     o = nullptr;
-    if (HookChecked(base + 0x248AA0, kWritePath, sizeof(kWritePath),
+    if (HookChecked(base + kStorage_WritePath, kWritePath, sizeof(kWritePath),
                     reinterpret_cast<void*>(&WritePathDetour), &o, "the game's second save writer",
                     "saves written by path are not checked against the host's")) {
         g_write_path = reinterpret_cast<WritePathFn>(o);
@@ -1308,12 +1257,12 @@ void InstallHamletMirror(uintptr_t base) {
     static const unsigned char kMatch[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x57, 0x48, 0x81, 0xEC, 0xC0};
     static const unsigned char kOffline[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x7C, 0x24, 0x10};
     o = nullptr;
-    if (HookChecked(base + 0x6D9E40, kMatch, sizeof(kMatch), reinterpret_cast<void*>(&EnterMatchDetour),
+    if (HookChecked(base + kTown_EnterMatch, kMatch, sizeof(kMatch), reinterpret_cast<void*>(&EnterMatchDetour),
                     &o, "the Circus match")) {
         g_enter_match = reinterpret_cast<MatchFn>(o);
     }
     o = nullptr;
-    if (HookChecked(base + 0x6DFE00, kOffline, sizeof(kOffline),
+    if (HookChecked(base + kTown_GoOffline, kOffline, sizeof(kOffline),
                     reinterpret_cast<void*>(&OfflineMatchDetour), &o, "the offline Circus match")) {
         g_offline_match = reinterpret_cast<OfflineFn>(o);
     }
@@ -1353,7 +1302,7 @@ void InstallHamletMirror(uintptr_t base) {
     static const unsigned char kTown[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89,
                                           0x70, 0x18, 0x57, 0x48, 0x81, 0xEC, 0x00, 0x01};
     o = nullptr;
-    if (HookChecked(base + 0x6E58E0, kTown, sizeof(kTown), reinterpret_cast<void*>(&TownUpdateDetour),
+    if (HookChecked(base + kTown_Update, kTown, sizeof(kTown), reinterpret_cast<void*>(&TownUpdateDetour),
                     &o, "the town's building camera", kNoScreen)) {
         g_town_update = reinterpret_cast<TownUpdateFn>(o);
     }
@@ -1365,22 +1314,22 @@ void InstallHamletMirror(uintptr_t base) {
                                           0xEC, 0x38, 0x48, 0x8B, 0xF9};
     // All three or none: a menu seen opening and never closing would hold a
     // guest's input for good.
-    if (!memcmp(reinterpret_cast<void*>(base + 0x80E340), kShow, sizeof(kShow)) &&
-        !memcmp(reinterpret_cast<void*>(base + 0x80E5A0), kHide, sizeof(kHide)) &&
-        !memcmp(reinterpret_cast<void*>(base + 0x80DF20), kDtor, sizeof(kDtor))) {
+    if (!memcmp(reinterpret_cast<void*>(base + kGameMenu_Show), kShow, sizeof(kShow)) &&
+        !memcmp(reinterpret_cast<void*>(base + kGameMenu_Hide), kHide, sizeof(kHide)) &&
+        !memcmp(reinterpret_cast<void*>(base + kGameMenu_Destroy), kDtor, sizeof(kDtor))) {
         o = nullptr;
-        if (HookChecked(base + 0x80E5A0, kHide, sizeof(kHide), reinterpret_cast<void*>(&MenuHideDetour),
+        if (HookChecked(base + kGameMenu_Hide, kHide, sizeof(kHide), reinterpret_cast<void*>(&MenuHideDetour),
                         &o, "the game menu's close", kNoScreen)) {
             g_menu_hide = reinterpret_cast<MenuFn>(o);
         }
         o = nullptr;
-        if (HookChecked(base + 0x80DF20, kDtor, sizeof(kDtor), reinterpret_cast<void*>(&MenuDtorDetour),
+        if (HookChecked(base + kGameMenu_Destroy, kDtor, sizeof(kDtor), reinterpret_cast<void*>(&MenuDtorDetour),
                         &o, "the game menu's teardown", kNoScreen)) {
             g_menu_dtor = reinterpret_cast<MenuDtorFn>(o);
         }
         o = nullptr;
         if (g_menu_hide && g_menu_dtor &&
-            HookChecked(base + 0x80E340, kShow, sizeof(kShow), reinterpret_cast<void*>(&MenuShowDetour),
+            HookChecked(base + kGameMenu_Show, kShow, sizeof(kShow), reinterpret_cast<void*>(&MenuShowDetour),
                         &o, "the game menu's open", kNoScreen)) {
             g_menu_show = reinterpret_cast<MenuFn>(o);
         }
@@ -1541,7 +1490,7 @@ void OnPeerHamletSave(const HamletSaveMsg& m) {
 
 int EngineTweensRunning() {
     if (!g_base) return -1;
-    const void* at = reinterpret_cast<const void*>(g_base + 0x2625100);
+    const void* at = reinterpret_cast<const void*>(g_base + kGlobal_Tweens);
     if (Readable(at) < 8) return -1;
     return static_cast<int>(*reinterpret_cast<const uint64_t*>(at));
 }

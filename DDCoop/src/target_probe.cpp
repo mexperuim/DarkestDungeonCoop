@@ -30,6 +30,7 @@
 // before anything writes.
 
 #include "append.h"
+#include "mem.h"
 #include "target_probe.h"
 
 #include <windows.h>
@@ -72,17 +73,6 @@ SelectFn g_original = nullptr;
 int g_force_target = -1;
 const ControllerTable* g_table = nullptr;
 unsigned long g_calls = 0;
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 uintptr_t* Detour(uintptr_t* p1, uintptr_t* p2, uintptr_t* p3, uintptr_t* p4, float p5,
                   uintptr_t p6, uintptr_t* p7, uintptr_t p8, uintptr_t* p9,

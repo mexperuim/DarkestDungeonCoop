@@ -5,8 +5,7 @@
     coop.py session --setup <name> ...        build it and start the host from it (guests get it
                                               over the connection, as with --seed)
 
-Made 2026-12-09 (user: Menace-style setups instead of luck, route hacks and hand-patched save
-points). A setup only changes values the game itself writes (HP, stress, gold, counts), only in
+Exact situations instead of luck and hand-patched save points. A setup only changes values the game itself writes (HP, stress, gold, counts), only in
 place -- same size, so nothing else in the file moves. Test-only: nothing here ships.
 """
 import os
@@ -181,6 +180,12 @@ def trap(point):
     print("setup: a known trap in coNO, one step in")
 
 
+def stress_trap(point):
+    """The party a step from an affliction (stress95) and a trap that adds stress in its way."""
+    stress95(point)
+    trap(point)
+
+
 SETUPS = {
     # name: (base save point, edit, what it is for)
     "deathsdoor": ("beginning_dungeon", deathsdoor,
@@ -189,6 +194,7 @@ SETUPS = {
                  "the Cove party at 99 stress: resolve checks (affliction or virtue) in the first fight"),
     "hound": ("beginning_dungeon", hound,
               "Buci the Houndmaster in the Cove party, with Dog Treats"),
+    "stress_trap": ("beginning_dungeon", stress_trap, "95 stress and a trap one step from the start"),
     "trap": ("beginning_dungeon", trap, "a known trap one step from the start"),
     "altar": ("beginning_dungeon", curio("altar_of_light"), "a curio with a sure effect one step from the start"),
     "stash": ("beginning_dungeon", curio("secret_stash"), "a curio with a window and sure loot"),

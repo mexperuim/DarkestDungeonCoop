@@ -1,6 +1,7 @@
 // movement.cpp -- the guest follows the host from room to room.
 
 #include "movement.h"
+#include "mem.h"
 #include "seats.h"
 #include "wave_sync.h"
 #include "ini_gate.h"
@@ -19,6 +20,7 @@
 #include "net.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 bool g_enabled = false;
@@ -30,19 +32,6 @@ unsigned long g_applied = 0;
 bool g_pending = false;
 char g_pending_name[16] = {};
 int g_pending_index = -1;
-
-bool SafeCopy(uintptr_t addr, void* out, size_t n) {
-    if (!addr) return false;
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(reinterpret_cast<void*>(addr), &mbi, sizeof(mbi))) return false;
-    if (mbi.State != MEM_COMMIT || (mbi.Protect & PAGE_GUARD)) return false;
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(addr), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 uintptr_t RaidObject() {
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
@@ -89,14 +78,10 @@ int IndexOfArea(uintptr_t area) {
     return -1;
 }
 
-constexpr ptrdiff_t kRaid_PartyPos = 0x294;   // float; saved as "areatile"
-constexpr ptrdiff_t kRaid_Torch    = 0x5F14;  // float; saved as "torchlight"
-constexpr ptrdiff_t kHero_PosX     = 0xA64;   // a hero figure's walking x
 // The x the figure is DRAWN at, and the one that wins: on the guest a write to
 // +0xA64 alone was back at the old value next frame (measured 2026-09-13; on the
 // host the two are always equal). Battle rank placement (FUN_1405a3660) writes or
 // tweens this field directly, so writing it is what the engine itself does.
-constexpr ptrdiff_t kHero_DrawX    = 0x48;
 
 // THE HERO'S MOVER (decomp\addr_1404788e0.txt, 2026-10-09). Hero+0xA64 is the
 // start of a small steering record, floats unless noted:
@@ -112,21 +97,15 @@ constexpr ptrdiff_t kHero_DrawX    = 0x48;
 // +0x48, and switches the figure between standing and WALKING on whether the
 // velocity is zero -- so a hero that is moved by its mover animates; one whose x is
 // written does not.
-constexpr ptrdiff_t kHero_VelX       = 0xA7C;
-constexpr ptrdiff_t kHero_Force      = 0xA88;
-constexpr ptrdiff_t kHero_KeepFacing = 0xABC;
-constexpr ptrdiff_t kHero_MoveMode   = 0xAC0;
-constexpr ptrdiff_t kActorUpdateMovement = 0x47D770;  // (Actor*, float dt)
 // The engine's steering step: push `mover` toward `target`, matching the speed of
 // whatever it follows, and stop pushing inside `stop`. RaidDisplay's exploring
 // update (rva 0x7657A0) calls it every frame to make heroes 2-4 trail the hero in
 // front; the guest uses it to make each hero trail the host's copy of itself.
-constexpr ptrdiff_t kMoverSeek = 0x35F420;  // (float* mover, float* target, float* lead_vel, float stop)
 
 // The party's hero actors, in the raid's order (Raid+0x08..+0x10).
 int PartyHeroes(uintptr_t raid, uintptr_t* out, int cap) {
     uintptr_t b = 0, e = 0;
-    if (!raid || !SafeCopy(raid + 0x08, &b, 8) || !SafeCopy(raid + 0x10, &e, 8) || !b || e < b)
+    if (!raid || !SafeCopy(raid + kRaid_PartyBegin, &b, 8) || !SafeCopy(raid + kRaid_PartyEnd, &e, 8) || !b || e < b)
         return 0;
     int n = 0;
     for (uintptr_t p = b; p < e && n < cap; p += 8) {
@@ -191,21 +170,10 @@ uintptr_t AreaAtIndex(int index) {
 
 } // namespace
 
-// EVERY room's contents, once, when the raid begins.
-//
-// The guest follows into rooms that hold nothing, so it never joins a fight it
-// walks into. The unanswered question is WHEN a room gets its contents: if the
-// map is populated at raid start, both sides should look identical -- they load
-// the same save and generate from the same seed -- and the guest's emptiness
-// would mean its raid was built differently. If instead rooms fill as the party
-// arrives, the host's map should look as sparse as the guest's here, and the
-// filling is something the driven move skips.
-//
-// Printing the whole map's counts on both sides answers that in one line each,
-// where per-room reporting only ever showed the room just entered.
-// One line per room entered or fought in. Was a hexdump of the Area object too,
-// removed 2026-11-10 with the other answered probes; tools\cove_full.py reads
-// the "entered" line to know the party arrived.
+// EVERY room's contents, once, when the raid begins: printed on every game, it shows at a glance
+// whether their maps are the same.
+// One line per room entered or fought in; tools\cove_full.py reads the "entered" line to know the
+// party arrived.
 void DumpArea(uintptr_t area, const char* when) {
     if (!area) return;
     char nm[16] = {};
@@ -233,8 +201,8 @@ void ReportAreaTiles(uintptr_t area, const char* when) {
     for (uintptr_t t = b; b && t + 200 <= e && w < 360; t += 200) {
         int type = 0;
         unsigned id = 0;
-        SafeCopy(t + 0xA0, &type, sizeof(type));
-        SafeCopy(t + 0x50, &id, sizeof(id));
+        SafeCopy(t + kTile_Type, &type, sizeof(type));
+        SafeCopy(t + kTile_CurioId, &id, sizeof(id));
         if (id) w += sprintf_s(line + w, sizeof(line) - static_cast<size_t>(w), " %d:%08X", type, id);
         else    w += sprintf_s(line + w, sizeof(line) - static_cast<size_t>(w), " %d", type);
     }
@@ -403,9 +371,9 @@ void PollMovement() {
         if (raid) {
             unsigned char flag = 0;
             uintptr_t qb = 0, qe = 0;
-            SafeCopy(raid + 0x440, &flag, sizeof(flag));
-            SafeCopy(raid + 0x220, &qb, sizeof(qb));
-            SafeCopy(raid + 0x228, &qe, sizeof(qe));
+            SafeCopy(raid + kRaid_WalkFlag, &flag, sizeof(flag));
+            SafeCopy(raid + kRaid_InventoryBegin, &qb, sizeof(qb));
+            SafeCopy(raid + kRaid_InventoryEnd, &qe, sizeof(qe));
             const long long queue = (qb && qe >= qb) ? static_cast<long long>((qe - qb) / 0x5A8) : 0;
             if (flag != last_flag || queue != last_queue) {
                 char nm[16] = {};
@@ -576,8 +544,8 @@ void PlaceHero(uintptr_t h, float x) {
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     uint64_t zero8 = 0;
     uint32_t zero4 = 0;
-    SafeCopy(base + 0x2C3A080, &zero8, sizeof(zero8));
-    SafeCopy(base + 0x2C3A088, &zero4, sizeof(zero4));
+    SafeCopy(base + kGlobal_NoTarget, &zero8, sizeof(zero8));
+    SafeCopy(base + kGlobal_NoTarget3, &zero4, sizeof(zero4));
     *reinterpret_cast<volatile float*>(h + kHero_DrawX) = x;
     *reinterpret_cast<volatile float*>(h + kHero_PosX) = x;
     *reinterpret_cast<volatile uint64_t*>(h + kHero_VelX) = zero8;
@@ -670,13 +638,13 @@ void ActorMoveDetour(uintptr_t actor, float dt) {
         }
     }
     if (g_test_walk_speed > 0 && CurrentGameState() == 8 && !BattleIsLive() &&
-        !IsBadWritePtr(reinterpret_cast<void*>(actor + 0xAB4), 4)) {
+        !IsBadWritePtr(reinterpret_cast<void*>(actor + kActor_WalkSpeed), 4)) {
         const uintptr_t raid = RaidObject();
         uintptr_t heroes[4] = {};
         const int hn = raid ? PartyHeroes(raid, heroes, 4) : 0;
         for (int i = 0; i < hn; ++i) {
             if (heroes[i] == actor) {
-                *reinterpret_cast<volatile float*>(actor + 0xAB4) =
+                *reinterpret_cast<volatile float*>(actor + kActor_WalkSpeed) =
                     static_cast<float>(g_test_walk_speed);
             }
         }
@@ -797,7 +765,6 @@ void OnPeerPartyPos(int index, float pos, float torch) {
 // host, and with identical dice Dismas's riposte rolled 4-8 on the host and 4-7
 // on the guest; a Plague Grenade killed on one machine only, and the fight
 // parted (2026-09-13, app.log draw diff).
-constexpr ptrdiff_t kModifyTorch = 0x6155F0;
 
 bool SetTorchLikeEngine(float value, float* before) {
     const uintptr_t r = RaidObject();
@@ -826,8 +793,8 @@ bool StandHeroAt(uintptr_t h, float x) {
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     uint64_t sent8 = 0;
     uint32_t sent4 = 0;
-    SafeCopy(base + 0x2C3A080, &sent8, sizeof(sent8));
-    SafeCopy(base + 0x2C3A088, &sent4, sizeof(sent4));
+    SafeCopy(base + kGlobal_NoTarget, &sent8, sizeof(sent8));
+    SafeCopy(base + kGlobal_NoTarget3, &sent4, sizeof(sent4));
     *reinterpret_cast<volatile float*>(h + kHero_DrawX) = x;
     *reinterpret_cast<volatile float*>(h + kHero_PosX) = x;
     *reinterpret_cast<volatile uint64_t*>(h + kHero_VelX) = sent8;
@@ -886,7 +853,7 @@ void ApplyPendingPartyPos() {
         float before = 0.0f, target = 0.0f;
         if (hn) {
             SafeCopy(heroes[0] + kHero_PosX, &before, sizeof(before));
-            SafeCopy(heroes[0] + 0xA7C, &target, sizeof(target));
+            SafeCopy(heroes[0] + kActor_WalkTarget, &target, sizeof(target));
         }
         // Not while this side's own rank-swap tween is still playing: it heads for
         // the same place, and fighting it frame by frame only makes them jitter.
@@ -946,41 +913,31 @@ void OnPeerAreaMove(const char* name, int index) {
 
 // A CORRIDOR STARTS AT THE ROOM THE PARTY LEAVES -- on the guest as on the host.
 //
-// The engine keeps a corridor's tiles in walking order. Its travel request (rva
-// 0x770080, what a map click or the stick calls) turns the tile array round when
-// the corridor is entered from its far end: if tile[0] connects to the DESTINATION
-// room, tiles i and n-1-i are swapped (copy 0x42C6B0, assign 0x5A1DA0 twice, each
-// place keeping its own +0x3C position), and Area+0x188 "reversed" is toggled.
-// The guest is moved by Raid::MoveToArea alone, which does none of that. So
-// whenever the host walked a corridor "backwards" the guest's copy was MIRRORED:
-// the fight the host met on tile 3 was on the guest's tile 1, the host's "tile 3"
-// was some other content there, and the guest never entered the fight
-// (2026-10-10 coHN; 2026-09-24 coHI "type 0 here, the host's was 1"; the first
-// "maps disagree" note of September is the same thing). Curios, traps and
-// obstacles were drawn at the wrong end too.
+// The engine keeps a corridor's tiles in walking order. Its travel request (what a map click or the
+// stick calls) turns the tile array round when the corridor is entered from its far end: if tile[0]
+// connects to the DESTINATION room, tiles i and n-1-i are swapped (each place keeping its own +0x3C
+// position), and Area+0x188 "reversed" is toggled. The guest is moved by Raid::MoveToArea alone,
+// which does none of that: left so, a corridor the host walks "backwards" is MIRRORED here, and its
+// fights, curios, traps and obstacles are at the wrong end.
 //
-// Done here the way the engine does it, before the move, with the engine's own
-// tile copy and assign. Only from a room into a corridor that ends at that room.
-constexpr ptrdiff_t kTileCopy = 0x42C6B0;       // Tile::Tile(const Tile&) into zeroed storage
-constexpr ptrdiff_t kTileAssign = 0x5A1DA0;     // Tile& Tile::operator=(const Tile&)
-constexpr ptrdiff_t kHandleRelease = 0x382860;  // what the engine does with the copy's +0xB0
-constexpr ptrdiff_t kGlobal_HandleMgr = 0x118DFD8;
+// Done here the way the engine does it, before the move, with the engine's own tile copy and
+// assign. Only from a room into a corridor that ends at that room.
 constexpr size_t kTileBytes = 200;
 
 void TurnCorridorLikeTheEngine(uintptr_t from, uintptr_t corridor) {
     int from_type = -1, to_type = -1;
     if (!from || !corridor || from == corridor) return;
-    if (!SafeCopy(from + 0x1C, &from_type, 4) || from_type != 0) return;       // a room
-    if (!SafeCopy(corridor + 0x1C, &to_type, 4) || to_type != 1) return;       // a corridor
+    if (!SafeCopy(from + kArea_Kind, &from_type, 4) || from_type != 0) return;       // a room
+    if (!SafeCopy(corridor + kArea_Kind, &to_type, 4) || to_type != 1) return;       // a corridor
     uintptr_t b = 0, e = 0;
     if (!SafeCopy(corridor, &b, 8) || !SafeCopy(corridor + 8, &e, 8)) return;
     if (!b || e <= b || (e - b) % kTileBytes != 0) return;
     const int n = static_cast<int>((e - b) / kTileBytes);
     if (n < 2 || n > 40) return;
     int room = 0, first = 0, last = 0;
-    SafeCopy(from + 0x18, &room, 4);
-    SafeCopy(b + 0x18, &first, 4);
-    SafeCopy(b + static_cast<size_t>(n - 1) * kTileBytes + 0x18, &last, 4);
+    SafeCopy(from + kArea_Index, &room, 4);
+    SafeCopy(b + kTile_RoomId, &first, 4);
+    SafeCopy(b + static_cast<size_t>(n - 1) * kTileBytes + kTile_RoomId, &last, 4);
     if (!room || first == room || last != room) return;    // already starts here, or not its corridor
 
     static const unsigned char kCopyPrologue[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x4C,
@@ -1013,24 +970,24 @@ void TurnCorridorLikeTheEngine(uintptr_t from, uintptr_t corridor) {
         for (int i = 0; i < n / 2; ++i) {
             const uintptr_t a = b + static_cast<size_t>(i) * kTileBytes;
             const uintptr_t z = b + static_cast<size_t>(n - 1 - i) * kTileBytes;
-            const uint64_t keep_a = *reinterpret_cast<uint64_t*>(a + 0x3C);
-            const uint64_t keep_z = *reinterpret_cast<uint64_t*>(z + 0x3C);
+            const uint64_t keep_a = *reinterpret_cast<uint64_t*>(a + kTile_MapPos);
+            const uint64_t keep_z = *reinterpret_cast<uint64_t*>(z + kTile_MapPos);
             alignas(16) unsigned char tmp[kTileBytes];
             memset(tmp, 0, sizeof(tmp));
             copy(tmp, reinterpret_cast<void*>(a));
             assign(reinterpret_cast<void*>(a), reinterpret_cast<void*>(z));
             assign(reinterpret_cast<void*>(z), tmp);
-            *reinterpret_cast<uint64_t*>(a + 0x3C) = keep_a;
-            *reinterpret_cast<uint64_t*>(z + 0x3C) = keep_z;
+            *reinterpret_cast<uint64_t*>(a + kTile_MapPos) = keep_a;
+            *reinterpret_cast<uint64_t*>(z + kTile_MapPos) = keep_z;
             int h0 = 0, h1 = 0;
-            memcpy(&h0, tmp + 0xB0, 4);
-            memcpy(&h1, tmp + 0xB4, 4);
+            memcpy(&h0, tmp + kTile_Handle, 4);
+            memcpy(&h1, tmp + kTile_Handle2, 4);
             if (h0 >= 0 && h1 >= 0) {
                 void* mgr = *reinterpret_cast<void**>(base + kGlobal_HandleMgr);
-                if (mgr) release(mgr, tmp + 0xB0);
+                if (mgr) release(mgr, tmp + kTile_Handle);
             }
         }
-        unsigned char* reversed = reinterpret_cast<unsigned char*>(corridor + 0x188);
+        unsigned char* reversed = reinterpret_cast<unsigned char*>(corridor + kArea_Reversed);
         *reversed = *reversed ? 0 : 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         ok = false;
@@ -1041,7 +998,7 @@ void TurnCorridorLikeTheEngine(uintptr_t from, uintptr_t corridor) {
     (void)rn;
 }
 
-// A GUEST'S OWN RETREAT WALK-OUT MUST FINISH FIRST (2026-11-10). After the host's
+// A GUEST'S OWN RETREAT WALK-OUT MUST FINISH FIRST. After the host's
 // retreat, the guest's engine ends the fight and walks the party back out of the
 // room, as the host's does. The host's "now in coOP" arrived in the same frames and
 // was applied on top: the party entered coOP twice, the dungeon screen kept the
@@ -1058,7 +1015,7 @@ bool g_retreat_left_exploring = false;
 int DisplayState() {
     const uintptr_t rd = RaidDisplayPtr();
     int st = -1;
-    if (rd) SafeCopy(rd + 0x40B0, &st, sizeof(st));    // tile_fight.cpp kRaidDisplay_State
+    if (rd) SafeCopy(rd + kDisplay_State, &st, sizeof(st));    // tile_fight.cpp kRaidDisplay_State
     return st;
 }
 
@@ -1143,8 +1100,8 @@ void ApplyPendingMove() {
         // Before the move, as the engine's own travel request does.
         TurnCorridorLikeTheEngine(CurrentArea(), target);
 
-        // "WHERE THE PARTY CAME FROM" -- the write the driven move was missing
-        // (2026-12-29). Both engine travel paths set Raid+0x55D8 to the index of
+        // "WHERE THE PARTY CAME FROM" -- the write the driven move was missing.
+        // Both engine travel paths set Raid+0x55D8 to the index of
         // the area being left, right before Raid_MoveToArea; the retreat walks the
         // party out to that area. Without it a guest kept the area from one move
         // earlier: after a retreat its engine walked to rooO while the host's
@@ -1163,10 +1120,10 @@ void ApplyPendingMove() {
         // the way the UI does. Without these the party is in the right room at
         // the wrong place, which matters for where a fight forms up.
         int32_t a = 0, b = 0, c = 0, d = 0;
-        SafeCopy(target + 0x28, &a, sizeof(a));   // area[5] low half
-        SafeCopy(target + 0x2C, &b, sizeof(b));
-        SafeCopy(target + 0x30, &c, sizeof(c));   // area[6] low half
-        SafeCopy(target + 0x34, &d, sizeof(d));
+        SafeCopy(target + kArea_DoorSlots, &a, sizeof(a));   // area[5] low half
+        SafeCopy(target + kArea_Field2C, &b, sizeof(b));
+        SafeCopy(target + kArea_Field30, &c, sizeof(c));   // area[6] low half
+        SafeCopy(target + kArea_Field34, &d, sizeof(d));
         const uintptr_t coords = raid + off::kRaid_PartyTileX;
         if (!IsBadWritePtr(reinterpret_cast<void*>(coords), 16)) {
             *reinterpret_cast<volatile int32_t*>(coords + 0) = a;
@@ -1195,7 +1152,7 @@ void ApplyPendingMove() {
         }
 
         unsigned int count = 0;
-        SafeCopy(target + 0xA8, &count, sizeof(count));
+        SafeCopy(target + kArea_ContentCount, &count, sizeof(count));
         if (g_applied <= 8) {
             Logf("movement: \"%s\" now holds %u content item(s)", g_pending_name,
                  count);

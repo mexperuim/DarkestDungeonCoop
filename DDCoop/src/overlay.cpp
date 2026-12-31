@@ -1,11 +1,7 @@
 // overlay.cpp -- the in-game co-op panel.
 //
-// Modelled on MenaceCoop's UI: mode, host IP and port, connect/disconnect, a
-// status line, FIX DESYNC, pass turn, and on-screen banners. Most of the
-// controls are PRESENT BUT INERT for now -- the transport is still driven by
-// DD_COOP_ROLE and an ini, and wiring the buttons to it is a separate job from
-// proving the overlay renders at all. Anything not yet functional says so on the
-// button rather than pretending.
+// Hosting and joining, invites, teams, co-op saves, fight and sync options, the bug report,
+// and the notices drawn over the game. Drawn with ImGui on the game's own GL context.
 
 #include "append.h"
 #include "overlay.h"
@@ -74,7 +70,7 @@ char g_host_ip[64] = "127.0.0.1";
 int  g_port = 27351;
 char g_password[64] = "";
 bool g_show_password = false;
-// ADDRESSES ARE HIDDEN ON SCREEN (2026-10-23, user: "displaying IPs can be
+// ADDRESSES ARE HIDDEN ON SCREEN (2026-10-23: "displaying IPs can be
 // dangerous if someone is streaming"). Shown only while the player ticks the box.
 bool g_show_addresses = false;
 const char* g_steam_note = nullptr;
@@ -970,7 +966,7 @@ void DrawUnsupportedBuild() {
 // the engine draws its bars at that rank's fixed spot on the screen, so the rank
 // is all that is needed -- no camera. Positions are in the game's 1920x1080
 // layout units, bottom-centre anchored like the rest of the fight's interface.
-// Measured on a 1280x720 picture of a fight (2026-10-10): bars 67 px wide, 97 px
+// Measured on a 1280x720 picture of a fight: bars 67 px wide, 97 px
 // apart, hero rank 1 centred on x=517, monster rank 1 on 757.5, y=466.5.
 struct OwnerLabelPlaces {
     float hero_x1;      // centre of hero rank 1's health bar
@@ -1055,13 +1051,25 @@ void DrawStallBanner() {
                why, "Both games are running; neither can act until this turn resolves.");
 }
 
-// The campaign needs DLC this game does not have. Both players see it: the
-// guest finds it, the host is told.
-void DrawDlcBanner() {
-    const char* why = DlcProblem();
+// A player cannot load the host's campaign: a missing DLC, or it could not be saved on that
+// PC (dlc_check.h). Gone on the host as soon as that player is in the campaign, or has left.
+void DrawJoinProblemBanner() {
+    const char* why = JoinProblem();
     if (!why || !why[0]) return;
-    DrawNotice("##coop_dlc", ImVec4(1.0f, 0.55f, 0.45f, 1.0f), "MISSING DLC", why,
-               "Connecting is fine -- only this campaign cannot be played together.");
+    if (CurrentRole() == Role::Host) {
+        GameStateMsg g{};
+        const uint8_t p = JoinProblemPlayer();
+        const bool here = PlayerPresent(p);
+        const bool in = here && PlayerGameState(p, &g) && g.state >= 5 && g.state <= 20;
+        if (!here || in) {
+            Logf("join problem: Player %u %s -- the notice is taken down", p + 1u,
+                 in ? "is in the campaign now" : "has left");
+            SetJoinProblem("", "");
+            return;
+        }
+    }
+    DrawNotice("##coop_join_problem", ImVec4(1.0f, 0.55f, 0.45f, 1.0f), JoinProblemTitle(), why,
+               "The connection is fine -- this is only about loading the campaign.");
 }
 
 // A guest not following the host's Hamlet screen (hamlet_mirror.h): the guest is
@@ -1107,7 +1115,7 @@ void DrawStatusPanel() {
     ImGui::SetNextWindowSize(ImVec2(310, 0), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
     // Starts FOLDED to its title bar at the top left; the player clicks it open.
-    // Nothing ever unfolds it by itself (user, 2026-12-07: it "keeps popping out
+    // Nothing ever unfolds it by itself (2026-12-07: it "keeps popping out
     // in the middle of the fight and blocking half the screen").
     ImGui::SetNextWindowCollapsed(true, ImGuiCond_Once);
     // A newer version is said in the title too: the panel is usually folded.
@@ -1198,9 +1206,8 @@ void DrawStatusPanel() {
                 ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "IN A BATTLE");
             } else {
                 ImGui::TextColored(ImVec4(0.7f, 0.85f, 1.0f, 1.0f), "%s",
-                                   GameStateName(peer.state));
+                                   GameStateInWords(peer.state));
             }
-            ImGui::TextDisabled("state %d", peer.state);
         } else if (connected) {
             ImGui::Separator();
             ImGui::TextDisabled("Host: waiting for its first report");
@@ -1265,7 +1272,7 @@ void DrawStatusPanel() {
         // the town report -- the whole point of which is the stretch where the
         // guest has nothing to look at -- was never drawn.
         SnapshotMsg snap{};
-        // In its own folded section (user, 2026-12-07): drawn open, this table
+        // In its own folded section: drawn open, this table
         // appeared the moment a fight began and the self-sizing panel spread over
         // half the screen in the middle of the fight.
         if (LastPeerSnapshot(&snap) && snap.count > 0 &&
@@ -1330,7 +1337,7 @@ void DrawStatusPanel() {
         }
     }
 
-    // DISPLAY NAME (as in Menace Together): once this game hosts or joins. Shown
+    // DISPLAY NAME : once this game hosts or joins. Shown
     // to everyone on the cursor dots, the Teams buttons and the ping lines; blank
     // keeps "Host" / "Player N". Never written to the log.
     if (CurrentRole() != Role::None &&
@@ -1613,7 +1620,7 @@ void OverlayRender(::SDL_Window* window) {
         DrawVersionBanner();
         DrawShareQuestion();
         DrawPasswordBanner();
-        DrawDlcBanner();
+        DrawJoinProblemBanner();
         DrawStallBanner();
         DrawOwnerLabels();
         DrawHamletCursors();

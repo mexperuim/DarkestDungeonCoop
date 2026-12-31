@@ -3,7 +3,7 @@
 
 namespace ddc {
 
-// GUESTS USE THEIR OWN HEROES' CAMPING SKILLS (2026-12-29). The guest clicks in the game's
+// GUESTS USE THEIR OWN HEROES' CAMPING SKILLS. The guest clicks in the game's
 // own camp screen; where the game would perform the skill, the guest's mod asks the host
 // instead. The host checks the request, performs it once, and every game follows the host's
 // skill as before (camp_probe.cpp). Every request is answered. camp_ask.cpp.

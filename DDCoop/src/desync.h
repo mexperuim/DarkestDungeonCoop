@@ -9,22 +9,12 @@ class ControllerTable;
 
 // Desync detection.
 //
-// WHY THIS EXISTS
-// Every divergence found so far was found by a PERSON noticing something looked
-// wrong -- a stun that landed on one screen, a dodge on the other, health that
-// did not match -- and then someone reading two log files side by side. The mod
-// itself has never once said "these battles have parted". That makes every bug
-// expensive to find and impossible to catch in normal play.
+// Two fights can agree on every decision -- actor, skill, targets, dice -- and still
+// disagree on the OUTCOME. This compares results.
 //
-// It also compares the wrong thing. Up to now sync was verified by comparing
-// DECISIONS: same actor, same skill, same targets, same RNG position. Two
-// battles can agree on all of that and still disagree on the OUTCOME, because a
-// decision is an input and health is a result. This compares results.
-//
-// HOW
-// After each decision, the host sends a snapshot of every actor: guid, the rank
-// it occupies, and its current HP. The guest compares that against its own state
-// at the same decision index and reports each actor that differs.
+// After each decision the host sends a snapshot of every actor: rank, HP, stress, stun and
+// state of mind. Each guest compares it with its own state at the same decision, reports
+// every actor that differs, and takes the host's values.
 //
 // Deliberately NOT a checksum. A hash would say "something is wrong" and nothing
 // else; this says "Junia is 12 HP here and 15 there", which is the difference

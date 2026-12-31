@@ -360,21 +360,17 @@ int HookPollEvent(void* event) {
 
     // A scripted click comes first, ahead of the real queue.
     //
-    // This is the last point before the game reads an event, which is the whole
-    // reason it goes in here: window messages posted to the SDL window were
-    // measured to do nothing at all. It deliberately sits ABOVE the co-op hold
-    // below -- the hold exists to stop a player acting out of turn, and a test
-    // script driving the session is not that player.
+    // This is the last point before the game reads an event; window messages posted to the SDL
+    // window do nothing at all. It deliberately sits ABOVE the co-op hold below -- the hold exists
+    // to stop a player acting out of turn, and a test script driving the session is not that
+    // player.
     //
-    // THROUGH THE PANEL FIRST, exactly as a real event goes. A scripted click
-    // that skipped OverlayHandleEvent reached the game and never the mod's own
-    // UI, so the monster command panel could not be clicked by a test at all --
-    // while a person's click, arriving through the loop below, worked.
+    // THROUGH THE PANEL FIRST, exactly as a real event goes: one that skipped OverlayHandleEvent
+    // would reach the game and never the mod's own UI.
     //
-    // EXCEPT THE HOST'S HAMLET INPUT. It is the host's click on the host's screen,
-    // replayed for the game underneath: a guest whose co-op panel happened to cover
-    // that spot let the panel take it, stayed on the town view while the host went
-    // into the Stage Coach, and reloaded when the host recruited (2026-10-25).
+    // EXCEPT THE HOST'S HAMLET INPUT. It is the host's click on the host's screen, replayed for the
+    // game underneath: a co-op panel that happens to cover that spot on this screen must not take
+    // it.
     if (event && RemoteNextEvent(event)) {
         if (RemoteLastWasMirrorOnly()) {      // "mclick" (tests only)
             HamletMirrorHostEvent(event);
@@ -427,7 +423,7 @@ int HookPollEvent(void* event) {
         memcpy(&type, event, sizeof(type));
         RemoteNoteEvent(event);
 
-        // A FOLLOWING GUEST'S ESCAPE IS NOT ITS OWN (2026-10-23, user's hand test).
+        // A FOLLOWING GUEST'S ESCAPE IS NOT ITS OWN (2026-10-23, hand test).
         // Escape opened the guest's game menu and the gate then GUESSED the menu
         // stayed open until the next Escape, passing every click meanwhile. In the
         // Hamlet Escape also closes buildings and the menu can be shut by a click,
@@ -463,7 +459,7 @@ int HookPollEvent(void* event) {
             // THE GAME MENU'S CLICKS PASS WHILE IT IS UP (ShouldBlock), and whether it
             // is up is the engine's own state now. It used to be guessed here by
             // flipping a flag on every Escape -- wrong as soon as an Escape closed a
-            // building or a click closed the menu (2026-10-23).
+            // building or a click closed the menu.
         }
 
         // The host's Hamlet goes to the guests as it is used (hamlet_mirror.h).

@@ -1,6 +1,7 @@
 // player_monster.cpp -- let player 2's monsters take a turn the way heroes do.
 
 #include "player_monster.h"
+#include "mem.h"
 #include "ini_gate.h"
 
 #include <windows.h>
@@ -19,6 +20,7 @@
 #include "seats.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
 // vtable slot 4: "who controls me?". Hero returns this, Monster returns null.
@@ -65,17 +67,6 @@ uintptr_t AutobattleFlagAddr() {
 }
 unsigned long g_claimed = 0;      // times we answered "the player controls me"
 unsigned long g_declined = 0;     // times we let the original answer stand
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 // "Has this turn been answered yet?"
 //
@@ -248,29 +239,20 @@ uintptr_t ControllerDetour(uintptr_t actor) {
         return g_monster_original ? g_monster_original(actor) : 0;
     }
 
-    // Any monster whose turn a PLAYER decides -- either player.
+    // Any monster whose turn a PLAYER decides -- either player. The claim and the answer are
+    // separate questions: what matters here is only whether a human decides this turn. WHICH human
+    // decides where the answer comes from, and ParkMonsterSkill handles both. (On the host every
+    // player's monster is Remote, never Local.)
     //
-    // This read "Controller::Local" while the feature was guest-only, and that
-    // silently kept the host on the old path: on the host every monster is
-    // Remote, so the claim was declined, the AI selector ran, and the host sat
-    // in the blocking turn gate for six seconds with a stale frame. The claim
-    // and the answer are separate questions. What matters here is only whether
-    // a human decides this turn; WHICH human decides where the answer comes
-    // from, and ParkMonsterSkill already handles both.
-    //
-    // A monster left to the AI is still declined, so co-op keeps its ordinary
-    // monster turns.
+    // A monster left to the AI is still declined, so co-op keeps its ordinary monster turns.
     // THE GAME STANDS STILL FOR A PLAYER WHO IS LOADING -- AND KEEPS RUNNING.
     //
-    // While the hold lasts, EVERY monster's turn is claimed the way a player's
-    // monster is: the engine waits in skill selection for an answer, drawing and
-    // animating as usual, and nothing gives it one (ParkTurnSkill leaves it be).
-    // When the hold ends the claim is simply not made again and the turn goes to
-    // whoever plays it. The first version of the hold stopped the turn INSIDE the
-    // engine's selector instead (battle_probe.cpp HoldTurnWhileLoading), which
-    // stops the whole game: the host's picture froze and flickered for the twenty
-    // seconds three guests took to load (hand test 2026-10-10 15:18). That block
-    // is still there for a turn this claim cannot hold; it should not be reached.
+    // While the hold lasts, EVERY monster's turn is claimed the way a player's monster is: the
+    // engine waits in skill selection for an answer, drawing and animating as usual, and nothing
+    // gives it one (ParkTurnSkill leaves it be). When the hold ends the claim is simply not made
+    // again and the turn goes to whoever plays it. Holding the turn INSIDE the engine's selector
+    // (battle_probe.cpp HoldTurnWhileLoading) would freeze the whole picture; that block is still
+    // there for a turn this claim cannot hold, and should not be reached.
     if (BarrierHolding()) {
         static bool said = false;
         if (!said) {
@@ -289,18 +271,14 @@ uintptr_t ControllerDetour(uintptr_t actor) {
         return g_monster_original ? g_monster_original(actor) : 0;
     }
 
-    // AUTO-BATTLE ON THE GUEST: its monsters are the game's to play, so the turn is
-    // not claimed and the engine's own monster AI runs where it always runs. The
-    // first version claimed the turn and called the brain from the frame poll
-    // instead; the guest died inside target selection right after one of those,
-    // with no exception to catch.
+    // AUTO-BATTLE ON THE GUEST: its monsters are the game's to play, so the turn is not claimed and
+    // the engine's own monster AI runs where it always runs. (Calling the brain from the frame poll
+    // instead crashes inside target selection.)
     //
-    // THE SAME FOR ONE MONSTER THE GAME STILL HAS while a Monsters player exists:
-    // a monster changes hands only after its own turn (seats.cpp HandOver), so
-    // the one acting at the moment a Monsters player arrives stays the game's for
-    // that turn. Asking only "does the game play the monsters" claimed it for a
-    // player on the host, where nobody commands monsters: the fight stood still
-    // on it (2026-10-10, Player 3 returning on the Madman's turn).
+    // THE SAME FOR ONE MONSTER THE GAME STILL HAS while a Monsters player exists: a monster changes
+    // hands only after its own turn (seats.cpp HandOver), so the one acting at the moment a
+    // Monsters player arrives stays the game's for that turn. Asking only "does the game play the
+    // monsters" would claim it with nobody to play it, and the fight would stand still.
     if (mine->controller == Controller::Local &&
         (MonsterAutoBattle() || ActorSeat(*mine) == kGameSeat)) {
         ++g_declined;
@@ -426,10 +404,10 @@ uintptr_t ControllerDetour(uintptr_t actor) {
     {
         unsigned char f12a0 = 0, f1296 = 0;
         int f1028 = 0, f102c = 0;
-        SafeRead(actor + 0x1310, &f12a0);
-        SafeRead(actor + 0x1306, &f1296);
-        SafeRead(actor + 0x1098, &f1028);
-        SafeRead(actor + 0x109C, &f102c);
+        SafeRead(actor + kActor_Field1310, &f12a0);
+        SafeRead(actor + kActor_Field1306, &f1296);
+        SafeRead(actor + kActor_ControlA, &f1028);
+        SafeRead(actor + kActor_ControlB, &f102c);
         const bool passes = (f12a0 == 0) && ((f1028 == 0) || (f102c == 0) || (f1296 != 0));
         static unsigned said_guid[32] = {};
         static int said_n = 0;
@@ -531,6 +509,23 @@ uintptr_t HeroControllerDetour(uintptr_t actor) {
     }
 
     if (!who || !who->is_hero || who->controller != Controller::Remote) return answer;
+
+    // [diag] hero_picker=1 (testing only): the other players' heroes go through the engine's
+    // own picker, as an afflicted hero's turn does.
+    static int hero_picker = -1;
+    if (hero_picker < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        char* slash = strrchr(ini, '\\');
+        if (slash) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        hero_picker = static_cast<int>(DdcIniInt("diag", "hero_picker", 0, ini));
+        if (hero_picker) Logf("hero turn: TEST -- other players' heroes go through the picker");
+    }
+    if (hero_picker) {
+        SetAutobattleFlag(1);
+        return answer;
+    }
 
     // Same reasoning as for monsters: a hero the other player decides can only
     // wait if that player is in a position to decide -- OR has already decided.

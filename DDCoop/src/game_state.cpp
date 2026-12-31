@@ -1,6 +1,7 @@
 // game_state.cpp -- watch the one global that says where the game is.
 
 #include "game_state.h"
+#include "mem.h"
 #include "wave_sync.h"
 
 #include <windows.h>
@@ -27,17 +28,6 @@ bool g_enabled = false;
 uintptr_t g_base = 0;
 int g_last = INT_MIN;
 unsigned long g_changes = 0;
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 // THE ENGINE'S OWN NAMES, not ours.
 //
@@ -136,7 +126,7 @@ void PollGameState() {
     // something as soon as there is somewhere to say it to.
     // EVERY connection, not "connected at all": with several guests a second one
     // arriving 134 ms after the first heard nothing for six minutes, and its join
-    // waited all that time for the host to say where it was (2026-10-04).
+    // waited all that time for the host to say where it was.
     static unsigned announced_for = 0;
     static int last_in_battle = -1;
     const bool connected = NetPeerConnected();
@@ -244,7 +234,7 @@ void PollGameState() {
         // different numbers for the SAME monster: the host waited on its 415 while
         // the guest played its 417 (the same creature, already paired by the guid
         // map), and the stall check called it 'the fights have parted' and forced a
-        // rejoin mid-fight -- a player lost their monster turn to it (2026-09-15).
+        // rejoin mid-fight -- a player lost their monster turn to it.
         m.acting_guid = ToWireGuid(acting);
         SendGameState(m);
     }
@@ -290,6 +280,17 @@ void LogCampaignBeingLoaded() {
 }
 
 const char* GameStateName(int state) { return GuessName(state); }
+
+const char* GameStateInWords(int state) {
+    if (state == 8) return "in the dungeon";
+    if (state == 19) return "in the Hamlet";
+    if (state == 20) return "setting out on an expedition";
+    if (state >= 9 && state <= 12) return "looking at the expedition's results";
+    if (state == 17 || state == 18) return "going home to the Hamlet";
+    if (state >= 13 && state <= 16) return "at the end of the campaign";
+    if (state >= 21 && state <= 24) return "in the main menu";
+    return "loading";
+}
 
 int CurrentGameState() {
     if (!g_base) return -1;

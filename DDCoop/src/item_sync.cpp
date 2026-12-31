@@ -1,4 +1,5 @@
 #include "item_sync.h"
+#include "mem.h"
 #include "camp_probe.h"
 #include "ini_gate.h"
 
@@ -21,29 +22,8 @@
 #include "prop_ask.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
-
-constexpr ptrdiff_t kHeroUseItem       = 0x429750;  // DungeonController::HeroUseItem
-constexpr ptrdiff_t kPanelUseItem      = 0x738480;  // the item grid's click: HeroUseItem(selected hero)
-constexpr ptrdiff_t kSelectedHero      = 0x42AD80;  // the hero the raid UI has selected
-constexpr ptrdiff_t kControllerUpdate  = 0x427640;  // DungeonController per-frame update
-constexpr ptrdiff_t kRaid_Inventory    = 0x218;     // the party's Inventory::System
-constexpr ptrdiff_t kInv_ItemsBegin    = 0x08;      // relative to an Inventory::System
-constexpr ptrdiff_t kInv_ItemsEnd      = 0x10;
-constexpr ptrdiff_t kItem_Stride       = 0x5A8;
-constexpr ptrdiff_t kItem_Count        = 0x00;
-constexpr ptrdiff_t kItem_Type         = 0x04;      // char[64]
-constexpr ptrdiff_t kItem_Name         = 0x48;      // char[64]
-constexpr ptrdiff_t kItem_Id           = 0x88;
-constexpr ptrdiff_t kRaid_PartyBegin   = 0x08;
-constexpr ptrdiff_t kItem_TypeHash     = 0x44;
-constexpr ptrdiff_t kRaid_AreasBegin   = 0x740;     // Area* vector, map order
-constexpr ptrdiff_t kRaid_AreasEnd     = 0x748;
-constexpr ptrdiff_t kArea_Knowledge    = 0x110;     // the "knowledge" save key
-constexpr ptrdiff_t kAreaSetKnowledge  = 0x5A0400;  // Area::SetKnowledge(Area*, uint const&)
-constexpr ptrdiff_t kItemClear         = 0x5DE910;  // Item::Clear(item)
-constexpr ptrdiff_t kInventorySettle   = 0x5E1830;  // recount + merge + notify
-constexpr ptrdiff_t kRaid_PartyEnd     = 0x10;
 
 // ADDING AN ITEM THE WAY THE ENGINE DOES (found 2026-09-13 through the
 // InventoryAddItemEvent vtable, 0x140E68178, which only the add paths construct).
@@ -52,18 +32,12 @@ constexpr ptrdiff_t kRaid_PartyEnd     = 0x10;
 //   Inventory add(inventory, &item, 1)       -- merges into stacks, fires the event
 //   the vector's and the item's destructors
 // Its constructor call was confirmed in the disassembly at 0x140425703..738.
-constexpr ptrdiff_t kItemConstruct     = 0x5DD530;
-constexpr ptrdiff_t kInventoryAdd      = 0x5DFB00;
-constexpr ptrdiff_t kItemDestroy       = 0x3CE100;
-constexpr ptrdiff_t kVectorDestroy     = 0x243C40;
-// MOVING AN ITEM BETWEEN SLOTS THE WAY THE INVENTORY'S DRAG AND DROP DOES (2026-12-08).
+// MOVING AN ITEM BETWEEN SLOTS THE WAY THE INVENTORY'S DRAG AND DROP DOES.
 // 0x5DF8F0 Inventory::SetItemAtSlotIndex(inventory, slot, Item* io): the slot takes *io
 // and *io gets the slot's old item back; it keeps the filled-slot count (inventory+0x24)
 // right and fires the inventory event. The drop handler 0x7ED600 calls it with a copy of
 // the dragged item made by 0x3CDF60 (Item copy constructor, onto a zeroed 0x5A8 block).
 // (Old build: FUN_1405d1610, same place before the add at +0x210.)
-constexpr ptrdiff_t kInvSetSlot        = 0x5DF8F0;
-constexpr ptrdiff_t kItemCopy          = 0x3CDF60;
 
 using UseFn = uint64_t (*)(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot, int mode);
 using UpdFn = void (*)(uintptr_t ctrl, float dt);
@@ -79,18 +53,9 @@ constexpr int kQueue = 8;
 ItemUseMsg g_queue[kQueue] = {};
 int g_queued = 0;
 
-bool Read(uintptr_t at, void* out, size_t n) {
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 uintptr_t Raid() {
     uintptr_t r = 0;
-    Read(g_base + off::kGlobal_Raid, &r, sizeof(r));
+    SafeCopy(g_base + off::kGlobal_Raid, &r, sizeof(r));
     return r;
 }
 
@@ -109,14 +74,11 @@ uintptr_t Raid() {
 //   Raid+0x5118 == 0        not camping already
 // Read-only: every field is read, and the engine's own check is called (it
 // writes nothing), so the log says which condition the guest fails.
-constexpr ptrdiff_t kGlobal_RaidDisplay = 0x118E570;
-constexpr ptrdiff_t kCanCamp            = 0x771D90;
-constexpr ptrdiff_t kDebugCampAnywhere  = 0x2A6ED34;
 
 int LogCampCheck(const char* who) {
     const uintptr_t raid = Raid();
     uintptr_t disp = 0;
-    Read(g_base + kGlobal_RaidDisplay, &disp, sizeof(disp));
+    SafeCopy(g_base + kGlobal_RaidDisplay, &disp, sizeof(disp));
     if (!raid || !disp) {
         Logf("camp check (%s): raid=%p display=%p -- nothing to read", who,
              reinterpret_cast<void*>(raid), reinterpret_cast<void*>(disp));
@@ -125,20 +87,20 @@ int LogCampCheck(const char* who) {
     int camping = -1, mode = -1, alt = -1, area_kind = -1;
     uint8_t debug_flag = 0;
     uintptr_t area = 0;
-    Read(raid + 0x5118, &camping, sizeof(camping));
-    Read(disp + 0x40B0, &mode, sizeof(mode));
-    Read(disp + 0x36DC, &alt, sizeof(alt));
-    Read(g_base + kDebugCampAnywhere, &debug_flag, 1);
-    if (Read(raid + 0x55D0, &area, sizeof(area)) && area) Read(area + 0x1C, &area_kind, 4);
+    SafeCopy(raid + kRaid_CampPhase, &camping, sizeof(camping));
+    SafeCopy(disp + kDisplay_State, &mode, sizeof(mode));
+    SafeCopy(disp + kDisplay_AltMode, &alt, sizeof(alt));
+    SafeCopy(g_base + kDebugCampAnywhere, &debug_flag, 1);
+    if (SafeCopy(raid + kRaid_Area, &area, sizeof(area)) && area) SafeCopy(area + kArea_Kind, &area_kind, 4);
 
     int open_entries = 0, entries = 0;
     uintptr_t holder = 0, lb = 0, le = 0;
-    if (Read(raid + 0x52C0, &holder, 8) && holder && Read(holder + 0x2F0, &lb, 8) &&
-        Read(holder + 0x2F8, &le, 8) && lb && le >= lb && (le - lb) / 8 < 64) {
+    if (SafeCopy(raid + kRaid_Quest, &holder, 8) && holder && SafeCopy(holder + kQuest_CampEntriesBegin, &lb, 8) &&
+        SafeCopy(holder + kQuest_CampEntriesEnd, &le, 8) && lb && le >= lb && (le - lb) / 8 < 64) {
         for (uintptr_t p = lb; p < le; p += 8) {
             uintptr_t e = 0;
             uint8_t used = 1;
-            if (Read(p, &e, 8) && e && Read(e + 0x10, &used, 1)) {
+            if (SafeCopy(p, &e, 8) && e && SafeCopy(e + kCampEntry_Used, &used, 1)) {
                 ++entries;
                 if (used == 0) ++open_entries;
             }
@@ -148,17 +110,17 @@ int LogCampCheck(const char* who) {
     int rooms_state3 = 0, rooms = 0;
     uint32_t current_id = 0;
     uintptr_t rb = 0, re = 0;
-    Read(raid + 0x758, &current_id, 4);
-    if (Read(raid + 0x740, &rb, 8) && Read(raid + 0x748, &re, 8) && rb && re >= rb &&
+    SafeCopy(raid + kRaid_RoomId, &current_id, 4);
+    if (SafeCopy(raid + kRaid_AreasBegin, &rb, 8) && SafeCopy(raid + kRaid_AreasEnd, &re, 8) && rb && re >= rb &&
         (re - rb) / 8 < 256) {
         for (uintptr_t p = rb; p < re; p += 8) {
             uintptr_t r = 0;
             int kind = -1, state = -1;
             uint32_t id = 0;
-            if (!Read(p, &r, 8) || !r) continue;
-            Read(r + 0x1C, &kind, 4);
-            Read(r + 0x18, &id, 4);
-            Read(r + 0x110, &state, 4);
+            if (!SafeCopy(p, &r, 8) || !r) continue;
+            SafeCopy(r + kArea_Kind, &kind, 4);
+            SafeCopy(r + kArea_Index, &id, 4);
+            SafeCopy(r + kArea_State, &state, 4);
             if (kind != 0) continue;
             ++rooms;
             if (id != current_id && state == 3) ++rooms_state3;
@@ -184,7 +146,7 @@ int LogCampCheck(const char* who) {
 
 uintptr_t ItemAt(uintptr_t inv, uint32_t slot) {
     uintptr_t b = 0, e = 0;
-    if (!inv || !Read(inv + kInv_ItemsBegin, &b, 8) || !Read(inv + kInv_ItemsEnd, &e, 8) ||
+    if (!inv || !SafeCopy(inv + kInv_ItemsBegin, &b, 8) || !SafeCopy(inv + kInv_ItemsEnd, &e, 8) ||
         !b || e < b) return 0;
     const uintptr_t it = b + static_cast<size_t>(slot) * kItem_Stride;
     return it < e ? it : 0;
@@ -193,11 +155,11 @@ uintptr_t ItemAt(uintptr_t inv, uint32_t slot) {
 uintptr_t HeroByGuid(unsigned guid) {
     const uintptr_t raid = Raid();
     uintptr_t b = 0, e = 0;
-    if (!raid || !Read(raid + kRaid_PartyBegin, &b, 8) || !Read(raid + kRaid_PartyEnd, &e, 8) ||
+    if (!raid || !SafeCopy(raid + kRaid_PartyBegin, &b, 8) || !SafeCopy(raid + kRaid_PartyEnd, &e, 8) ||
         !b || e < b) return 0;
     for (uintptr_t p = b; p < e; p += 8) {
         uintptr_t a = 0;
-        if (Read(p, &a, 8) && a && ActorGuid(a) == guid) return a;
+        if (SafeCopy(p, &a, 8) && a && ActorGuid(a) == guid) return a;
     }
     return 0;
 }
@@ -225,7 +187,6 @@ void CtrlUpdateDetour(uintptr_t ctrl, float dt) {
     }
     g_upd_orig(ctrl, dt);
 }
-
 
 // The seat of a party hero outside a fight (the Teams panel's own table); -1 if
 // the hero is not in the party.
@@ -259,9 +220,9 @@ void AskHostToUse(uintptr_t hero, uintptr_t inv, uint32_t slot, int mode) {
     ItemUseMsg m{};
     const uintptr_t it = ItemAt(inv, slot);
     if (it) {
-        Read(it + kItem_Type, m.type, sizeof(m.type) - 1);
-        Read(it + kItem_Name, m.name, sizeof(m.name) - 1);
-        Read(it + kItem_Id, &m.id, sizeof(m.id));
+        SafeCopy(it + kItem_Type, m.type, sizeof(m.type) - 1);
+        SafeCopy(it + kItem_Name, m.name, sizeof(m.name) - 1);
+        SafeCopy(it + kItem_Id, &m.id, sizeof(m.id));
     }
     if (!it || !hero || !m.name[0]) return;
     if (!HeroIsMine(hero)) {
@@ -309,7 +270,7 @@ void RunRequests() {
         g_requested = 0;
         return;
     }
-    // NOT WHILE SOMETHING IS OPEN ON THE HOST'S SCREEN (2026-12-30): with a curio's window up
+    // NOT WHILE SOMETHING IS OPEN ON THE HOST'S SCREEN: with a curio's window up
     // the game puts any item used on the CURIO, so a guest's holy water for its own hero went
     // on the altar the host was looking at. The request waits until that is closed.
     if (!DungeonStandsStill()) return;
@@ -345,15 +306,15 @@ void RunRequests() {
             continue;
         }
         uintptr_t b = 0, e = 0;
-        Read(inv + kInv_ItemsBegin, &b, 8);
-        Read(inv + kInv_ItemsEnd, &e, 8);
+        SafeCopy(inv + kInv_ItemsBegin, &b, 8);
+        SafeCopy(inv + kInv_ItemsEnd, &e, 8);
         int slot = -1;
         for (uintptr_t it = b; b && it < e; it += kItem_Stride) {
             int32_t id = 0, count = 0;
             char type[16] = {};
-            Read(it + kItem_Id, &id, sizeof(id));
-            Read(it + kItem_Count, &count, sizeof(count));
-            Read(it + kItem_Type, type, sizeof(type) - 1);
+            SafeCopy(it + kItem_Id, &id, sizeof(id));
+            SafeCopy(it + kItem_Count, &count, sizeof(count));
+            SafeCopy(it + kItem_Type, type, sizeof(type) - 1);
             if (id == m.id && count > 0 && strncmp(type, m.type, sizeof(type) - 1) == 0) {
                 slot = static_cast<int>((it - b) / kItem_Stride);
                 break;
@@ -429,9 +390,9 @@ uint64_t UseDetour(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot,
     ItemUseMsg m{};
     const uintptr_t it = ItemAt(inv, slot);
     if (it) {
-        Read(it + kItem_Type, m.type, sizeof(m.type) - 1);
-        Read(it + kItem_Name, m.name, sizeof(m.name) - 1);
-        Read(it + kItem_Id, &m.id, sizeof(m.id));
+        SafeCopy(it + kItem_Type, m.type, sizeof(m.type) - 1);
+        SafeCopy(it + kItem_Name, m.name, sizeof(m.name) - 1);
+        SafeCopy(it + kItem_Id, &m.id, sizeof(m.id));
     }
     if (strcmp(m.name, "firewood") == 0 && CurrentRole() != Role::None) {
         LogCampCheck(g_replaying ? "guest, replaying the host's firewood"
@@ -450,7 +411,7 @@ uint64_t UseDetour(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot,
     }
     if (!(r & 0xFF) || !it || !hero) return r;   // nothing was used
     if (CurrentRole() == Role::Host && !BattleIsLive() && CurioHasItem()) {
-        // SPENT ON THE CURIO, NOT ON THE HERO (2026-12-30). This went out as a use on the
+        // SPENT ON THE CURIO, NOT ON THE HERO. This went out as a use on the
         // hero, and the guests' heroes drank the holy water: a buff only they had. The
         // curio's result reaches them by effect sync, the spent item with the supplies.
         Logf("item sync: %s went on the curio -- not a use on a hero", m.name);
@@ -477,7 +438,7 @@ uint64_t UseDetour(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot,
              "sent", m.name);
         return r;
     }
-    // IN A FIGHT TOO (2026-09-23). The use goes out now, before the hero's action
+    // IN A FIGHT TOO. The use goes out now, before the hero's action
     // is decided, so on the same connection it always arrives ahead of that
     // action; the guest applies it when it takes the action (TakeRemoteSkill ->
     // ItemSyncApplyInFight), i.e. at the same point of the same turn. Dice are not
@@ -521,15 +482,15 @@ void ApplyOneInner(const ItemUseMsg& m, FirewoodOutcome& fw) {
     // The same item, wherever it sits in THIS side's inventory: slots differ,
     // because loot is not synced.
     uintptr_t b = 0, e = 0;
-    Read(inv + kInv_ItemsBegin, &b, 8);
-    Read(inv + kInv_ItemsEnd, &e, 8);
+    SafeCopy(inv + kInv_ItemsBegin, &b, 8);
+    SafeCopy(inv + kInv_ItemsEnd, &e, 8);
     int slot = -1;
     for (uintptr_t it = b; b && it < e; it += kItem_Stride) {
         int32_t id = 0, count = 0;
         char type[16] = {};
-        Read(it + kItem_Id, &id, sizeof(id));
-        Read(it + kItem_Count, &count, sizeof(count));
-        Read(it + kItem_Type, type, sizeof(type) - 1);
+        SafeCopy(it + kItem_Id, &id, sizeof(id));
+        SafeCopy(it + kItem_Count, &count, sizeof(count));
+        SafeCopy(it + kItem_Type, type, sizeof(type) - 1);
         if (id == m.id && count > 0 && strncmp(type, m.type, sizeof(type) - 1) == 0) {
             slot = static_cast<int>((it - b) / kItem_Stride);
             break;
@@ -542,10 +503,10 @@ void ApplyOneInner(const ItemUseMsg& m, FirewoodOutcome& fw) {
         for (uintptr_t it = b; b && it < e; it += kItem_Stride) {
             int32_t id = 0, count = 0;
             char type[16] = {}, name[32] = {};
-            Read(it + kItem_Id, &id, sizeof(id));
-            Read(it + kItem_Count, &count, sizeof(count));
-            Read(it + kItem_Type, type, sizeof(type) - 1);
-            Read(it + kItem_Name, name, sizeof(name) - 1);
+            SafeCopy(it + kItem_Id, &id, sizeof(id));
+            SafeCopy(it + kItem_Count, &count, sizeof(count));
+            SafeCopy(it + kItem_Type, type, sizeof(type) - 1);
+            SafeCopy(it + kItem_Name, name, sizeof(name) - 1);
             if (count > 0 || name[0]) {
                 Logf("   slot %d: %s x%d (id %d, type \"%s\")",
                      static_cast<int>((it - b) / kItem_Stride), name, count, id, type);
@@ -702,13 +663,13 @@ bool ItemSyncTestUseInFight(uintptr_t hero) {
     if (!raid) return true;
     const uintptr_t inv = raid + kRaid_Inventory;
     uintptr_t b = 0, e = 0;
-    Read(inv + kInv_ItemsBegin, &b, 8);
-    Read(inv + kInv_ItemsEnd, &e, 8);
+    SafeCopy(inv + kInv_ItemsBegin, &b, 8);
+    SafeCopy(inv + kInv_ItemsEnd, &e, 8);
     for (uintptr_t it = b; b && it < e; it += kItem_Stride) {
         int32_t count = 0;
         char name[64] = {};
-        Read(it + kItem_Count, &count, sizeof(count));
-        Read(it + kItem_Name, name, sizeof(name) - 1);
+        SafeCopy(it + kItem_Count, &count, sizeof(count));
+        SafeCopy(it + kItem_Name, name, sizeof(name) - 1);
         if (count <= 0 || _stricmp(name, want) != 0) continue;
         const uint32_t slot = static_cast<uint32_t>((it - b) / kItem_Stride);
         if (via_panel) {
@@ -726,7 +687,7 @@ bool ItemSyncTestUseInFight(uintptr_t hero) {
                 return true;
             }
             int32_t after = 0;
-            Read(it + kItem_Count, &after, sizeof(after));
+            SafeCopy(it + kItem_Count, &after, sizeof(after));
             Logf("item sync: TEST -- clicked %s (slot %u) in the fight: %d -> %d", want, slot,
                  before, after);
             return true;
@@ -747,9 +708,9 @@ bool ItemSyncTestUseInFight(uintptr_t hero) {
     for (uintptr_t it = b; b && it < e; it += kItem_Stride) {
         int32_t count = 0;
         char name[64] = {}, type[16] = {};
-        Read(it + kItem_Count, &count, sizeof(count));
-        Read(it + kItem_Name, name, sizeof(name) - 1);
-        Read(it + kItem_Type, type, sizeof(type) - 1);
+        SafeCopy(it + kItem_Count, &count, sizeof(count));
+        SafeCopy(it + kItem_Name, name, sizeof(name) - 1);
+        SafeCopy(it + kItem_Type, type, sizeof(type) - 1);
         if (count > 0) Logf("   %s x%d (type \"%s\")", name, count, type);
     }
     return true;
@@ -762,15 +723,15 @@ bool g_knowledge_pending = false;
 bool ReadKnowledge(AreaKnowledgeMsg* out) {
     const uintptr_t raid = Raid();
     uintptr_t b = 0, e = 0;
-    if (!raid || !Read(raid + kRaid_AreasBegin, &b, 8) || !Read(raid + kRaid_AreasEnd, &e, 8) ||
+    if (!raid || !SafeCopy(raid + kRaid_AreasBegin, &b, 8) || !SafeCopy(raid + kRaid_AreasEnd, &e, 8) ||
         !b || e < b) return false;
     const size_t n = (e - b) / 8;
     out->count = static_cast<uint16_t>(n < kMaxAreas ? n : kMaxAreas);
     for (int i = 0; i < out->count; ++i) {
         uintptr_t area = 0;
         uint32_t k = 0;
-        if (Read(b + static_cast<uintptr_t>(i) * 8, &area, 8) && area) {
-            Read(area + kArea_Knowledge, &k, 4);
+        if (SafeCopy(b + static_cast<uintptr_t>(i) * 8, &area, 8) && area) {
+            SafeCopy(area + kArea_Knowledge, &k, 4);
         }
         out->knowledge[i] = static_cast<uint8_t>(k < 255 ? k : 255);
     }
@@ -780,7 +741,7 @@ bool ReadKnowledge(AreaKnowledgeMsg* out) {
 void ApplyKnowledge() {
     const uintptr_t raid = Raid();
     uintptr_t b = 0, e = 0;
-    if (!raid || !Read(raid + kRaid_AreasBegin, &b, 8) || !Read(raid + kRaid_AreasEnd, &e, 8) ||
+    if (!raid || !SafeCopy(raid + kRaid_AreasBegin, &b, 8) || !SafeCopy(raid + kRaid_AreasEnd, &e, 8) ||
         !b || e < b) return;
     const int mine = static_cast<int>((e - b) / 8);
     if (mine != g_knowledge_in.count) {
@@ -796,8 +757,8 @@ void ApplyKnowledge() {
     for (int i = 0; i < mine; ++i) {
         uintptr_t area = 0;
         uint32_t k = 0;
-        if (!Read(b + static_cast<uintptr_t>(i) * 8, &area, 8) || !area) continue;
-        Read(area + kArea_Knowledge, &k, 4);
+        if (!SafeCopy(b + static_cast<uintptr_t>(i) * 8, &area, 8) || !area) continue;
+        SafeCopy(area + kArea_Knowledge, &k, 4);
         const uint32_t want = g_knowledge_in.knowledge[i];
         if (want <= k) continue;
         __try {
@@ -821,21 +782,21 @@ int ReadSupplies(PartySuppliesMsg* out) {
     const uintptr_t inv = raid ? raid + kRaid_Inventory : 0;
     uintptr_t b = 0, e = 0;
     out->count = 0;
-    if (!inv || !Read(inv + kInv_ItemsBegin, &b, 8) || !Read(inv + kInv_ItemsEnd, &e, 8) ||
+    if (!inv || !SafeCopy(inv + kInv_ItemsBegin, &b, 8) || !SafeCopy(inv + kInv_ItemsEnd, &e, 8) ||
         !b || e < b || (e - b) / kItem_Stride > 64) return -1;
     for (uintptr_t it = b; it < e; it += kItem_Stride) {
         int32_t amount = 0, th = 0, id = 0;
-        Read(it + kItem_Count, &amount, 4);
-        Read(it + kItem_TypeHash, &th, 4);
-        Read(it + kItem_Id, &id, 4);
+        SafeCopy(it + kItem_Count, &amount, 4);
+        SafeCopy(it + kItem_TypeHash, &th, 4);
+        SafeCopy(it + kItem_Id, &id, 4);
         if (amount <= 0) continue;
         int k = 0;
         while (k < out->count && !(out->kinds[k].type_hash == th && out->kinds[k].id == id)) ++k;
         if (k == out->count) {
             if (out->count >= kMaxSupplyKinds) continue;
             out->kinds[k] = {th, id, 0};
-            Read(it + kItem_Type, out->kinds[k].type, sizeof(out->kinds[k].type) - 1);
-            Read(it + kItem_Name, out->kinds[k].name, sizeof(out->kinds[k].name) - 1);
+            SafeCopy(it + kItem_Type, out->kinds[k].type, sizeof(out->kinds[k].type) - 1);
+            SafeCopy(it + kItem_Name, out->kinds[k].name, sizeof(out->kinds[k].name) - 1);
             ++out->count;
         }
         out->kinds[k].amount += amount;
@@ -862,7 +823,7 @@ bool AddItemLikeEngine(uintptr_t inv, const char* type, const char* name, int32_
         // The engine's own give-item adds to controller+0x320; this adds to Raid+0x218.
         said_inv = true;
         Logf("supplies: the dungeon controller's inventory %s the raid's party inventory",
-             g_ctrl + 0x320 == inv ? "is" : "is NOT");
+             g_ctrl + kController_Inventory == inv ? "is" : "is NOT");
     }
     if (item && block) {
         __try {
@@ -885,7 +846,7 @@ void ApplySupplies() {
     const uintptr_t raid = Raid();
     const uintptr_t inv = raid ? raid + kRaid_Inventory : 0;
     uintptr_t b = 0, e = 0;
-    if (!inv || !Read(inv + kInv_ItemsBegin, &b, 8) || !Read(inv + kInv_ItemsEnd, &e, 8) ||
+    if (!inv || !SafeCopy(inv + kInv_ItemsBegin, &b, 8) || !SafeCopy(inv + kInv_ItemsEnd, &e, 8) ||
         !b || e < b || (e - b) / kItem_Stride > 64) return;
     PartySuppliesMsg mine{};
     if (ReadSupplies(&mine) < 0) return;
@@ -904,11 +865,11 @@ void ApplySupplies() {
         for (uintptr_t it = e; surplus > 0 && it > b;) {
             it -= kItem_Stride;
             int32_t amount = 0, th = 0, id = 0;
-            Read(it + kItem_Count, &amount, 4);
-            Read(it + kItem_TypeHash, &th, 4);
-            Read(it + kItem_Id, &id, 4);
+            SafeCopy(it + kItem_Count, &amount, 4);
+            SafeCopy(it + kItem_TypeHash, &th, 4);
+            SafeCopy(it + kItem_Id, &id, 4);
             if (amount <= 0 || th != have.type_hash || id != have.id) continue;
-            if (!name[0]) Read(it + kItem_Name, name, sizeof(name) - 1);
+            if (!name[0]) SafeCopy(it + kItem_Name, name, sizeof(name) - 1);
             const int32_t take = surplus < amount ? surplus : amount;
             __try {
                 if (take == amount) {
@@ -975,16 +936,16 @@ bool ReadLayout(PartyLayoutMsg* out) {
     const uintptr_t inv = raid ? raid + kRaid_Inventory : 0;
     uintptr_t b = 0, e = 0;
     *out = PartyLayoutMsg{};
-    if (!inv || !Read(inv + kInv_ItemsBegin, &b, 8) || !Read(inv + kInv_ItemsEnd, &e, 8) ||
+    if (!inv || !SafeCopy(inv + kInv_ItemsBegin, &b, 8) || !SafeCopy(inv + kInv_ItemsEnd, &e, 8) ||
         !b || e < b || (e - b) / kItem_Stride > kMaxLayoutSlots) return false;
     out->count = static_cast<uint16_t>((e - b) / kItem_Stride);
     for (int i = 0; i < out->count; ++i) {
         const uintptr_t it = b + static_cast<size_t>(i) * kItem_Stride;
         int32_t amount = 0, th = 0, id = 0;
-        Read(it + kItem_Count, &amount, 4);
+        SafeCopy(it + kItem_Count, &amount, 4);
         if (amount <= 0) continue;   // empty: all zero, whatever stale fields it keeps
-        Read(it + kItem_TypeHash, &th, 4);
-        Read(it + kItem_Id, &id, 4);
+        SafeCopy(it + kItem_TypeHash, &th, 4);
+        SafeCopy(it + kItem_Id, &id, 4);
         out->slots[i] = {th, id, amount};
     }
     return true;
@@ -1025,7 +986,7 @@ bool SwapSlots(uintptr_t inv, int i, int j) {
     using SetFn = void (*)(uintptr_t inv, uint32_t slot, uintptr_t io);
     using DestroyFn = void (*)(uintptr_t);
     uintptr_t b = 0;
-    if (!Read(inv + kInv_ItemsBegin, &b, 8) || !b) return false;
+    if (!SafeCopy(inv + kInv_ItemsBegin, &b, 8) || !b) return false;
     const uintptr_t tmp = reinterpret_cast<uintptr_t>(calloc(1, kItem_Stride));
     if (!tmp) return false;
     bool ok = false;
@@ -1061,7 +1022,7 @@ int ApplyLayout() {
         return -1;
     }
     uintptr_t b = 0;
-    Read(inv + kInv_ItemsBegin, &b, 8);
+    SafeCopy(inv + kInv_ItemsBegin, &b, 8);
     auto rec = [&](int i) { return b + static_cast<size_t>(i) * kItem_Stride; };
     int moves = 0;
     // 1. the right KIND of item in every slot, by swaps first
@@ -1109,7 +1070,7 @@ int ApplyLayout() {
     for (int i = 0; i < want.count; ++i) {
         if (want.slots[i].amount <= 0 || !SameKind(mine.slots[i], want.slots[i])) continue;
         int32_t now = 0;
-        Read(rec(i) + kItem_Count, &now, 4);
+        SafeCopy(rec(i) + kItem_Count, &now, 4);
         if (now == want.slots[i].amount || now <= 0) continue;
         __try {
             *reinterpret_cast<int32_t*>(rec(i) + kItem_Count) = want.slots[i].amount;
@@ -1259,7 +1220,7 @@ void TestGuestUseOutsideFight() {
     const uintptr_t raid = Raid();
     const uintptr_t inv = raid ? raid + kRaid_Inventory : 0;
     uintptr_t pb = 0, hero = 0, b = 0, e = 0;
-    if (!inv || !Read(raid + kRaid_PartyBegin, &pb, 8) || !pb || !Read(pb, &hero, 8) || !hero) return;
+    if (!inv || !SafeCopy(raid + kRaid_PartyBegin, &pb, 8) || !pb || !SafeCopy(pb, &hero, 8) || !hero) return;
     {   // [diag] fight_item_hero=<name>: that hero instead of the lead
         char only[48] = {};
         char ini[MAX_PATH] = {};
@@ -1269,21 +1230,21 @@ void TestGuestUseOutsideFight() {
         strcat_s(ini, "ddcoop.ini");
         DdcIniStr("diag", "fight_item_hero", "", only, sizeof(only), ini);
         uintptr_t pe = 0;
-        Read(raid + kRaid_PartyEnd, &pe, 8);
+        SafeCopy(raid + kRaid_PartyEnd, &pe, 8);
         for (uintptr_t p = pb; only[0] && p < pe; p += 8) {
             uintptr_t h = 0;
             char nm[48] = {};
-            if (Read(p, &h, 8) && h) ActorName(h, nm, sizeof(nm));
+            if (SafeCopy(p, &h, 8) && h) ActorName(h, nm, sizeof(nm));
             if (_stricmp(nm, only) == 0) { hero = h; break; }
         }
     }
-    Read(inv + kInv_ItemsBegin, &b, 8);
-    Read(inv + kInv_ItemsEnd, &e, 8);
+    SafeCopy(inv + kInv_ItemsBegin, &b, 8);
+    SafeCopy(inv + kInv_ItemsEnd, &e, 8);
     for (uintptr_t it = b; b && it < e; it += kItem_Stride) {
         int32_t count = 0;
         char name[64] = {};
-        Read(it + kItem_Count, &count, sizeof(count));
-        Read(it + kItem_Name, name, sizeof(name) - 1);
+        SafeCopy(it + kItem_Count, &count, sizeof(count));
+        SafeCopy(it + kItem_Name, name, sizeof(name) - 1);
         if (count <= 0 || _stricmp(name, want) != 0) continue;
         auto use = reinterpret_cast<UseFn>(g_base + kHeroUseItem);
         uint64_t r = 0;
@@ -1294,7 +1255,7 @@ void TestGuestUseOutsideFight() {
             return;
         }
         int32_t after = 0;
-        Read(it + kItem_Count, &after, sizeof(after));
+        SafeCopy(it + kItem_Count, &after, sizeof(after));
         char nm[48] = {};
         ActorName(hero, nm, sizeof(nm));
         Logf("item sync: TEST -- tried %s on %s outside a fight: %s (had %d, has %d)", want, nm,
@@ -1308,13 +1269,13 @@ namespace {
 int SlotOf(uint32_t type_hash, uint32_t id_hash) {
     const uintptr_t raid = Raid();
     uintptr_t b = 0, e = 0;
-    if (!raid || !Read(raid + kRaid_Inventory + kInv_ItemsBegin, &b, 8) || !Read(raid + kRaid_Inventory + kInv_ItemsEnd, &e, 8)) return -1;
+    if (!raid || !SafeCopy(raid + kRaid_Inventory + kInv_ItemsBegin, &b, 8) || !SafeCopy(raid + kRaid_Inventory + kInv_ItemsEnd, &e, 8)) return -1;
     for (uintptr_t it = b; b && it < e; it += kItem_Stride) {
         int32_t count = 0;
         uint32_t type = 0, id = 0;
-        Read(it + kItem_Count, &count, 4);
-        Read(it + kItem_TypeHash, &type, 4);
-        Read(it + kItem_Id, &id, 4);
+        SafeCopy(it + kItem_Count, &count, 4);
+        SafeCopy(it + kItem_TypeHash, &type, 4);
+        SafeCopy(it + kItem_Id, &id, 4);
         if (count > 0 && type == type_hash && id == id_hash) return static_cast<int>((it - b) / kItem_Stride);
     }
     return -1;
@@ -1334,7 +1295,7 @@ void PollItemSync() {
     TestGuestUseOutsideFight();
     TestInventoryShuffle();
     RunRequests();
-    // THE USES BEFORE THE SUPPLIES (2026-12-06). A use is the cause, the supplies
+    // THE USES BEFORE THE SUPPLIES. A use is the cause, the supplies
     // count only its result: applied the other way round, a use that waited while
     // this game loaded found its item already taken away by the count, was never
     // used here, and its buff (Dog Treats) was missing on this game alone.

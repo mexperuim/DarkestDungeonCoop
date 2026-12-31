@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <cstring>
 
+#include "mem.h"
 #include "controller.h"
 #include "dd_offsets.h"
 #include "log.h"
@@ -20,17 +21,6 @@ uintptr_t g_hovered = 0;
 unsigned g_hovered_guid = 0;
 int g_hovered_rank = -1;
 bool g_hovered_is_hero = false;
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 // rank_mask is a bit per rank (0x1 = rank 1). Return a 0-based index.
 int RankFromMask(unsigned mask) {

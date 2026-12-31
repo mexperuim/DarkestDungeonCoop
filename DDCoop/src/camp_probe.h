@@ -4,15 +4,18 @@ namespace ddc {
 
 class Resolver;
 
-// Does the campfire open on both machines?
+// CAMPING, THE SAME ON EVERY GAME (host -> guests).
 //
-// Camping has never been played in co-op, and it is not a quiet corner: it
-// hands out buffs, heals, relieves stress and eats food, all on the party the
-// battle snapshots compare. A camp that happens on one side only puts the two
-// parties on different numbers before the next fight starts.
+// The host camps; every guest's campfire follows it through its phases, with the host's
+// dice for the campfire and the night-ambush rolls, and runs each camping skill the host's
+// game performed, with the same hero, target and dice. The meal's cost and healing arrive
+// with the supplies and the party state (item_sync, trinket_sync).
+// A guest's own camping skill is asked for first: camp_ask.cpp.
 //
-// READ-ONLY, and it does not sync anything. It answers "did this happen here,
-// and when" -- which no log can answer today, because nothing hooks camping.
+// Owns: where the host's camp is, and the skills waiting for this game's skills phase.
+// Tests: tools/camp_test.py (camp, late, off, ambush, drop, four).
+//
+// (The name is from when this only watched whether a campfire opened at all.)
 bool InstallCampProbe(const Resolver& res, int enabled);
 
 // Every frame: notices the campfire screen going away, since nothing announces

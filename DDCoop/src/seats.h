@@ -42,7 +42,7 @@ struct ActorSlot;
 // Player numbers come from the transport: the host is 0, each guest the number
 // the host assigned it (net.h PlayerAssign). Numbers can have gaps -- Player 2
 // may leave while Player 3 stays -- so ask PlayerPresent, not PlayerCount.
-// Up to 8 players (2026-12-06, user: "any additional players can go into
+// Up to 8 players (2026-12-06: "any additional players can go into
 // spectators ... keep growing it until it hits 8"). Send masks are 8 bits: one
 // per player number 0..7. Players 1-3 start on Heroes, 4-7 on Spectators (there
 // are only four heroes); the host can move anyone.

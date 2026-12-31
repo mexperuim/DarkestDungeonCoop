@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "mem.h"
 #include "battle_probe.h"
 #include "controller.h"
 #include "dd_offsets.h"
@@ -13,28 +14,12 @@
 #include "resolve.h"
 
 namespace ddc {
+using namespace off;   // dd_offsets.h
 namespace {
 
-constexpr ptrdiff_t kSwapTrinket     = 0x5D3590;   // Hero::SwapTrinket(hero, old_id, new_id)
-constexpr ptrdiff_t kHero_ItemsBegin = 0x1288;     // Hero+0x1280 inventory's item vector
-constexpr ptrdiff_t kHero_ItemsEnd   = 0x1290;
-constexpr ptrdiff_t kItem_Stride     = 0x5A8;
-constexpr ptrdiff_t kItem_Type       = 0x04;       // char[64], "trinket"
-constexpr ptrdiff_t kItem_Name       = 0x48;       // char[64]
-constexpr ptrdiff_t kItem_Id         = 0x88;       // hash of the name: the trinket id
-constexpr ptrdiff_t kRaid_PartyBegin = 0x08;
-constexpr ptrdiff_t kRaid_PartyEnd   = 0x10;
-constexpr ptrdiff_t kHero_Stress     = 0x12FC;   // float, saved as "m_Stress"
 // Mental state. Recovered from the engine's own asserts, which name
 // Actor::SetPendingAffliction / SetPendingVirtue and the fields they guard.
-constexpr ptrdiff_t kHero_Trait             = 0x124C;
-constexpr ptrdiff_t kHero_Affliction        = 0x1250;   // m_AfflictionTypeId
-constexpr ptrdiff_t kHero_Virtue            = 0x1254;   // m_VirtueTypeId
-constexpr ptrdiff_t kHero_PendingAffliction = 0x1258;
-constexpr ptrdiff_t kHero_PendingVirtue     = 0x125C;
-constexpr ptrdiff_t kItem_TypeHash   = 0x44;
 // The trinket type hash Hero::SwapTrinket matches Item+0x44 against.
-constexpr ptrdiff_t kGlobal_TrinketTypeHash = 0x2A6F868;
 
 using SwapFn = char (*)(uintptr_t hero, int old_id, int new_id);
 
@@ -49,12 +34,7 @@ using SwapFn = char (*)(uintptr_t hero, int old_id, int new_id);
 // it: empty the record in place, let the inventory recount and settle, then
 // recompute the actor's buffs. Nothing here builds an engine object by hand --
 // Item::Clear owns that work, including releasing the list the record holds.
-constexpr ptrdiff_t kItemClear          = 0x5DE910;   // Item::Clear(item)
-constexpr ptrdiff_t kInventorySettle    = 0x5E1830;   // recount + merge + notify
-constexpr ptrdiff_t kUpdateTrinketBuffs = 0x481A40;   // Actor::UpdateTrinketBuffs
 // NOT 0x483B70: the leaked name table says that, this build calls 0x481A40.
-constexpr ptrdiff_t kHero_Inventory     = 0x1280;
-constexpr ptrdiff_t kItem_Amount        = 0x00;       // <= 0 means an empty slot
 
 using ItemClearFn  = void (*)(uintptr_t item);
 using SettleFn     = void (*)(uintptr_t inventory);
@@ -68,30 +48,21 @@ bool g_peer_dirty = false;
 PartyStateMsg g_party{};
 bool g_party_dirty = false;
 
-bool Read(uintptr_t at, void* out, size_t n) {
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 int PartyActorsImpl(uintptr_t* out, int cap) {
     // The overlay's owner labels (seats.cpp) ask from the first frame drawn, which
     // can come before InstallTrinketSync: with no base yet this read the raw RVA
     // and the crash reporter logged two red "!!! EXCEPTION" lines at a guest's
-    // start (2026-10-25).
+    // start.
     if (!g_base) return 0;
     uintptr_t raid = 0;
-    Read(g_base + off::kGlobal_Raid, &raid, sizeof(raid));
+    SafeCopy(g_base + off::kGlobal_Raid, &raid, sizeof(raid));
     uintptr_t b = 0, e = 0;
-    if (!raid || !Read(raid + kRaid_PartyBegin, &b, 8) || !Read(raid + kRaid_PartyEnd, &e, 8) ||
+    if (!raid || !SafeCopy(raid + kRaid_PartyBegin, &b, 8) || !SafeCopy(raid + kRaid_PartyEnd, &e, 8) ||
         !b || e < b) return 0;
     int n = 0;
     for (uintptr_t p = b; p < e && n < cap; p += 8) {
         uintptr_t a = 0;
-        if (Read(p, &a, 8) && a) out[n++] = a;
+        if (SafeCopy(p, &a, 8) && a) out[n++] = a;
     }
     return n;
 }
@@ -99,19 +70,19 @@ int PartyActorsImpl(uintptr_t* out, int cap) {
 // One hero's equipped trinkets, as ids (and names, for the log).
 int HeroTrinkets(uintptr_t hero, int32_t* ids, char (*names)[32], int cap) {
     uintptr_t b = 0, e = 0;
-    if (!Read(hero + kHero_ItemsBegin, &b, 8) || !Read(hero + kHero_ItemsEnd, &e, 8) ||
+    if (!SafeCopy(hero + kHero_TrinketsBegin, &b, 8) || !SafeCopy(hero + kHero_TrinketsEnd, &e, 8) ||
         !b || e < b || (e - b) / kItem_Stride > 16) return 0;
     int n = 0;
     for (uintptr_t it = b; it < e && n < cap; it += kItem_Stride) {
         char type[16] = {};
-        if (!Read(it + kItem_Type, type, sizeof(type) - 1)) continue;
+        if (!SafeCopy(it + kItem_Type, type, sizeof(type) - 1)) continue;
         if (strcmp(type, "trinket") != 0) continue;
         int32_t id = 0;
-        if (!Read(it + kItem_Id, &id, sizeof(id)) || id == 0) continue;
+        if (!SafeCopy(it + kItem_Id, &id, sizeof(id)) || id == 0) continue;
         ids[n] = id;
         if (names) {
             names[n][0] = '\0';
-            Read(it + kItem_Name, names[n], sizeof(names[n]) - 1);
+            SafeCopy(it + kItem_Name, names[n], sizeof(names[n]) - 1);
             names[n][sizeof(names[n]) - 1] = '\0';
         }
         ++n;
@@ -191,17 +162,17 @@ void Apply() {
         int filled = 0;
         if (nm > ne) {
             int32_t type_hash = 0;
-            Read(g_base + kGlobal_TrinketTypeHash, &type_hash, sizeof(type_hash));
+            SafeCopy(g_base + kGlobal_TrinketTypeHash, &type_hash, sizeof(type_hash));
             uintptr_t b = 0, e = 0;
-            Read(heroes[i] + kHero_ItemsBegin, &b, 8);
-            Read(heroes[i] + kHero_ItemsEnd, &e, 8);
+            SafeCopy(heroes[i] + kHero_TrinketsBegin, &b, 8);
+            SafeCopy(heroes[i] + kHero_TrinketsEnd, &e, 8);
             for (int p = pairs; p < nm && type_hash && b && e > b; ++p) {
                 uintptr_t empty = 0;
                 for (uintptr_t it = b; it < e; it += kItem_Stride) {
                     char type[16] = {};
                     int32_t id = 0;
-                    Read(it + kItem_Type, type, sizeof(type) - 1);
-                    Read(it + kItem_Id, &id, sizeof(id));
+                    SafeCopy(it + kItem_Type, type, sizeof(type) - 1);
+                    SafeCopy(it + kItem_Id, &id, sizeof(id));
                     if (strcmp(type, "trinket") != 0 || id == 0) { empty = it; break; }
                 }
                 if (!empty) break;
@@ -233,15 +204,15 @@ void Apply() {
             }
             // Find the record by the same two fields the engine matches on.
             int32_t type_hash = 0;
-            Read(g_base + kGlobal_TrinketTypeHash, &type_hash, sizeof(type_hash));
+            SafeCopy(g_base + kGlobal_TrinketTypeHash, &type_hash, sizeof(type_hash));
             uintptr_t b = 0, e = 0, slot = 0;
-            Read(heroes[i] + kHero_ItemsBegin, &b, 8);
-            Read(heroes[i] + kHero_ItemsEnd, &e, 8);
+            SafeCopy(heroes[i] + kHero_TrinketsBegin, &b, 8);
+            SafeCopy(heroes[i] + kHero_TrinketsEnd, &e, 8);
             for (uintptr_t it = b; type_hash && b && e > b && it < e; it += kItem_Stride) {
                 int32_t amount = 0, th = 0, id = 0;
-                Read(it + kItem_Amount, &amount, sizeof(amount));
-                Read(it + kItem_TypeHash, &th, sizeof(th));
-                Read(it + kItem_Id, &id, sizeof(id));
+                SafeCopy(it + kItem_Amount, &amount, sizeof(amount));
+                SafeCopy(it + kItem_TypeHash, &th, sizeof(th));
+                SafeCopy(it + kItem_Id, &id, sizeof(id));
                 if (amount > 0 && th == type_hash && id == extra[p]) { slot = it; break; }
             }
             if (!slot) {
@@ -271,18 +242,18 @@ void BuildParty(PartyStateMsg* m) {
     for (int i = 0; i < n; ++i) {
         auto& h = m->heroes[m->count++];
         h.guid = ActorGuid(heroes[i]);
-        Read(heroes[i] + off::kActor_CurrentHp, &h.hp, sizeof(float));
-        Read(heroes[i] + kHero_Stress, &h.stress, sizeof(float));
+        SafeCopy(heroes[i] + off::kActor_CurrentHp, &h.hp, sizeof(float));
+        SafeCopy(heroes[i] + kHero_Stress, &h.stress, sizeof(float));
         {
             unsigned rm = 0;
-            Read(heroes[i] + off::kActor_RankMask, &rm, sizeof(rm));
+            SafeCopy(heroes[i] + off::kActor_RankMask, &rm, sizeof(rm));
             h.rank_mask = static_cast<uint16_t>(rm);
         }
-        Read(heroes[i] + kHero_Trait, &h.trait, sizeof(int32_t));
-        Read(heroes[i] + kHero_Affliction, &h.affliction, sizeof(int32_t));
-        Read(heroes[i] + kHero_Virtue, &h.virtue, sizeof(int32_t));
-        Read(heroes[i] + kHero_PendingAffliction, &h.pending_affliction, sizeof(int32_t));
-        Read(heroes[i] + kHero_PendingVirtue, &h.pending_virtue, sizeof(int32_t));
+        SafeCopy(heroes[i] + kHero_Trait, &h.trait, sizeof(int32_t));
+        SafeCopy(heroes[i] + kHero_Affliction, &h.affliction, sizeof(int32_t));
+        SafeCopy(heroes[i] + kHero_Virtue, &h.virtue, sizeof(int32_t));
+        SafeCopy(heroes[i] + kHero_PendingAffliction, &h.pending_affliction, sizeof(int32_t));
+        SafeCopy(heroes[i] + kHero_PendingVirtue, &h.pending_virtue, sizeof(int32_t));
     }
 }
 
@@ -327,25 +298,17 @@ void ApplyParty() {
 
     // PARTY ORDER, checked before anything else.
     //
-    // A hero moved back into position outside battle reorders the party, and
-    // nothing carried that across: the host had one hero in slot 0 and the guest
-    // another, so afterwards every turn belonged to a different hero on each
-    // screen -- HP corrections included, since those are matched by guid and
-    // would be applied to whoever now stood there.
+    // A hero moved outside battle reorders the party. With different orders every turn belongs to a
+    // different hero on each screen, and HP corrections go to whoever now stands there.
     //
-    // The guest cannot simply shuffle its own party: reordering outside battle
-    // is a UI action with rules (a hero can move only so far), and writing ranks
-    // by hand would leave the engine's own idea of the order untouched. What it
-    // CAN do is notice, say so plainly, and ask for the campaign again -- the
-    // same cure FIX DESYNC uses, which is known to work.
-    // NO CLOCK (2026-10-22; it ignored a disagreement for 10 s after a hallway move
-    // and asked again every 30 s). Messages arrive in the order they were sent, so
-    // this report comes after every move the host made before it: the one moment
-    // the orders may honestly differ is a move that has ARRIVED and is not applied
-    // yet. Then the comparison waits for it (g_party_dirty stays set) instead of
-    // guessing how long a move takes over a slow connection.
-    // One reload per disagreement; the same disagreement after it is said once,
-    // with what to do, rather than reloading in a loop.
+    // The guest cannot simply shuffle its own party: reordering outside battle is a UI action with
+    // rules, and writing ranks by hand would leave the engine's own idea of the order untouched.
+    // What it CAN do is notice, say so plainly, and ask for the campaign again, as FIX DESYNC does.
+    // NO CLOCK. Messages arrive in the order they were sent, so this report comes after every move
+    // the host made before it: the one moment the orders may honestly differ is a move that has
+    // ARRIVED and is not applied yet. Then the comparison waits for it (g_party_dirty stays set).
+    // One reload per disagreement; the same disagreement after it is said once, with what to do,
+    // rather than reloading in a loop.
     {
         static bool asked = false;
         static bool told = false;
@@ -360,7 +323,7 @@ void ApplyParty() {
             for (int i = 0; i < n; ++i) {
                 if (ActorGuid(heroes[i]) != w.guid) continue;
                 unsigned mine = 0;
-                Read(heroes[i] + off::kActor_RankMask, &mine, sizeof(mine));
+                SafeCopy(heroes[i] + off::kActor_RankMask, &mine, sizeof(mine));
                 if (mine && mine != w.rank_mask) disagrees = true;
                 break;
             }
@@ -385,8 +348,8 @@ void ApplyParty() {
             const auto& w = g_party.heroes[k];
             if (w.guid != guid) continue;
             float hp = 0.0f, st = 0.0f;
-            Read(heroes[i] + off::kActor_CurrentHp, &hp, sizeof(hp));
-            Read(heroes[i] + kHero_Stress, &st, sizeof(st));
+            SafeCopy(heroes[i] + off::kActor_CurrentHp, &hp, sizeof(hp));
+            SafeCopy(heroes[i] + kHero_Stress, &st, sizeof(st));
             // 0 HP OUTSIDE A FIGHT IS DEATH'S DOOR, NOT DEATH (2026-12-06, full Cove run):
             // a trap took the host's Reynauld to 0 HP and +10 stress, and this used to
             // stop here for any hero at 0 -- so the guests kept him at 1 HP AND missed the
@@ -420,25 +383,22 @@ void ApplyParty() {
             // that check, so without this its hero sits at 100 stress with no
             // affliction while the host's is afflicted.
             int32_t mine[5] = {};
-            Read(heroes[i] + kHero_Trait, &mine[0], sizeof(int32_t));
-            Read(heroes[i] + kHero_Affliction, &mine[1], sizeof(int32_t));
-            Read(heroes[i] + kHero_Virtue, &mine[2], sizeof(int32_t));
-            Read(heroes[i] + kHero_PendingAffliction, &mine[3], sizeof(int32_t));
-            Read(heroes[i] + kHero_PendingVirtue, &mine[4], sizeof(int32_t));
+            SafeCopy(heroes[i] + kHero_Trait, &mine[0], sizeof(int32_t));
+            SafeCopy(heroes[i] + kHero_Affliction, &mine[1], sizeof(int32_t));
+            SafeCopy(heroes[i] + kHero_Virtue, &mine[2], sizeof(int32_t));
+            SafeCopy(heroes[i] + kHero_PendingAffliction, &mine[3], sizeof(int32_t));
+            SafeCopy(heroes[i] + kHero_PendingVirtue, &mine[4], sizeof(int32_t));
             const int32_t want[5] = {w.trait, w.affliction, w.virtue,
                                      w.pending_affliction, w.pending_virtue};
-            // A VIRTUE OR AFFLICTION THIS GAME DID NOT ROLL (2026-11-13). Out of a fight
-            // the host alone rolls it -- a curio, an obstacle dug through, a corridor step
-            // -- and the guest's stress arrives as a number, so its game never runs the
-            // check or the reveal that turns pending into current, and that reveal is
-            // what puts the buffs on the hero. Copying the ids (as this did) gave the id
-            // without the buffs: a virtuous Dismas without its +SPD rolled 9 where the
-            // host's rolled 13, and the next fight split on its first turn (run8).
-            // Handing it over as PENDING was tried (run hand test 17:21): the guest's
-            // game never converts a pending it did not roll, and the fight split anyway.
-            // So: copy the ids, so the two games agree at once, and ask the host for its
-            // save -- loading it is the engine's own way of putting a hero together, buffs
-            // and all. Once per hero and state; a hero breaking out of a fight is rare.
+            // A VIRTUE OR AFFLICTION THIS GAME DID NOT ROLL. Out of a fight the host alone rolls it
+            // -- a curio, an obstacle dug through, a corridor step -- and the guest's stress
+            // arrives as a number, so its game never runs the reveal that puts the buffs on the
+            // hero. Copying the ids gives the id without the buffs, and the next fight's initiative
+            // splits. Handing it over as PENDING does not work either: the game never converts a
+            // pending it did not roll.
+            // So: copy the ids, so the two games agree at once, and ask the host for its save --
+            // loading it is the engine's own way of putting a hero together, buffs and all. Once
+            // per hero and state; a hero breaking out of a fight is rare.
             const bool aff_new = w.affliction != 0 && mine[1] != w.affliction;
             const bool vir_new = w.virtue != 0 && mine[2] != w.virtue;
             if ((aff_new || vir_new) && !BattleIsLive() &&

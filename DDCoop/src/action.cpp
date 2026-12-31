@@ -335,21 +335,12 @@ bool HasUsableRemoteAction(uint32_t actor_guid, uint32_t expected_seq) {
 }
 
 bool WaitForRemoteAction(uint32_t actor_guid) {
-    // BOTH roles wait. The gate was host-only, which made it half a mechanism:
-    // the host blocked for monster decisions, but nothing made the guest block
-    // for hero ones. A live run showed the consequence starkly -- the guest's
-    // autobattle finished the ENTIRE fight while the host's player was on turn
-    // five, and every hero decision arrived at a battle that was already over.
+    // BOTH roles wait: a turn cannot proceed without the decision that defines it, whichever side
+    // owns it. If only the host waited, a guest's fight would run ahead and finish on its own.
     //
-    // A turn cannot proceed without the decision that defines it, whichever side
-    // owns it.
-    //
-    // NO CLOCK IN HERE (the players' rule, 2026-10-09: this is a strategy game and
-    // a decision may take minutes). The wait ends on one of three EVENTS: the
-    // decision arrives; the connection it could have come over is gone; or the
-    // owner's own report proves it will never send one (CheckRemoteWait), which
-    // sends the fight again and still waits. It used to give up after 120 s with
-    // no peer, and to judge a fight "stuck" after 20 s and "parted" after 30 s.
+    // NO CLOCK IN HERE: a decision may take minutes. The wait ends on one of three EVENTS: the
+    // decision arrives; the connection it could have come over is gone; or the owner's own report
+    // proves it will never send one (CheckRemoteWait), which sends the fight again and still waits.
     if (CurrentRole() == Role::None || actor_guid == 0) return false;
 
     // Already here? Then the guest was ahead and there is nothing to wait for --
@@ -442,6 +433,8 @@ bool WaitForRemoteAction(uint32_t actor_guid) {
         Sleep(1);   // yields without spinning the core; the wire is milliseconds
     }
 }
+
+void ForgetTakenDecision() { g_taken_guid = 0; }
 
 int32_t TakeRngCorrection(int32_t* rules_state) {
     const int32_t v = g_taken_rng;

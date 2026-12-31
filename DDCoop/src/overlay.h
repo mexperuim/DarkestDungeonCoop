@@ -17,10 +17,8 @@ namespace ddc {
 // read by alt-tabbing to a text file, and there is nowhere to put connection
 // state, desync counts, or anything a player would actually act on.
 //
-// MenaceCoop had a real panel -- host/guest, IP and port, connect, FIX DESYNC,
-// pass turn, on-screen banners -- but Menace is Unity, so it could drop UI
-// objects straight into the game's own canvas. Darkest Dungeon is native C++ on
-// SDL2 + OpenGL with no managed UI to borrow, so the panel has to be drawn.
+// The game is native C++ on SDL2 + OpenGL with no UI toolkit to borrow, so the panel has
+// to be drawn.
 //
 // HOW
 // Dear ImGui, rendered from a hook on SDL_GL_SwapWindow -- after the game has

@@ -3,31 +3,19 @@
 
 namespace ddc {
 
-// Keep the guest's copy of the campaign current, at the moments it matters.
+// Keep the guests' copy of the campaign current, at the moments it matters.
 //
-// THE SHAPE. The guest plays the host's campaign, and the only thing that has
-// ever produced matching parties AND matching actor guids is both sides holding
-// the same save. A copy taken once at launch goes stale the moment the host
-// recruits, upgrades, or changes the party -- so it is refreshed instead of
-// replicated.
+// The only thing that produces matching parties AND matching actor guids is every game
+// holding the same save. So the save is sent, never rebuilt piece by piece: one mechanism
+// that is correct by construction.
 //
-// WHY NOT REPLICATE THE HAMLET. Recruiting, provisioning, upgrading, quest
-// selection, trinkets, stress relief -- each would need its own message and its
-// own apply path, and each is a chance for the two campaigns to drift apart
-// SILENTLY. That is a second implementation of the town, kept in agreement with
-// the first by hope. Copying the save is one mechanism that is correct by
-// construction.
+// WHEN. On entering a campaign and on embarking (the raid is about to be built, and from
+// here on guids matter); when a player joins or returns; and as the repair for anything
+// found different: FIX DESYNC, or a check that asks for it (ResyncReason, net.h).
 //
-// WHEN. Two boundaries:
-//   - entering a campaign: the guest needs the campaign at all
-//   - embarking: the raid is about to be built, and from here on guids matter
-// Between them the copy is allowed to be stale, because nothing the guest does
-// with a stale town affects anything.
-//
-// HOW. The host copies its own profile directory over the guest's, then sends a
-// Resync. Both are plain files under Documents\Darkest now -- which is precisely
-// what switching the engine off Steam storage bought. The guest then re-runs the
-// ordinary join, so re-adopting a campaign is the same code path as adopting one.
+// HOW. The host waits until its game has written the save, streams it (save_transfer.h) and
+// sends a Resync; the guest runs the ordinary join again (join.h). While a guest loads, the
+// host stands still (sync_barrier.h).
 void InstallResync(int enabled, int host_profile, int guest_profile);
 
 // Every frame, on the game thread. Host-side; a no-op for the guest.
@@ -56,9 +44,5 @@ bool ResyncDeferred();
 int ResyncGuestProfile();
 // Developer test only: [diag] test_fix_desync_s=N presses FIX DESYNC on the guest.
 void PollTestFixDesync();
-
-// Make profile_<to> an exact copy of profile_<from> (copies, then deletes what
-// <from> lacks). False if <from> holds no save or any file failed.
-bool MirrorProfile(int from, int to, int* copied, int* pruned);
 
 } // namespace ddc

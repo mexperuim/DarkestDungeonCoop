@@ -12,10 +12,8 @@ void CurrentAreaLabel(char* out, size_t cap);
 
 // The guest walks where the host walks.
 //
-// WHY THIS AND NOT MORE RE-SYNCING. Re-adopting the host's save puts the guest
-// in the right room, but costs ~17 seconds of reload. That is fine once per
-// embark and impossible once per corridor, so staying together needs a cheap
-// mechanism of its own.
+// Loading the host's save also puts a guest in the right room, but costs a reload. That is
+// fine once per embark and impossible once per corridor.
 //
 // WHAT CROSSES THE WIRE. A room's identity, twice over:
 //
@@ -24,14 +22,10 @@ void CurrentAreaLabel(char* out, size_t cap);
 //   index  the slot in the Raid's area vector at Raid+0x740. The player's walk
 //          mapped rooA->0, corA->1, rooB->2, corB->3, rooD->6.
 //
-// Both, deliberately. The names look AUTHORED, and this was measured in a
-// hardcoded plot dungeon -- a procedurally generated map may not carry them. An
-// index survives generation. Conversely, if the two sides ever built their
-// vectors in a different order, the index would silently point at the wrong room
-// and only the name would catch it. Sending both means either failing alone is
-// DETECTED rather than acted on: the guest refuses to move when they disagree.
+// Both, deliberately: the guest refuses to move when they disagree, so either one being
+// wrong is DETECTED rather than acted on.
 //
-// HOW THE MOVE HAPPENS. Raid::MoveToArea (rva 0x613370) -- the function the game
+// HOW THE MOVE HAPPENS. Raid::MoveToArea -- the function the game
 // uses itself, which sets the current area and then calls Area::Enter. Driving
 // the arrival directly would skip whatever the move does around it.
 void InstallMovement(int enabled);

@@ -1100,8 +1100,8 @@ void ApplyPendingMove() {
         // Before the move, as the engine's own travel request does.
         TurnCorridorLikeTheEngine(CurrentArea(), target);
 
-        // "WHERE THE PARTY CAME FROM" -- the write the driven move was missing
-        //. Both engine travel paths set Raid+0x55D8 to the index of
+        // "WHERE THE PARTY CAME FROM" -- the write the driven move was missing.
+        // Both engine travel paths set Raid+0x55D8 to the index of
         // the area being left, right before Raid_MoveToArea; the retreat walks the
         // party out to that area. Without it a guest kept the area from one move
         // earlier: after a retreat its engine walked to rooO while the host's

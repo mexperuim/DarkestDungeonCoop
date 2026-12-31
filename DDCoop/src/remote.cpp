@@ -197,8 +197,8 @@ void Enqueue(const std::string& line) {
         }
         g_queue.push_back({Step::Up, c, d});
     } else if (v == "mclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
-        // A host click its own game IGNORES but the Hamlet mirror still sends
-        //: what a click on a dialog that is still opening looks like.
+        // A host click its own game IGNORES but the Hamlet mirror still sends:
+        // what a click on a dialog that is still opening looks like.
         g_queue.push_back({Step::Move, a, b});   // the hover both games need; harmless here
         g_queue.push_back({Step::Sleep, 300});
         Step d{Step::Down, a, b}; d.mirror_only = true; g_queue.push_back(d);

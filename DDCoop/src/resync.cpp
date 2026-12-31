@@ -229,27 +229,6 @@ bool CopyProfile(const char* src, const char* dst, int* copied, int* failed) {
 
 } // namespace
 
-// Replace profile_<to> with an exact copy of profile_<from>: every save file
-// copied, and every file <from> no longer has removed. The launch-time mirror
-// and the in-game re-sync share this, so neither can merge.
-bool MirrorProfile(int from, int to, int* copied, int* pruned) {
-    if (copied) *copied = 0;
-    if (pruned) *pruned = 0;
-    if (from < 0 || to < 0 || from == to) return false;
-    char root[MAX_PATH] = {};
-    if (!SaveRoot(root, sizeof(root))) return false;
-    char src[MAX_PATH] = {};
-    char dst[MAX_PATH] = {};
-    sprintf_s(src, sizeof(src), "%s\\profile_%d", root, from);
-    sprintf_s(dst, sizeof(dst), "%s\\profile_%d", root, to);
-    int c = 0, f = 0;
-    const bool ok = CopyProfile(src, dst, &c, &f);
-    const int p = ok ? PruneExtras(src, dst) : 0;
-    if (copied) *copied = c;
-    if (pruned) *pruned = p;
-    return ok && f == 0;
-}
-
 // FIX DESYNC -- and a guest arriving mid-campaign. Send the current save now
 // and have the guest go to the main menu and rejoin: the same cure the Hamlet
 // boundary applies, and the most reliable one there is, because a reloaded

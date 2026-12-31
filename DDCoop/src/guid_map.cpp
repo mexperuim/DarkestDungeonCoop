@@ -440,8 +440,8 @@ void GuidMapObserveLocal(const ControllerTable& t) {
         strncpy_s(ls.name, c.name[0] ? c.name : "?", _TRUNCATE);
     }
     // WHO COMMANDS EACH UNIT IS READ THROUGH THE PAIRING (seats.cpp WireGuid), and
-    // this table was just built with the old one. A Farmstead wave's reinforcements
-    //: the Monsters player's table, built before the new monsters
+    // this table was just built with the old one. A Farmstead wave's reinforcements:
+    // the Monsters player's table, built before the new monsters
     // were paired, gave it two Farmhands that were not its own and left its
     // Foreman to the host -- each waited on the other. So a changed pairing
     // builds the table again (that build finds the pairing unchanged).

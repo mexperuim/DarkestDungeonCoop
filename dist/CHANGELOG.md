@@ -1,6 +1,6 @@
 # DD Co-op changelog
 
-## 1.5.2 (2026-12-30)
+## 1.5.2 (2026-12-31)
 Works together with 1.5.0 and 1.5.1, but each fix works on the PC that has it, so it is best if everyone updates.
 - **Fixed: a player could not join, and was told the disk was full or a DLC was missing when neither was
   true.** The mod said "disk full" whenever Windows refused to save the host's campaign, and showed that to

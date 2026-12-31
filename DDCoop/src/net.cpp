@@ -34,6 +34,7 @@
 #include "append.h"
 #include "net.h"
 
+#include <utility>
 #include <vector>
 #include <cstdlib>
 #include "guid_map.h"
@@ -43,6 +44,7 @@
 #include "resync.h"
 #include "effect_sync.h"
 #include "ini_gate.h"
+#include "player_key.h"
 #include "seats.h"
 #include "initiative_sync.h"
 #include "resolve_sync.h"
@@ -134,6 +136,9 @@ struct Peer {
     // waiting for its proof, 2 = proved both ways, every message sealed. Nothing
     // of the game crosses before 2, in either direction.
     int auth = 0;
+    // This link belongs to a player: host, once the guest has said who it is and has its
+    // number (SeatGuest); guest, once the host has proved the password.
+    bool seated = false;
     uint8_t my_nonce[32] = {};
     uint8_t their_nonce[32] = {};
     uint8_t key[32] = {};          // the secret's key this link proved (password, or the Steam invite code)
@@ -148,8 +153,8 @@ struct Peer {
 };
 Peer g_peers[kMaxPeers];
 
-// A peer the game talks to: connected AND past the password.
-bool Live(const Peer& p) { return p.connected && p.auth == 2; }
+// A peer the game talks to: connected, past the password, and a known player.
+bool Live(const Peer& p) { return p.connected && p.auth == 2 && p.seated; }
 
 // The two handshake records, in the clear (they carry nothing secret).
 struct AuthHelloMsg {
@@ -182,6 +187,18 @@ uint8_t g_campaign_mask = 0;
 int g_cur_peer = -1;
 // Guest: my player number, from the host's PlayerAssign.
 uint8_t g_my_player = 1;
+
+// Host: who had each number last, for as long as this game runs (player_key.h). A number stays
+// that player's while they are away; somebody new gets one nobody had, and only when there is
+// none left the number of whoever has been gone longest.
+struct KnownPlayer {
+    bool known = false;
+    uint8_t key[kPlayerKeyLen] = {};
+    unsigned left = 0;                 // g_drop_count when they were last lost
+};
+KnownPlayer g_known[kMaxPeers];
+// Guest: the salt of the host it is connecting to (AuthSaltMsg).
+uint8_t g_host_salt[32] = {};
 
 SOCKET g_listen = INVALID_SOCKET;   // host only
 Role g_role = Role::None;
@@ -239,7 +256,7 @@ bool GuestMaySend(MsgType t) {
     case MsgType::ModList: case MsgType::ItemUse: case MsgType::ResyncRequest:
     case MsgType::DlcMissing: case MsgType::SeatRequest: case MsgType::Ping: case MsgType::Pong:
     case MsgType::Cursor: case MsgType::PlayerName: case MsgType::HamletScreen:
-    case MsgType::SharedLog: case MsgType::CampAsk: case MsgType::PropAsk:
+    case MsgType::SharedLog: case MsgType::CampAsk: case MsgType::PropAsk: case MsgType::PlayerKey:
         return true;
     default:
         return false;
@@ -312,6 +329,7 @@ void ClosePeer(Peer& p) {
     p.ping_ms = -1;
     p.ping_sent_at = 0;
     p.auth = 0;
+    p.seated = false;
     p.wire_used = 0;
     AuthCipherStop(&p.cipher);
 }
@@ -322,7 +340,7 @@ void ClosePeer(Peer& p) {
 bool CountedMsg(uint8_t type) {
     const MsgType t = static_cast<MsgType>(type);
     return t != MsgType::GameState && t != MsgType::Ping && t != MsgType::Pong &&
-           t != MsgType::Cursor && t != MsgType::SharedLog;
+           t != MsgType::Cursor && t != MsgType::SharedLog && t != MsgType::PlayerKey;
 }
 
 // DEVELOPER TEST ONLY: every message this machine sends waits `g_test_lag_ms`
@@ -385,7 +403,10 @@ void DropPeer(Peer& p, const char* why) {
         // A guest that is gone is not in a fight or anywhere else.
         p.have_state = false;
         // Whatever was waiting on it can stop: it will never answer.
-        if (was) ++g_peer_generation;
+        if (was) {
+            ++g_peer_generation;
+            g_known[&p - g_peers].left = g_drop_count;
+        }
         Logf("net: %s lost (%s)", PlayerName(SlotPlayer(static_cast<int>(&p - g_peers))), why);
         NamesOnPlayerLeft(SlotPlayer(static_cast<int>(&p - g_peers)));
     } else {
@@ -1500,7 +1521,18 @@ void WrongPassword(Peer& p, const char* text) {
     DropPeer(p, "wrong password");
 }
 
-// Both sides have proved the password: the game's own greeting starts now.
+void SendPlayerKey(Peer& p) {
+    PlayerKeyMsg m{};
+    MakePlayerKey(g_host_salt, m.key);
+    char buf[sizeof(MsgHeader) + sizeof(PlayerKeyMsg)];
+    MsgHeader h{static_cast<uint8_t>(MsgType::PlayerKey), kProtocolVersion,
+                static_cast<uint16_t>(sizeof(PlayerKeyMsg))};
+    memcpy(buf, &h, sizeof(h));
+    memcpy(buf + sizeof(h), &m, sizeof(m));
+    SendRawTo(p, buf, sizeof(buf));
+}
+
+// The link is a player's now: the game's own greeting starts.
 void OnAuthed(int slot) {
     Peer& p = g_peers[slot];
     if (CurrentRole() == Role::Host) {
@@ -1524,7 +1556,47 @@ void OnAuthed(int slot) {
     g_auth_error[0] = 0;
     Logf("net: the host accepted the password -- connected, the link is encrypted "
          "(connection #%u)", g_peer_generation);
+    p.seated = true;
+    SendPlayerKey(p);
     SendHello(p);
+}
+
+// Host: the guest on this link has said who it is. Gives it its number -- the one this player
+// had before, or a new one -- and with it the slot it belongs in. Returns that slot.
+int SeatGuest(int slot, const uint8_t key[kPlayerKeyLen]) {
+    int want = -1;
+    for (int i = 0; i < kMaxPeers; ++i) {
+        if (g_known[i].known && !memcmp(g_known[i].key, key, kPlayerKeyLen)) want = i;
+    }
+    if (want >= 0) {
+        // Back before this game noticed the old link was dead (a lost Wi-Fi, a PC that was
+        // switched off): the old one can never answer again.
+        if (Live(g_peers[want])) DropPeer(g_peers[want], "the same player has connected again");
+        Logf("net: a player who was here before is back -- %s again", PlayerName(SlotPlayer(want)));
+    } else {
+        for (int i = 0; i < kMaxPeers; ++i) {
+            if (Live(g_peers[i])) continue;
+            const bool better = want < 0 || (g_known[want].known &&
+                (!g_known[i].known || g_known[i].left < g_known[want].left));
+            if (better) want = i;
+        }
+        // Never -1: this link's own slot is not a player's yet.
+        g_known[want].known = true;
+        memcpy(g_known[want].key, key, kPlayerKeyLen);
+    }
+    if (want != slot) {
+        // Whoever is in that slot is no player yet either (or nobody is): change places.
+        TxGuard guard;
+        static Peer between;           // too big for the stack
+        between = std::move(g_peers[want]);
+        g_peers[want] = std::move(g_peers[slot]);
+        g_peers[slot] = std::move(between);
+        // This one counts what the NUMBER did, across connections.
+        std::swap(g_peers[want].battle_reports, g_peers[slot].battle_reports);
+    }
+    g_peers[want].seated = true;
+    OnAuthed(want);
+    return want;
 }
 
 // One handshake record. False if the connection was closed.
@@ -1585,6 +1657,7 @@ bool HandleAuth(int slot, const char* body, uint32_t len) {
             return false;
         }
         p.have_salt = true;
+        memcpy(g_host_salt, sm.salt, sizeof(g_host_salt));
         SendAuthProof(p, "proof|2|", p.their_nonce, p.my_nonce);
         return p.connected;
     }
@@ -1624,7 +1697,7 @@ bool HandleAuth(int slot, const char* body, uint32_t len) {
         return false;
     }
     p.auth = 2;
-    OnAuthed(slot);
+    if (!host) OnAuthed(slot);         // the host: once the guest has said who it is (SeatGuest)
     return p.connected;
 }
 
@@ -1668,6 +1741,25 @@ void ReadWire(int slot) {
             return;
         }
         p.rx_used += n;
+        if (!p.seated) {
+            // Host: the first message of a new link, alone in its record.
+            MsgHeader h{};
+            PlayerKeyMsg m{};
+            if (n == static_cast<int>(sizeof(h) + sizeof(m))) {
+                memcpy(&h, p.rx, sizeof(h));
+                memcpy(&m, p.rx + sizeof(h), sizeof(m));
+            }
+            if (static_cast<MsgType>(h.type) != MsgType::PlayerKey || h.length != sizeof(m)) {
+                DropPeer(p, "it did not say who it is");
+                return;
+            }
+            p.rx_used = 0;
+            memmove(p.wire, p.wire + off, static_cast<size_t>(p.wire_used - off));
+            p.wire_used -= off;
+            // It may be in another slot from here on: what else has arrived is read there.
+            ReadWire(SeatGuest(slot, m.key));
+            return;
+        }
         DrainBuffer(slot);
     }
     if (!p.connected) return;
@@ -1696,10 +1788,10 @@ void AcceptGuests() {
         for (int i = 0; i < kMaxPeers; ++i) {
             if (!g_peers[i].connected) { slot = i; break; }
         }
-        // A seat held by a connection that never gave a password goes to the new
+        // A seat held by a connection that never became a player goes to the new
         // one: dialling in and staying silent must not fill the game.
         for (int i = 0; slot < 0 && i < kMaxPeers; ++i) {
-            if (g_peers[i].connected && g_peers[i].auth < 2) {
+            if (g_peers[i].connected && !g_peers[i].seated) {
                 DropPeer(g_peers[i], "a newer connection needed the seat");
                 slot = i;
             }

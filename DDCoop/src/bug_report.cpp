@@ -281,6 +281,9 @@ void Mask(std::string* s) {
         GetPrivateProfileStringA("net", key, "", pw, sizeof(pw), ini);
         if (pw[0]) ReplaceWord(s, pw, "<invite code>");
     }
+    // Nor what tells a host that this player is the same one as before.
+    GetPrivateProfileStringA("net", "player_key", "", pw, sizeof(pw), ini);
+    if (pw[0]) ReplaceWord(s, pw, "<player key>");
     SecureZeroMemory(pw, sizeof(pw));
     MaskIps(s);
     MaskIpv6(s);

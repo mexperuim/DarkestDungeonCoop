@@ -78,6 +78,7 @@ enum class MsgType : uint8_t {
     PropAnswer = 90,     // host -> that guest: done, or why not
     PropDone = 91,       // host -> guests: a trap or curio is used up
     SharedLog = 86,      // each game -> the others: a piece of its masked log (shared_log.cpp)
+    PlayerKey = 92,      // guest -> host, before anything else: who it is (player_key.h)
 };
 
 // The encounter the host has just entered, named the way the engine names it.
@@ -341,9 +342,13 @@ struct SnapshotMsg {
 // Raised with EVERY change to a message or its meaning: games with different numbers refuse
 // each other instead of misreading. The build checks it (tools/check_source.py); what each
 // number brought is in the git history.
-constexpr uint8_t kProtocolVersion = 65;   // 65: CampAsk.., PropAsk.. (guests use camping skills, traps, curios)
+constexpr uint8_t kProtocolVersion = 66;   // 66: PlayerKey (a guest that comes back is the same player)
 
 struct PlayerAssignMsg { uint8_t player; uint8_t pad[3]; };
+
+// Who this guest is (player_key.h). The first message a guest sends; the host lets it in only then.
+constexpr int kPlayerKeyLen = 16;
+struct PlayerKeyMsg { uint8_t key[kPlayerKeyLen]; };
 
 // The guest could not load the host's campaign. Sent so the host reads the same
 // sentence rather than watching a guest that never arrives.

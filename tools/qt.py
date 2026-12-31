@@ -245,6 +245,12 @@ TESTS = [
          passes=[("host", r"skills: TEST -- swapped"), ("guest", r"now has the host's skills here too"),
                  ("guest2", r"now has the host's skills here too"), ("host", r"battle over")], budget=420,
          post=check_fight_logs),
+    Test("hero_move", "a guest's heroes only ever move one rank; the other games get those moves through "
+         "the engine's own picker (an afflicted hero's turn) and still count and roll the same", start="fight",
+         host="hero_picker=1", first_guest="hero_swap=1,hero_ai=0", only_guest2="hero_picker=1",
+         passes=[("guest", r"moves from rank \d to rank \d \(test\)"),
+                 ("host", r"HERO SEAM: guid=\d+ moves to rank"), ("host", r"battle over")],
+         budget=600, post=check_fight_logs),
     Test("deathsdoor", "setup deathsdoor (the Cove party at 1 HP, tools/setups.py): every game starts the "
          "first fight with the edited save; heroes at Death's Door, same on every game",
          start="fight", setup="deathsdoor",
@@ -337,7 +343,7 @@ GROUPS = {
 }
 
 DEV_INSTALLS = ["DarkestDungeon", "DarkestDungeon2"] + ["DarkestDungeon%d" % i for i in range(3, 9)]
-TEST_KEY = re.compile(r"^\s*(test_\w+|steam_\w+|fight_item\w*|draw_callers)\s*=", re.I)
+TEST_KEY = re.compile(r"^\s*(test_\w+|hero_(?:swap|pass|picker)|steam_\w+|fight_item\w*|draw_callers)\s*=", re.I)
 
 
 def clean_inis():

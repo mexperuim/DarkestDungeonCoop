@@ -842,6 +842,7 @@ constexpr ptrdiff_t kRaidGlobalRva = 0x118E2C8;      // [remote]
 constexpr ptrdiff_t kRngDraw = 0x28FCD0;             // int draw(RngStream*), as the curio uses it  [effect_sync]
 constexpr ptrdiff_t kRngStream = 0x2ADD250;          // the stream the curio draws its seed from  [effect_sync]
 constexpr uintptr_t kRulesStreamRva = 0x2ADD250;     // [rng_probe]
+constexpr int32_t kSkillId_Move = 16545747;          // every hero's Move (hash of its name)
 constexpr ptrdiff_t kRva_AutoSelect = 0x5AAE30;      // [hero_ai]
 constexpr ptrdiff_t kRva_FreeVector = 0x233DE0;      // [hero_ai]
 constexpr ptrdiff_t kRva_SkillUsable = 0x5AE3F0;     // [hero_ai]

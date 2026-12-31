@@ -510,6 +510,23 @@ uintptr_t HeroControllerDetour(uintptr_t actor) {
 
     if (!who || !who->is_hero || who->controller != Controller::Remote) return answer;
 
+    // [diag] hero_picker=1 (testing only): the other players' heroes go through the engine's
+    // own picker, as an afflicted hero's turn does.
+    static int hero_picker = -1;
+    if (hero_picker < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        char* slash = strrchr(ini, '\\');
+        if (slash) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        hero_picker = static_cast<int>(DdcIniInt("diag", "hero_picker", 0, ini));
+        if (hero_picker) Logf("hero turn: TEST -- other players' heroes go through the picker");
+    }
+    if (hero_picker) {
+        SetAutobattleFlag(1);
+        return answer;
+    }
+
     // Same reasoning as for monsters: a hero the other player decides can only
     // wait if that player is in a position to decide -- OR has already decided.
     if (!SeatMayAnswer(*who) && !AnswerAlreadyWaiting(who->guid)) return answer;

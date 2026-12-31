@@ -26,7 +26,10 @@ REST, bad = "640 194", []
 
 
 def log(role):
-    return open(coop.log_path(coop.install_for(role)), encoding="utf-8", errors="replace").read()
+    try:
+        return open(coop.log_path(coop.install_for(role)), encoding="utf-8", errors="replace").read()
+    except OSError:
+        return ""           # the game is starting and has just put the old log away
 
 
 def wait(role, pat, secs, n=1):

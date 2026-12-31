@@ -1435,6 +1435,49 @@ uintptr_t FindHeroSkillById(uintptr_t actor, int32_t skill_id) {
     return FindCombatSkillById(actor, skill_id);
 }
 
+// A MOVE THAT REACHES THE ENGINE'S OWN PICKER. A hero the engine will not let wait (an
+// afflicted hero acting on its own, or an owner that was not in the fight yet) is asked for
+// here, and what goes back is a skill. Played as a skill, a move counts as an action and rolls
+// dice; the game that made it did neither (Actor_MoveSkill), so the fights parted. The move
+// skill is handed back only to bring the engine to target selection, where the move is made.
+struct AutoMove {
+    uintptr_t actor = 0;
+    unsigned long clock = 0;
+    unsigned long gen = 0;
+    int dest = 0;
+};
+AutoMove g_auto_move;
+
+uintptr_t TakeMoveForPicker(uintptr_t actor, unsigned guid, const ActionMsg& pending) {
+    const uintptr_t skill = FindHeroSkillById(actor, off::kSkillId_Move);
+    int32_t taken = 0;
+    int junk = 0;
+    if (!skill || !g_move_original || !TakeRemoteSkill(guid, &taken)) return 0;
+    (void)TakeRngCorrection();              // a move reaches no execution seam
+    TakeRemoteRankMove(guid, &junk);        // its rank move is redundant now
+    g_auto_move = {actor, g_doattack_calls, g_battle_gen, pending.move_ranks};
+    Logf("HERO SEAM: guid=%u moves to rank %d as its player chose -- made once the game is "
+         "choosing targets", guid, pending.move_ranks + 1);
+    return skill;
+}
+
+void MakeAutoMove(uintptr_t battle, const ActorSlot* cur) {
+    if (!g_auto_move.actor) return;
+    const AutoMove m = g_auto_move;
+    g_auto_move = AutoMove{};
+    if (!cur || cur->actor != m.actor || m.clock != g_doattack_calls || m.gen != g_battle_gen) {
+        return;
+    }
+    NoteTurnAnswered(cur->actor, g_doattack_calls);
+    Logf("turn: %s moves to rank %d, as the other machine did", cur->name[0] ? cur->name : "?",
+         m.dest + 1);
+    __try {
+        g_move_original(battle, cur->actor, m.dest);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        Logf("turn: driving %s's move raised an exception", cur->name);
+    }
+}
+
 uintptr_t AutoSelectDetour(uintptr_t battle, char flag) {
     ++g_auto_calls;
 
@@ -1481,6 +1524,10 @@ uintptr_t AutoSelectDetour(uintptr_t battle, char flag) {
     // has to be skipped, not undone.
     ActionMsg pending{};
     if (aguid && PeekRemoteAction(aguid, &pending)) {
+        if (g_hero_substitute && pending.kind == static_cast<uint8_t>(ActionKind::Move)) {
+            const uintptr_t move = TakeMoveForPicker(actor, aguid, pending);
+            if (move) return move;
+        }
         const uintptr_t want = FindHeroSkillById(actor, pending.skill_id);
         int got_id = 0;
         const bool ok = want && SafeRead(want + off::kSkill_Id, &got_id) &&
@@ -2358,6 +2405,7 @@ void WatchTheChoice(uintptr_t battle, int state) {
             MoveSkillDetour(battle, cur->actor, ai_move_to);
             hero_passing = true;
         }
+        if (state == g_state_select_targets && battle) MakeAutoMove(battle, cur);
         if (state == g_state_select_skill && !hero_passing) ParkTurnSkill(cur);
         if (state == g_state_select_skill && cur && !hero_passing) HeroAiPollTurn(battle, cur->actor);
         WatchForStall(state, cur);

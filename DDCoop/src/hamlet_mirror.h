@@ -7,7 +7,7 @@ namespace ddc {
 // DEVELOPER TEST ONLY ([diag] test_take_loot): answer the game's dialogs while on.
 void TestDismissDialogs(bool on);
 
-// THE HOST'S HAMLET, LIVE ON EVERY GUEST (2026-10-22, user: "whenever the host
+// THE HOST'S HAMLET, LIVE ON EVERY GUEST (2026-10-22: "whenever the host
 // opens the weapon menu, the guests see all menus open").
 //
 // Every guest loads the host's campaign, so all the Hamlets start identical, and

@@ -33,6 +33,7 @@
 // than a guess.
 
 #include "monster_tooltip.h"
+#include "mem.h"
 #include "seats.h"
 
 #include <windows.h>
@@ -165,25 +166,6 @@ const ActorSlot* ActorFor(uintptr_t p) {
 }
 
 uintptr_t g_base = 0;
-
-// Region-safe AND overflow-safe. The host crashed reading a page boundary during
-// one of these scans, so the arithmetic gets checked too: at + n can wrap, and a
-// wrapped comparison passes a check it should fail.
-bool Readable(uintptr_t at, size_t n) {
-    if (!at || n == 0) return false;
-    if (at + n < at) return false;                 // wrapped: refuse
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(reinterpret_cast<void*>(at), &mbi, sizeof(mbi))) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    const DWORD ok = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
-                     PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-    if (!(mbi.Protect & ok) || (mbi.Protect & PAGE_GUARD)) return false;
-    const uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
-    if (at < base) return false;
-    const uintptr_t end = base + mbi.RegionSize;
-    if (end < base) return false;
-    return at + n <= end;
-}
 
 // Where and how large the monster sheet draws for a monster player, from
 // ddcoop.ini; applied through the engine's own layout transform (below).

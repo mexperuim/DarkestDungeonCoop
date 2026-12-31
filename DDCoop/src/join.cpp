@@ -1,6 +1,7 @@
 // join.cpp -- the guest enters the host's campaign by itself.
 
 #include "join.h"
+#include "mem.h"
 #include "save_transfer.h"
 #include "ini_gate.h"
 #include "remote.h"
@@ -72,16 +73,6 @@ bool InCampaign(int s) {
 // this is the only place it is safe to ask for 1: anywhere else and the campaign
 // systems state 1 CREATES would be created a second time.
 bool AtIdleFrontEnd(int s) { return s == 23 || s == 24; }
-
-bool SafeCopy(uintptr_t addr, void* out, size_t n) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), n)) return false;
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(addr), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 // The campaign the engine will load, by name.
 //

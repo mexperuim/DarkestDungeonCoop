@@ -1,11 +1,7 @@
 // overlay.cpp -- the in-game co-op panel.
 //
-// Modelled on MenaceCoop's UI: mode, host IP and port, connect/disconnect, a
-// status line, FIX DESYNC, pass turn, and on-screen banners. Most of the
-// controls are PRESENT BUT INERT for now -- the transport is still driven by
-// DD_COOP_ROLE and an ini, and wiring the buttons to it is a separate job from
-// proving the overlay renders at all. Anything not yet functional says so on the
-// button rather than pretending.
+// Hosting and joining, invites, teams, co-op saves, fight and sync options, the bug report,
+// and the notices drawn over the game. Drawn with ImGui on the game's own GL context.
 
 #include "append.h"
 #include "overlay.h"
@@ -74,7 +70,7 @@ char g_host_ip[64] = "127.0.0.1";
 int  g_port = 27351;
 char g_password[64] = "";
 bool g_show_password = false;
-// ADDRESSES ARE HIDDEN ON SCREEN (2026-10-23, user: "displaying IPs can be
+// ADDRESSES ARE HIDDEN ON SCREEN (2026-10-23: "displaying IPs can be
 // dangerous if someone is streaming"). Shown only while the player ticks the box.
 bool g_show_addresses = false;
 const char* g_steam_note = nullptr;
@@ -1107,7 +1103,7 @@ void DrawStatusPanel() {
     ImGui::SetNextWindowSize(ImVec2(310, 0), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
     // Starts FOLDED to its title bar at the top left; the player clicks it open.
-    // Nothing ever unfolds it by itself (user, 2026-12-07: it "keeps popping out
+    // Nothing ever unfolds it by itself (2026-12-07: it "keeps popping out
     // in the middle of the fight and blocking half the screen").
     ImGui::SetNextWindowCollapsed(true, ImGuiCond_Once);
     // A newer version is said in the title too: the panel is usually folded.
@@ -1265,7 +1261,7 @@ void DrawStatusPanel() {
         // the town report -- the whole point of which is the stretch where the
         // guest has nothing to look at -- was never drawn.
         SnapshotMsg snap{};
-        // In its own folded section (user, 2026-12-07): drawn open, this table
+        // In its own folded section (2026-12-07): drawn open, this table
         // appeared the moment a fight began and the self-sizing panel spread over
         // half the screen in the middle of the fight.
         if (LastPeerSnapshot(&snap) && snap.count > 0 &&
@@ -1330,7 +1326,7 @@ void DrawStatusPanel() {
         }
     }
 
-    // DISPLAY NAME (as in Menace Together): once this game hosts or joins. Shown
+    // DISPLAY NAME : once this game hosts or joins. Shown
     // to everyone on the cursor dots, the Teams buttons and the ping lines; blank
     // keeps "Host" / "Player N". Never written to the log.
     if (CurrentRole() != Role::None &&

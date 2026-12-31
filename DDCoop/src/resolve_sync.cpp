@@ -3,7 +3,7 @@
 //
 // WHY (2026-11-12, a player's report). A decision carries the deciding
 // machine's dice for both streams (Battle and Rules), so a resolve check INSIDE
-// an action has always rolled the same everywhere (NEXT-SESSION 2026-09-12). A
+// an action has always rolled the same everywhere (2026-09-12). A
 // check with no decision in front of it did not: stress from a bleed or blight
 // ticking at the start of a turn, an afflicted hero's outburst. Each machine
 // rolled its own -- Selfish on one, Focused on the other -- and the snapshot then

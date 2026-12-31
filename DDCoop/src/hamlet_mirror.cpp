@@ -9,6 +9,7 @@
 #include <deque>
 #include <vector>
 
+#include "mem.h"
 #include "dd_offsets.h"
 #include "MinHook.h"
 #include "controller.h"
@@ -101,7 +102,7 @@ bool HookChecked(uintptr_t fn, const unsigned char* prologue, size_t n, void* de
            MH_EnableHook(reinterpret_cast<void*>(fn)) == MH_OK;
 }
 
-// THE ESTATE ITSELF IS CHECKED, NOT LEFT TO THE CLICKS (2026-10-23, user: "i don't
+// THE ESTATE ITSELF IS CHECKED, NOT LEFT TO THE CLICKS (2026-10-23: "i don't
 // want critical things like sync handled by unreliable functions like GUI clicks
 // ... if we use gui clicks for anything, i want a more reliable function to
 // accompany it").
@@ -143,17 +144,6 @@ const char* const kEstateFiles[] = {
     "persist.upgrades.json", "persist.progression.json", "persist.quest.json",
 };
 constexpr int kEstateFileCount = sizeof(kEstateFiles) / sizeof(kEstateFiles[0]);
-
-// How many bytes from p may be read (0: none). VirtualQuery, not IsBadReadPtr:
-// that one probes by faulting, and the crash reporter wrote every probe of the
-// save writer's non-string argument as a red "!!! EXCEPTION" (2026-10-23).
-size_t Readable(const void* p) {
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!p || !VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return 0;
-    if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return 0;
-    const uintptr_t end = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
-    return end - reinterpret_cast<uintptr_t>(p);
-}
 
 int EstateFileIndex(const char* name) {
     size_t room = Readable(name);
@@ -598,7 +588,7 @@ uint8_t WritePathDetour(uintptr_t self, uint8_t device, const char* path, const 
     return g_write_path(self, device, path, data, size);
 }
 
-// WHICH SCREEN EACH GAME SHOWS (2026-10-23, user's hand test: "host clicks on
+// WHICH SCREEN EACH GAME SHOWS (2026-10-23, hand test: "host clicks on
 // blacksmith. guest syncs. guest press escapes, desync. host press escapes, exits
 // them to the main menu").
 //
@@ -686,7 +676,7 @@ uintptr_t MenuDtorDetour(uintptr_t m) {
     return g_menu_dtor(m);
 }
 
-// THE EMBARK SCREENS (2026-10-23, user: "it's important for guests to be able to
+// THE EMBARK SCREENS (2026-10-23: "it's important for guests to be able to
 // discuss what heroes"). The Embark button (TownDisplay::ProgressForwardInternal,
 // vtable slot 20, 0x6E2150) moves through panels the town holds inside itself:
 // TownUI::Panel::QuestSelect at +0x3478 (the quest map), TownUI::Panel::EmbarkParty

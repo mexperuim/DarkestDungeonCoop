@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "mem.h"
 #include "dd_offsets.h"
 #include "game_state.h"
 #include "hover_probe.h"
@@ -70,12 +71,7 @@ unsigned g_said_key = 0;       // the reason+turn last said; 0 after an accepted
 
 uintptr_t ReadPtr(uintptr_t at) {
     uintptr_t v = 0;
-    __try {
-        v = *reinterpret_cast<const uintptr_t*>(at);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        v = 0;
-    }
-    return v;
+    return SafeRead(at, &v) ? v : 0;
 }
 
 // The party's first hero, from the Raid (Raid+8..+0x10 is the party's vector of

@@ -3,7 +3,7 @@
 
 namespace ddc {
 
-// THE NAMES PLAYERS GIVE THEMSELVES (2026-10-22, as in Menace Together). Typed in
+// THE NAMES PLAYERS GIVE THEMSELVES (2026-10-22). Typed in
 // the Connection panel, kept in ddcoop.ini [coop] player_name, sent to the host,
 // and the host sends everyone the whole list. Shown on screen -- the cursor dots,
 // the Teams buttons, the ping lines. NOT in the log: the log keeps "Host" /

@@ -316,7 +316,7 @@ void MonsterPanelInitFonts() {
 
 namespace {
 
-// A VIRTUAL PLAYER for unattended tests ([diag] panel_autoplay=1; never shipped).
+// A VIRTUAL PLAYER for automated tests ([diag] panel_autoplay=1; never shipped).
 //
 // Auto-battle hands monster turns to the engine and skips the question path
 // entirely, so it cannot test anything about questions -- and clicking the

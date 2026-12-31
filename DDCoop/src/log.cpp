@@ -40,7 +40,7 @@ void Stamp(char* out, size_t n) {
     snprintf(out, n, "%02d:%02d:%02d.%03d", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
 }
 
-// COLOURS IN THE LOG WINDOW (2026-10-23, user: "critical stuff like desyncs are
+// COLOURS IN THE LOG WINDOW (2026-10-23: "critical stuff like desyncs are
 // red, warnings are yellow, and white is normal stuff"). Only the window: the
 // file stays plain text, so a bug report reads the same in any editor. A line's
 // colour comes from what it says -- whole phrases, not single words: "resync ON
@@ -86,7 +86,7 @@ WORD ColourOf(Shade s) {
     }
 }
 
-// THE WINDOW HIDES ADDRESSES (2026-10-23, user: "displaying IPs can be dangerous
+// THE WINDOW HIDES ADDRESSES (2026-10-23: "displaying IPs can be dangerous
 // if someone is streaming"). Every IPv4 address but this PC's own 127.0.0.1 is
 // shown as <ip>; the file keeps them (a bug report masks them itself).
 std::string HideAddresses(const char* text) {
@@ -226,7 +226,7 @@ void LogClose() {
 //    is up every write to the console BLOCKS -- every thread that logs would
 //    stall holding g_lock. QuickEdit is switched off for this console.
 //
-// SECOND, AFTER THE GAME'S OWN WINDOW (user, 2026-10-23). Opened earlier, the
+// SECOND, AFTER THE GAME'S OWN WINDOW (2026-10-23). Opened earlier, the
 // console was the process's first window: it took focus and the front, and the
 // mod's own search for the game window found it instead of the game. So it waits
 // for SDL_CreateWindow (window_label.cpp), and focus goes back to whatever had it.

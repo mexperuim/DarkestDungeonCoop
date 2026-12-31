@@ -5,8 +5,7 @@
     coop.py session --setup <name> ...        build it and start the host from it (guests get it
                                               over the connection, as with --seed)
 
-Made 2026-12-09 (user: Menace-style setups instead of luck, route hacks and hand-patched save
-points). A setup only changes values the game itself writes (HP, stress, gold, counts), only in
+Exact situations instead of luck and hand-patched save points. A setup only changes values the game itself writes (HP, stress, gold, counts), only in
 place -- same size, so nothing else in the file moves. Test-only: nothing here ships.
 """
 import os

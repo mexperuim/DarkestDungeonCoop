@@ -3,7 +3,7 @@
 
 namespace ddc {
 
-// A hero combat AI for unattended testing ([diag] hero_ai=1, host only).
+// A hero combat AI for automated testing ([diag] hero_ai=1, host only).
 //
 // WHY NOT THE ENGINE'S AUTOBATTLE. [diag] auto_heroes switches on the game's own
 // autobattle, which picks uniformly-weighted random usable skills and random

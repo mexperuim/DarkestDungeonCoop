@@ -6,7 +6,7 @@
 // runs from a decision's execution to the next decision -- and the round's
 // initiative roll sits inside it. One stray draw there on one machine only
 // (2026-10-04: the guest drew a single extra "Battle" uniform at the start of
-// bs_after_turn; app.log diff in NEXT-SESSION) and the next round is rolled from
+// bs_after_turn) and the next round is rolled from
 // different dice: the host played Painel, the guest Dismas, each waited on the
 // other, and the fight had to be reloaded. Chasing every possible stray draw is
 // endless; closing the window is not.

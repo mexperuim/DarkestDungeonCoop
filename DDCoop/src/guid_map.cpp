@@ -4,6 +4,7 @@
 
 #include <windows.h>
 
+#include "mem.h"
 #include "battle_probe.h"
 #include "controller.h"
 #include "dd_offsets.h"
@@ -140,17 +141,6 @@ uint32_t IdentityHash(uintptr_t actor, bool is_hero, const char* name) {
         if (cls[0]) return GuidMapNameHash(cls);
     }
     return GuidMapNameHash(name);
-}
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
 }
 
 // The LIVING monsters in Battle+0x38 that the table does not hold: summons

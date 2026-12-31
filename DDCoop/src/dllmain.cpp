@@ -139,8 +139,7 @@ DWORD WINAPI InitThread(LPVOID) {
     Sleep(delay > 0 ? static_cast<DWORD>(delay) : 0);
 
     ddc::LogOpen("dbghelp proxy");
-    // The log window opens with the game for everyone (user, 2026-10-23, as Menace
-    // co-op does): players and the developer see the same lines live. [log]
+    // The log window opens with the game for everyone (2026-10-23): players and the developer see the same lines live. [log]
     // window=0 turns it off; [diag] console=1 is the old developer switch.
     ddc::LogSetConsole(IniInt("log", "window", 1) != 0 || IniInt("diag", "console", 0) != 0);
     ddc::LogSetVerbose(IniInt("diag", "verbose", 0) != 0);

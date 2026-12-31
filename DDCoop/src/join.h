@@ -81,7 +81,7 @@ void JoinSetProfile(int profile);
 // The profile_N this game has loaded (-1 outside a campaign).
 int CurrentCampaignSlot();
 // DEVELOPER TEST ONLY ([diag] host_autoload=1): the host loads its own slot
-// at the menu by itself, so a whole host -> guest session can run unattended.
+// at the menu by itself, so a whole host -> guest session can run by itself.
 void JoinHostAutoload(int host_profile);
 
 // Every frame, on the game thread -- the same thread the state machine runs on,

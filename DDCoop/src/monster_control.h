@@ -3,16 +3,14 @@
 
 namespace ddc {
 
-// Player 2 commanding the monsters.
+// A PLAYER COMMANDS MONSTERS.
 //
-// Everything up to now proved the PIPELINE: the guest's AI decided, the decision
-// crossed the wire, and the host reproduced it exactly. But nobody was choosing.
-// This is what makes it a game rather than two synchronised simulations.
+// The game has no screen for this, so the mod draws its own: a panel with the monster's
+// skills and targets (monster_panel.cpp), clicks on heroes and monsters, or the keys 1-4
+// for the skill and then the target.
 //
-// Darkest Dungeon has no monster-command UI to hook -- monsters have never been
-// player-controlled, so there is no widget, no skill bar, nothing to repurpose.
-// Rather than build one, this uses the keyboard directly: on a monster's turn the
-// player presses a number for the skill, then a number for the target rank.
+// Owns: the choice being made for the monster whose turn it is.
+// Tests: tools/qt.py monster_pick, monster_ally.
 //
 // Deliberately NOT routed through SDL_PollEvent, even though the input gate
 // already owns that seam. The choice has to be made from inside the decision

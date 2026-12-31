@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <cstring>
 
+#include "mem.h"
 #include "dd_offsets.h"
 #include "log.h"
 #include "resolve.h"
@@ -20,16 +21,6 @@ namespace {
 using MapIndexFn = int* (*)(void* map, const int* key);
 MapIndexFn g_index = nullptr;
 constexpr int kMaxEntries = 16;
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    __try {
-        *out = *reinterpret_cast<const T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 bool IsNil(uintptr_t node) {
     uint8_t nil = 1;

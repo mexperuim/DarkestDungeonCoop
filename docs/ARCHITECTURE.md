@@ -113,7 +113,7 @@ builds ignore developer settings), `game_version`, `frame_hook`, `game_state`, `
 `monster_view`, `monster_panel`, `monster_tooltip`, `skill_info`, `art`, `overlay`, `guest_ui`,
 `input_gate`, `window_label`, `hover_probe`.
 
-**Developer / test only** (inert in release builds) — `hero_ai` (scoring hero AI for unattended
+**Developer / test only** (inert in release builds) — `hero_ai` (scoring hero AI for automated
 fights), `remote` (scripted input from a request file), `screenshot`, `assert_skip`,
 `instance_bypass` (a second game on one PC).
 

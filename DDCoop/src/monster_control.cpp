@@ -245,7 +245,7 @@ int AllyRankUnderCursor() {
 }
 
 // DEVELOPER TEST ONLY ([diag] auto_monsters=1): answer this side's monster turns
-// without a player, so a whole fight can be played unattended by the harness.
+// without a player, so a whole fight can be played automatically by the harness.
 // Picks the lowest legal skill and the front rank -- what it chooses does not
 // matter, that both games agree on it does.
 // AUTO-BATTLE on the guest: every monster turn is played by the game's own

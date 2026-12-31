@@ -15,8 +15,8 @@
 // roll differently. Only three reseeds happen in a whole battle, so the surface
 // is tiny.
 //
-// MenaceCoop solved the same problem by forcing the guest to use the host's RNG.
-// Darkest Dungeon makes that easy, because its reseed is a two-line function:
+// The guest is made to use the host's dice. That is easy here, because the reseed
+// is a two-line function:
 //
 //     void RngStream::Reseed(RngStream* this, int seed) {
 //         Log("PID: %d Name: %s Reseed seed %d", getpid(), this+0x10, seed);

@@ -17,7 +17,6 @@ namespace ddc {
 // lost action costs a gate timeout and a permanently diverged battle. UDP also
 // has no notion of "connected", so a timeout was the only way to notice a dead
 // peer -- and a turn-gate timeout is the most damaging failure this mod has.
-// MenaceCoop, which works, used TCP.
 
 enum class Role : uint8_t { None = 0, Host = 1, Guest = 2 };
 

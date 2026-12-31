@@ -1,6 +1,7 @@
 // movement.cpp -- the guest follows the host from room to room.
 
 #include "movement.h"
+#include "mem.h"
 #include "seats.h"
 #include "wave_sync.h"
 #include "ini_gate.h"
@@ -31,19 +32,6 @@ unsigned long g_applied = 0;
 bool g_pending = false;
 char g_pending_name[16] = {};
 int g_pending_index = -1;
-
-bool SafeCopy(uintptr_t addr, void* out, size_t n) {
-    if (!addr) return false;
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(reinterpret_cast<void*>(addr), &mbi, sizeof(mbi))) return false;
-    if (mbi.State != MEM_COMMIT || (mbi.Protect & PAGE_GUARD)) return false;
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(addr), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 uintptr_t RaidObject() {
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));

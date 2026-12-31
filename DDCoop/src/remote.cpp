@@ -3,7 +3,7 @@
 // Testing this mod has always needed a person: two windows, a campaign to load,
 // a dungeon to walk into, a fight to reach, and then a description of what the
 // screen looked like. Every UI change cost a round trip. With screenshot.cpp for
-// the looking and this for the doing, the whole loop can run unattended.
+// the looking and this for the doing, the whole loop can run by itself.
 //
 // HOW THE INPUT GETS IN, and why it is not the obvious way.
 //
@@ -29,6 +29,7 @@
 // one frame is not something any UI is written to survive.
 
 #include "remote.h"
+#include "mem.h"
 #include "dd_offsets.h"
 
 #include <windows.h>
@@ -308,7 +309,7 @@ unsigned SdlTicks() {
 
 // THE GAME'S WINDOW, ASKED OF SDL when no real event has told us (2026-09-23).
 //
-// An unattended game that never gets focus, a mouse or a window event never
+// An automated game that never gets focus, a mouse or a window event never
 // learns its window id, and its scripted events went out as window 0. The game
 // itself does not look at the id, so walking and map clicks still worked -- but
 // ImGui's SDL backend drops events for a window it does not own, so the guest's
@@ -463,7 +464,7 @@ void ReadRequest() {
 // THE ROUTE DRIVER: "travel" and "door" go through the engine's own calls, not
 // the screen (2026-09-24).
 //
-// The map click was the flakiest step in every unattended walk: the right-hand
+// The map click was the flakiest step in every automated walk: the right-hand
 // panel opened on the inventory tab, the hover had not caught up, the click
 // landed a few pixels off. None of that is the mod's to test. So "travel" does
 // what the gamepad does for a direction (0x42CF50 -> 0x42C3F0(area, slot)),
@@ -492,10 +493,6 @@ struct RouteState {
 
 uintptr_t GameBase() { return reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr)); }
 
-bool ReadPtr(uintptr_t addr, uintptr_t* out) {
-    __try { *out = *reinterpret_cast<uintptr_t*>(addr); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
-}
 bool ReadInt(uintptr_t addr, int* out) {
     __try { *out = *reinterpret_cast<int*>(addr); return true; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -536,9 +533,9 @@ int RouteStep(const Step& s) {
 
     uintptr_t raid = 0, rd = 0, cur = 0;
     int state = -1;
-    const bool live = ReadPtr(GameBase() + kRaidGlobalRva, &raid) && raid &&
-                      ReadPtr(GameBase() + kRaidDisplayGlobalRva, &rd) && rd &&
-                      ReadPtr(raid + kRaid_Area, &cur) && ReadInt(rd + kDisplay_State, &state);
+    const bool live = SafeRead(GameBase() + kRaidGlobalRva, &raid) && raid &&
+                      SafeRead(GameBase() + kRaidDisplayGlobalRva, &rd) && rd &&
+                      SafeRead(raid + kRaid_Area, &cur) && ReadInt(rd + kDisplay_State, &state);
 
     if (g_route.issued) {
         // Arrived = a new area and the display back to exploring -- or a new area
@@ -667,8 +664,8 @@ int LeaveStep() {
     if (!g_route.first_try) g_route.first_try = now;
     uintptr_t raid = 0, rd = 0;
     int state = -1;
-    const bool live = ReadPtr(GameBase() + kRaidGlobalRva, &raid) && raid &&
-                      ReadPtr(GameBase() + kRaidDisplayGlobalRva, &rd) && rd &&
+    const bool live = SafeRead(GameBase() + kRaidGlobalRva, &raid) && raid &&
+                      SafeRead(GameBase() + kRaidDisplayGlobalRva, &rd) && rd &&
                       ReadInt(rd + kDisplay_State, &state);
     if (!live || state != kStateExploring) {
         if (now - g_route.first_try > kRouteStartLimitMs) {
@@ -1020,7 +1017,7 @@ void RemoteNoteEvent(const void* sdl_event) {
     // SDL_WINDOWEVENT counts too, and it matters that it does: with nobody at
     // the keyboard there are no real mouse or key events to learn from, and a
     // window event (focus, move, expose) is the only one that ever arrives in an
-    // unattended session.
+    // automated session.
     constexpr unsigned kSdlWindowEvent = 0x200;
     if (type != kSdlMouseMotion && type != kSdlMouseButtonDown && type != kSdlKeyDown &&
         type != kSdlKeyUp && type != kSdlWindowEvent) {

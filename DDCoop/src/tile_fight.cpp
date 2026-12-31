@@ -1,4 +1,5 @@
 #include "tile_fight.h"
+#include "mem.h"
 #include "ini_gate.h"
 
 #include <windows.h>
@@ -72,29 +73,20 @@ bool g_host_seen_fighting = false;
 // This side was already in a fight (an older one) when the tile arrived.
 bool g_arrived_in_battle = false;
 
-bool Read(uintptr_t at, void* out, size_t n) {
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 uintptr_t Raid() {
     uintptr_t r = 0;
-    Read(g_base + off::kGlobal_Raid, &r, sizeof(r));
+    SafeCopy(g_base + off::kGlobal_Raid, &r, sizeof(r));
     return r;
 }
 
 uintptr_t AreaAt(int index) {
     const uintptr_t raid = Raid();
     uintptr_t b = 0, e = 0;
-    if (!raid || !Read(raid + off::kRaid_AreaVector, &b, 8) ||
-        !Read(raid + off::kRaid_AreaVectorEnd, &e, 8)) return 0;
+    if (!raid || !SafeCopy(raid + off::kRaid_AreaVector, &b, 8) ||
+        !SafeCopy(raid + off::kRaid_AreaVectorEnd, &e, 8)) return 0;
     if (index < 0 || b + static_cast<size_t>(index) * 8 >= e) return 0;
     uintptr_t a = 0;
-    Read(b + static_cast<size_t>(index) * 8, &a, 8);
+    SafeCopy(b + static_cast<size_t>(index) * 8, &a, 8);
     return a;
 }
 
@@ -105,7 +97,7 @@ bool Locate(uintptr_t tile, int32_t* area_index, int32_t* tile_index, uintptr_t*
         const uintptr_t a = AreaAt(i);
         if (!a) return false;
         uintptr_t b = 0, e = 0;
-        if (!Read(a, &b, 8) || !Read(a + 8, &e, 8) || !b || e < b) continue;
+        if (!SafeCopy(a, &b, 8) || !SafeCopy(a + 8, &e, 8) || !b || e < b) continue;
         if (tile >= b && tile < e && (tile - b) % kTile_Stride == 0) {
             *area_index = i;
             *tile_index = static_cast<int32_t>((tile - b) / kTile_Stride);
@@ -118,19 +110,19 @@ bool Locate(uintptr_t tile, int32_t* area_index, int32_t* tile_index, uintptr_t*
 
 void AreaNameOf(uintptr_t area, char* out, size_t n) {
     out[0] = '\0';
-    if (area && Read(area + off::kArea_Name, out, n - 1)) out[n - 1] = '\0';
+    if (area && SafeCopy(area + off::kArea_Name, out, n - 1)) out[n - 1] = '\0';
 }
 
 // The party's hero actors, in the raid's own order.
 int PartyActors(uintptr_t* out, int cap) {
     const uintptr_t raid = Raid();
     uintptr_t b = 0, e = 0;
-    if (!raid || !Read(raid + kRaid_PartyBegin, &b, 8) || !Read(raid + kRaid_PartyEnd, &e, 8) ||
+    if (!raid || !SafeCopy(raid + kRaid_PartyBegin, &b, 8) || !SafeCopy(raid + kRaid_PartyEnd, &e, 8) ||
         !b || e < b) return 0;
     int n = 0;
     for (uintptr_t p = b; p < e && n < cap; p += 8) {
         uintptr_t a = 0;
-        if (Read(p, &a, 8) && a) out[n++] = a;
+        if (SafeCopy(p, &a, 8) && a) out[n++] = a;
     }
     return n;
 }
@@ -247,7 +239,7 @@ uint64_t Detour(uintptr_t ui, uintptr_t tile, uint32_t knowledge) {
     if (ui) g_ui = ui;
 
     int type = 0;
-    Read(tile + kTile_Type, &type, sizeof(type));
+    SafeCopy(tile + kTile_Type, &type, sizeof(type));
 
     // NOR DOES IT SPRING TRAPS OR OPEN CURIOS. Its party is moved onto the same
     // tiles the host walks, and its own screen then handled them independently:
@@ -299,14 +291,14 @@ uint64_t Detour(uintptr_t ui, uintptr_t tile, uint32_t knowledge) {
         const int n = PartyActors(heroes, kTileFightHeroes);
         for (int i = 0; i < n; ++i) {
             m.heroes[m.hero_count].guid = ActorGuid(heroes[i]);
-            Read(heroes[i] + kActor_PosX, &m.heroes[m.hero_count].x, sizeof(float));
-            Read(heroes[i] + kActor_PosY, &m.heroes[m.hero_count].y, sizeof(float));
+            SafeCopy(heroes[i] + kActor_PosX, &m.heroes[m.hero_count].x, sizeof(float));
+            SafeCopy(heroes[i] + kActor_PosY, &m.heroes[m.hero_count].y, sizeof(float));
             ++m.hero_count;
         }
         // Before the handler: starting the fight rewrites the record (it is
         // "used up"), and the guest needs it as it was when the host stepped.
-        Read(tile, m.record, sizeof(m.record));
-        Read(Raid() + kRaid_PartyPos, &m.party_pos, sizeof(m.party_pos));
+        SafeCopy(tile, m.record, sizeof(m.record));
+        SafeCopy(Raid() + kRaid_PartyPos, &m.party_pos, sizeof(m.party_pos));
     }
 
     const bool host_step = IsFightType(type) && !g_replaying && CurrentRole() == Role::Host;
@@ -315,7 +307,7 @@ uint64_t Detour(uintptr_t ui, uintptr_t tile, uint32_t knowledge) {
     if (host_step) {
         g_host_stepping = false;
         m.cond_index = -1;
-        if (g_host_chooser_ran && Read(tile + kTile_ConditionalPick, &m.cond_index,
+        if (g_host_chooser_ran && SafeCopy(tile + kTile_ConditionalPick, &m.cond_index,
                                        sizeof(m.cond_index))) {
             m.cond_known = 1;
         }
@@ -332,7 +324,7 @@ uint64_t Detour(uintptr_t ui, uintptr_t tile, uint32_t knowledge) {
     }
     m.type = type;
     m.knowledge = knowledge;
-    Read(Raid() + kRaid_Torch, &m.torch, sizeof(m.torch));
+    SafeCopy(Raid() + kRaid_Torch, &m.torch, sizeof(m.torch));
     AreaNameOf(area, m.area_name, sizeof(m.area_name));
     SendTileFight(m);
     Logf("tile fight: host stepped on fight tile %d of \"%s\" (area %d, type %d), "
@@ -357,7 +349,7 @@ void PlaceHeroes(const TileFightMsg& m) {
         const unsigned guid = ActorGuid(heroes[i]);
         for (int k = 0; k < m.hero_count && k < kTileFightHeroes; ++k) {
             if (m.heroes[k].guid != guid) continue;
-            if (placed == 0) Read(heroes[i] + kActor_PosX, &before, sizeof(before));
+            if (placed == 0) SafeCopy(heroes[i] + kActor_PosX, &before, sizeof(before));
             // With the walk cleared, as the encounter starter does on the host: a hero
             // written to x alone kept walking from where it was, and the party's
             // position followed it back onto the tile before the fight's (2026-10-24).
@@ -468,15 +460,15 @@ void DumpTrinketsOnce() {
     done = true;
     for (int h = 0; h < n; ++h) {
         uintptr_t b = 0, e = 0;
-        Read(heroes[h] + kHero_TrinketsBegin, &b, 8);
-        Read(heroes[h] + kHero_TrinketsEnd, &e, 8);
+        SafeCopy(heroes[h] + kHero_TrinketsBegin, &b, 8);
+        SafeCopy(heroes[h] + kHero_TrinketsEnd, &e, 8);
         const int items = (b && e > b) ? static_cast<int>((e - b) / 0x5A8) : 0;
         LogV("TRINKETS hero guid=%u: %d item record(s)", ActorGuid(heroes[h]), items);
         for (int i = 0; i < items && i < 4; ++i) {
             const uintptr_t it = b + static_cast<size_t>(i) * 0x5A8;
             for (size_t o = 0; o < 0x100; o += 16) {
                 unsigned char x[16] = {};
-                if (!Read(it + o, x, 16)) break;
+                if (!SafeCopy(it + o, x, 16)) break;
                 char hex[64] = {}, asc[20] = {};
                 for (int k = 0; k < 16; ++k) {
                     sprintf_s(hex + k * 3, sizeof(hex) - static_cast<size_t>(k) * 3, "%02X ", x[k]);
@@ -493,7 +485,7 @@ void DumpTrinketsOnce() {
 // that differs is named -- that is what says why the two maps drifted.
 void LogTileDiff(uintptr_t tile, const uint8_t* host) {
     uint8_t mine[kTileRecordBytes] = {};
-    if (!Read(tile, mine, sizeof(mine))) return;
+    if (!SafeCopy(tile, mine, sizeof(mine))) return;
     int shown = 0;
     for (int o = 0; o + 8 <= kTileRecordBytes; o += 8) {
         uint64_t a = 0, h = 0;
@@ -524,7 +516,7 @@ bool TileFightOnItsWay() {
     if (AreaMoveOnItsWay()) return true;
     const uintptr_t raid = Raid();
     uintptr_t here = 0;
-    if (!raid || !Read(raid + off::kRaid_CurrentArea, &here, 8)) return false;
+    if (!raid || !SafeCopy(raid + off::kRaid_CurrentArea, &here, 8)) return false;
     return here && here == AreaAt(g_msg.area_index);
 }
 
@@ -552,7 +544,7 @@ void CheckFightStuckInCreation() {
         return;
     }
     int display = -1;
-    if (asked || !Read(g_ui + kRaidDisplay_State, &display, sizeof(display))) return;
+    if (asked || !SafeCopy(g_ui + kRaidDisplay_State, &display, sizeof(display))) return;
     if (display != kDisplayExploring) {
         left_exploring = true;
         return;
@@ -607,7 +599,7 @@ void ApplyPendingTileFight() {
         if (live && !g_arrived_in_battle) {
             const uintptr_t raid = Raid();
             uintptr_t here = 0;
-            if (raid && Read(raid + off::kRaid_CurrentArea, &here, 8) && here &&
+            if (raid && SafeCopy(raid + off::kRaid_CurrentArea, &here, 8) && here &&
                 here == AreaAt(g_msg.area_index)) {
                 Logf("tile fight: tile %d of \"%s\" -- this game is already in that fight "
                      "(loaded with it, or started it itself); nothing to replay",
@@ -639,18 +631,18 @@ void ApplyPendingTileFight() {
     // Stand in that area first: the area move may still be on its way.
     const uintptr_t raid = Raid();
     uintptr_t here = 0;
-    Read(raid + off::kRaid_CurrentArea, &here, 8);
+    SafeCopy(raid + off::kRaid_CurrentArea, &here, 8);
     if (here != area) return;
 
     uintptr_t b = 0, e = 0;
-    Read(area, &b, 8);
-    Read(area + 8, &e, 8);
+    SafeCopy(area, &b, 8);
+    SafeCopy(area + 8, &e, 8);
     // A negative index wrapped below the array and passed `tile >= e` (security review 2026-12-09:
     // a host could make a guest write 5 values anywhere below the tile vector).
     const uintptr_t tile = g_msg.tile_index >= 0 ? b + static_cast<size_t>(g_msg.tile_index) * kTile_Stride : 0;
     int type = -1;
     if (!b || g_msg.tile_index < 0 || tile < b || tile + kTile_Stride > e ||
-        !Read(tile + kTile_Type, &type, sizeof(type))) {
+        !SafeCopy(tile + kTile_Type, &type, sizeof(type))) {
         Logf("tile fight: REFUSING -- tile %d of \"%s\" does not exist here",
              g_msg.tile_index, nm);
         g_pending = false;
@@ -726,7 +718,7 @@ void ApplyPendingTileFight() {
     {
         float mine = 0.0f;
         const uintptr_t slot = raid + kRaid_PartyPos;
-        if (Read(slot, &mine, sizeof(mine)) && mine != g_msg.party_pos) {
+        if (SafeCopy(slot, &mine, sizeof(mine)) && mine != g_msg.party_pos) {
             __try {
                 *reinterpret_cast<volatile float*>(slot) = g_msg.party_pos;
             } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -741,7 +733,7 @@ void ApplyPendingTileFight() {
         // (see SetTorchLikeEngine in movement.cpp).
         float mine = 0.0f;
         if (!SetTorchLikeEngine(g_msg.torch, &mine)) {
-            Read(raid + kRaid_Torch, &mine, sizeof(mine));
+            SafeCopy(raid + kRaid_Torch, &mine, sizeof(mine));
             Logf("tile fight: could not set the torch the engine's way (%.1f -> %.1f)", mine,
                  g_msg.torch);
         }
@@ -760,7 +752,7 @@ void ApplyPendingTileFight() {
     // is under way (0x774950, the step handler's last act); so does this.
     {
         int32_t was = -1;
-        Read(g_ui + kRaidDisplay_StepTile, &was, sizeof(was));
+        SafeCopy(g_ui + kRaidDisplay_StepTile, &was, sizeof(was));
         if (was != g_msg.tile_index) {
             __try {
                 *reinterpret_cast<volatile int32_t*>(g_ui + kRaidDisplay_StepTile) =
@@ -777,7 +769,7 @@ void ApplyPendingTileFight() {
     g_guest_no_conditional = false;
     if (g_msg.cond_known) {
         int32_t mine = -1;
-        Read(tile + kTile_ConditionalPick, &mine, sizeof(mine));
+        SafeCopy(tile + kTile_ConditionalPick, &mine, sizeof(mine));
         if (g_msg.cond_index >= 0) {
             if (mine != g_msg.cond_index) {
                 __try {

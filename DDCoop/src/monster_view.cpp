@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "mem.h"
 #include "dd_offsets.h"
 #include "log.h"
 
@@ -52,18 +53,6 @@ bool AlreadySeen(const char* name) {
         ++g_seen_count;
     }
     return false;
-}
-
-bool Readable(uintptr_t addr, size_t n) {
-    if (!addr) return false;
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(reinterpret_cast<void*>(addr), &mbi, sizeof(mbi))) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    const DWORD ok = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
-                     PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-    if (!(mbi.Protect & ok) || (mbi.Protect & PAGE_GUARD)) return false;
-    const uintptr_t end = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
-    return addr + n <= end;
 }
 
 // One line per 16 bytes: offset, hex, ASCII. Floats are printed alongside,

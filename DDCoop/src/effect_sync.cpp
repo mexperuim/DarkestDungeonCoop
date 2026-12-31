@@ -33,6 +33,7 @@
 // follow from the replayed actions.
 
 #include "effect_sync.h"
+#include "mem.h"
 #include "ini_gate.h"
 
 #include <windows.h>
@@ -137,29 +138,20 @@ void PopEvents(int n) {
     g_event_count -= n;
 }
 
-bool Read(uintptr_t at, void* out, size_t n) {
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 uintptr_t Raid() {
     uintptr_t r = 0;
-    Read(g_base + off::kGlobal_Raid, &r, sizeof(r));
+    SafeCopy(g_base + off::kGlobal_Raid, &r, sizeof(r));
     return r;
 }
 
 uintptr_t HeroByGuid(unsigned guid) {
     const uintptr_t raid = Raid();
     uintptr_t b = 0, e = 0;
-    if (!raid || !guid || !Read(raid + kRaid_PartyBegin, &b, 8) ||
-        !Read(raid + kRaid_PartyEnd, &e, 8) || !b || e < b) return 0;
+    if (!raid || !guid || !SafeCopy(raid + kRaid_PartyBegin, &b, 8) ||
+        !SafeCopy(raid + kRaid_PartyEnd, &e, 8) || !b || e < b) return 0;
     for (uintptr_t p = b; p < e; p += 8) {
         uintptr_t a = 0;
-        if (Read(p, &a, 8) && a && ActorGuid(a) == guid) return a;
+        if (SafeCopy(p, &a, 8) && a && ActorGuid(a) == guid) return a;
     }
     return 0;
 }
@@ -167,7 +159,7 @@ uintptr_t HeroByGuid(unsigned guid) {
 // Effect+0 is the effect's name. Accept it only as a short printable string.
 bool EffectName(uintptr_t effect, char* out, size_t cap) {
     char tmp[64] = {};
-    if (!effect || !Read(effect, tmp, sizeof(tmp) - 1)) return false;
+    if (!effect || !SafeCopy(effect, tmp, sizeof(tmp) - 1)) return false;
     size_t n = 0;
     while (n < sizeof(tmp) - 1 && tmp[n]) {
         if (tmp[n] < 0x20 || tmp[n] > 0x7E) return false;
@@ -205,7 +197,7 @@ void QueueDetour(uintptr_t raid, uintptr_t target, uintptr_t source, uintptr_t e
 // The stream ProcessEffectQueue is about to roll from, chosen by its own rule.
 uintptr_t ProcessStream(uintptr_t raid, bool* raid_stream) {
     int32_t select = 0;
-    Read(raid + kRaid_StreamSelect, &select, sizeof(select));
+    SafeCopy(raid + kRaid_StreamSelect, &select, sizeof(select));
     if (raid_stream) *raid_stream = select != 0;
     return select != 0 ? raid + kRaid_Stream : g_base + kRngStream;
 }
@@ -220,7 +212,7 @@ void ProcessDetour(uintptr_t raid) {
         EffectProcessMsg m{};
         bool rs = false;
         const uintptr_t stream = ProcessStream(raid, &rs);
-        Read(stream + kStream_State, &m.stream_state, sizeof(m.stream_state));
+        SafeCopy(stream + kStream_State, &m.stream_state, sizeof(m.stream_state));
         m.used_raid_stream = rs ? 1 : 0;
         SendEffectProcess(m);
         g_forwarded = 0;
@@ -234,7 +226,7 @@ void DotTickDetour(uintptr_t raid, uintptr_t hero, uintptr_t flag, uintptr_t glo
         DotTickMsg m{};
         m.hero = ActorGuid(hero);
         m.flag = static_cast<uint8_t>(flag & 0xFF);
-        Read(ProcessStream(raid, nullptr) + kStream_State, &m.stream_state, sizeof(m.stream_state));
+        SafeCopy(ProcessStream(raid, nullptr) + kStream_State, &m.stream_state, sizeof(m.stream_state));
         SendDotTick(m);
     }
     g_dot_orig(raid, hero, flag, global);
@@ -396,7 +388,7 @@ void TestEffectOnce() {
     state = 2;
     const uintptr_t raid = Raid();
     uintptr_t b = 0, hero = 0;
-    if (!raid || !Read(raid + kRaid_PartyBegin, &b, 8) || !b || !Read(b, &hero, 8) || !hero) {
+    if (!raid || !SafeCopy(raid + kRaid_PartyBegin, &b, 8) || !b || !SafeCopy(b, &hero, 8) || !hero) {
         Logf("effect sync: TEST -- no party hero to use");
         return;
     }

@@ -19,7 +19,6 @@
 //     single most damaging failure this mod has. With a stream socket, a dropped
 //     peer is directly observable and the gate can wait as long as it needs to.
 //
-// MenaceCoop, which works, used TCP.
 //
 // Still entirely non-blocking and polled from the frame tick: connect, accept
 // and recv are all issued on non-blocking sockets, so a missing or slow peer

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "mem.h"
 #include "battle_probe.h"
 #include "controller.h"
 #include "dd_offsets.h"
@@ -47,15 +48,6 @@ bool g_peer_dirty = false;
 PartyStateMsg g_party{};
 bool g_party_dirty = false;
 
-bool Read(uintptr_t at, void* out, size_t n) {
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 int PartyActorsImpl(uintptr_t* out, int cap) {
     // The overlay's owner labels (seats.cpp) ask from the first frame drawn, which
     // can come before InstallTrinketSync: with no base yet this read the raw RVA
@@ -63,14 +55,14 @@ int PartyActorsImpl(uintptr_t* out, int cap) {
     // start (2026-10-25).
     if (!g_base) return 0;
     uintptr_t raid = 0;
-    Read(g_base + off::kGlobal_Raid, &raid, sizeof(raid));
+    SafeCopy(g_base + off::kGlobal_Raid, &raid, sizeof(raid));
     uintptr_t b = 0, e = 0;
-    if (!raid || !Read(raid + kRaid_PartyBegin, &b, 8) || !Read(raid + kRaid_PartyEnd, &e, 8) ||
+    if (!raid || !SafeCopy(raid + kRaid_PartyBegin, &b, 8) || !SafeCopy(raid + kRaid_PartyEnd, &e, 8) ||
         !b || e < b) return 0;
     int n = 0;
     for (uintptr_t p = b; p < e && n < cap; p += 8) {
         uintptr_t a = 0;
-        if (Read(p, &a, 8) && a) out[n++] = a;
+        if (SafeCopy(p, &a, 8) && a) out[n++] = a;
     }
     return n;
 }
@@ -78,19 +70,19 @@ int PartyActorsImpl(uintptr_t* out, int cap) {
 // One hero's equipped trinkets, as ids (and names, for the log).
 int HeroTrinkets(uintptr_t hero, int32_t* ids, char (*names)[32], int cap) {
     uintptr_t b = 0, e = 0;
-    if (!Read(hero + kHero_TrinketsBegin, &b, 8) || !Read(hero + kHero_TrinketsEnd, &e, 8) ||
+    if (!SafeCopy(hero + kHero_TrinketsBegin, &b, 8) || !SafeCopy(hero + kHero_TrinketsEnd, &e, 8) ||
         !b || e < b || (e - b) / kItem_Stride > 16) return 0;
     int n = 0;
     for (uintptr_t it = b; it < e && n < cap; it += kItem_Stride) {
         char type[16] = {};
-        if (!Read(it + kItem_Type, type, sizeof(type) - 1)) continue;
+        if (!SafeCopy(it + kItem_Type, type, sizeof(type) - 1)) continue;
         if (strcmp(type, "trinket") != 0) continue;
         int32_t id = 0;
-        if (!Read(it + kItem_Id, &id, sizeof(id)) || id == 0) continue;
+        if (!SafeCopy(it + kItem_Id, &id, sizeof(id)) || id == 0) continue;
         ids[n] = id;
         if (names) {
             names[n][0] = '\0';
-            Read(it + kItem_Name, names[n], sizeof(names[n]) - 1);
+            SafeCopy(it + kItem_Name, names[n], sizeof(names[n]) - 1);
             names[n][sizeof(names[n]) - 1] = '\0';
         }
         ++n;
@@ -170,17 +162,17 @@ void Apply() {
         int filled = 0;
         if (nm > ne) {
             int32_t type_hash = 0;
-            Read(g_base + kGlobal_TrinketTypeHash, &type_hash, sizeof(type_hash));
+            SafeCopy(g_base + kGlobal_TrinketTypeHash, &type_hash, sizeof(type_hash));
             uintptr_t b = 0, e = 0;
-            Read(heroes[i] + kHero_TrinketsBegin, &b, 8);
-            Read(heroes[i] + kHero_TrinketsEnd, &e, 8);
+            SafeCopy(heroes[i] + kHero_TrinketsBegin, &b, 8);
+            SafeCopy(heroes[i] + kHero_TrinketsEnd, &e, 8);
             for (int p = pairs; p < nm && type_hash && b && e > b; ++p) {
                 uintptr_t empty = 0;
                 for (uintptr_t it = b; it < e; it += kItem_Stride) {
                     char type[16] = {};
                     int32_t id = 0;
-                    Read(it + kItem_Type, type, sizeof(type) - 1);
-                    Read(it + kItem_Id, &id, sizeof(id));
+                    SafeCopy(it + kItem_Type, type, sizeof(type) - 1);
+                    SafeCopy(it + kItem_Id, &id, sizeof(id));
                     if (strcmp(type, "trinket") != 0 || id == 0) { empty = it; break; }
                 }
                 if (!empty) break;
@@ -212,15 +204,15 @@ void Apply() {
             }
             // Find the record by the same two fields the engine matches on.
             int32_t type_hash = 0;
-            Read(g_base + kGlobal_TrinketTypeHash, &type_hash, sizeof(type_hash));
+            SafeCopy(g_base + kGlobal_TrinketTypeHash, &type_hash, sizeof(type_hash));
             uintptr_t b = 0, e = 0, slot = 0;
-            Read(heroes[i] + kHero_TrinketsBegin, &b, 8);
-            Read(heroes[i] + kHero_TrinketsEnd, &e, 8);
+            SafeCopy(heroes[i] + kHero_TrinketsBegin, &b, 8);
+            SafeCopy(heroes[i] + kHero_TrinketsEnd, &e, 8);
             for (uintptr_t it = b; type_hash && b && e > b && it < e; it += kItem_Stride) {
                 int32_t amount = 0, th = 0, id = 0;
-                Read(it + kItem_Amount, &amount, sizeof(amount));
-                Read(it + kItem_TypeHash, &th, sizeof(th));
-                Read(it + kItem_Id, &id, sizeof(id));
+                SafeCopy(it + kItem_Amount, &amount, sizeof(amount));
+                SafeCopy(it + kItem_TypeHash, &th, sizeof(th));
+                SafeCopy(it + kItem_Id, &id, sizeof(id));
                 if (amount > 0 && th == type_hash && id == extra[p]) { slot = it; break; }
             }
             if (!slot) {
@@ -250,18 +242,18 @@ void BuildParty(PartyStateMsg* m) {
     for (int i = 0; i < n; ++i) {
         auto& h = m->heroes[m->count++];
         h.guid = ActorGuid(heroes[i]);
-        Read(heroes[i] + off::kActor_CurrentHp, &h.hp, sizeof(float));
-        Read(heroes[i] + kHero_Stress, &h.stress, sizeof(float));
+        SafeCopy(heroes[i] + off::kActor_CurrentHp, &h.hp, sizeof(float));
+        SafeCopy(heroes[i] + kHero_Stress, &h.stress, sizeof(float));
         {
             unsigned rm = 0;
-            Read(heroes[i] + off::kActor_RankMask, &rm, sizeof(rm));
+            SafeCopy(heroes[i] + off::kActor_RankMask, &rm, sizeof(rm));
             h.rank_mask = static_cast<uint16_t>(rm);
         }
-        Read(heroes[i] + kHero_Trait, &h.trait, sizeof(int32_t));
-        Read(heroes[i] + kHero_Affliction, &h.affliction, sizeof(int32_t));
-        Read(heroes[i] + kHero_Virtue, &h.virtue, sizeof(int32_t));
-        Read(heroes[i] + kHero_PendingAffliction, &h.pending_affliction, sizeof(int32_t));
-        Read(heroes[i] + kHero_PendingVirtue, &h.pending_virtue, sizeof(int32_t));
+        SafeCopy(heroes[i] + kHero_Trait, &h.trait, sizeof(int32_t));
+        SafeCopy(heroes[i] + kHero_Affliction, &h.affliction, sizeof(int32_t));
+        SafeCopy(heroes[i] + kHero_Virtue, &h.virtue, sizeof(int32_t));
+        SafeCopy(heroes[i] + kHero_PendingAffliction, &h.pending_affliction, sizeof(int32_t));
+        SafeCopy(heroes[i] + kHero_PendingVirtue, &h.pending_virtue, sizeof(int32_t));
     }
 }
 
@@ -339,7 +331,7 @@ void ApplyParty() {
             for (int i = 0; i < n; ++i) {
                 if (ActorGuid(heroes[i]) != w.guid) continue;
                 unsigned mine = 0;
-                Read(heroes[i] + off::kActor_RankMask, &mine, sizeof(mine));
+                SafeCopy(heroes[i] + off::kActor_RankMask, &mine, sizeof(mine));
                 if (mine && mine != w.rank_mask) disagrees = true;
                 break;
             }
@@ -364,8 +356,8 @@ void ApplyParty() {
             const auto& w = g_party.heroes[k];
             if (w.guid != guid) continue;
             float hp = 0.0f, st = 0.0f;
-            Read(heroes[i] + off::kActor_CurrentHp, &hp, sizeof(hp));
-            Read(heroes[i] + kHero_Stress, &st, sizeof(st));
+            SafeCopy(heroes[i] + off::kActor_CurrentHp, &hp, sizeof(hp));
+            SafeCopy(heroes[i] + kHero_Stress, &st, sizeof(st));
             // 0 HP OUTSIDE A FIGHT IS DEATH'S DOOR, NOT DEATH (2026-12-06, full Cove run):
             // a trap took the host's Reynauld to 0 HP and +10 stress, and this used to
             // stop here for any hero at 0 -- so the guests kept him at 1 HP AND missed the
@@ -399,11 +391,11 @@ void ApplyParty() {
             // that check, so without this its hero sits at 100 stress with no
             // affliction while the host's is afflicted.
             int32_t mine[5] = {};
-            Read(heroes[i] + kHero_Trait, &mine[0], sizeof(int32_t));
-            Read(heroes[i] + kHero_Affliction, &mine[1], sizeof(int32_t));
-            Read(heroes[i] + kHero_Virtue, &mine[2], sizeof(int32_t));
-            Read(heroes[i] + kHero_PendingAffliction, &mine[3], sizeof(int32_t));
-            Read(heroes[i] + kHero_PendingVirtue, &mine[4], sizeof(int32_t));
+            SafeCopy(heroes[i] + kHero_Trait, &mine[0], sizeof(int32_t));
+            SafeCopy(heroes[i] + kHero_Affliction, &mine[1], sizeof(int32_t));
+            SafeCopy(heroes[i] + kHero_Virtue, &mine[2], sizeof(int32_t));
+            SafeCopy(heroes[i] + kHero_PendingAffliction, &mine[3], sizeof(int32_t));
+            SafeCopy(heroes[i] + kHero_PendingVirtue, &mine[4], sizeof(int32_t));
             const int32_t want[5] = {w.trait, w.affliction, w.virtue,
                                      w.pending_affliction, w.pending_virtue};
             // A VIRTUE OR AFFLICTION THIS GAME DID NOT ROLL (2026-11-13). Out of a fight

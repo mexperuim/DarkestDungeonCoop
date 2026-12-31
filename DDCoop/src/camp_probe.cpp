@@ -1,14 +1,8 @@
-// camp_probe.cpp -- does camping happen on both machines, or only one?
+// camp_probe.cpp -- the campfire on every game follows the host's. See camp_probe.h.
 //
-// Camping has never been played in co-op. It is not a small corner either: the
-// camp screen hands out buffs, heals, removes stress and consumes food, and all
-// of that lands on the party the battle snapshots are compared against. If the
-// guest never opens its camp, the two parties walk out of the campfire with
-// different numbers and the first fight afterwards desyncs.
-//
-// This does not sync camping. It reports whether the camp screen opens on each
-// side and when, which is the thing nobody can currently answer -- neither
-// camping nor retreat appears in any log we have, because nothing is hooked.
+// The camp screen hands out buffs, heals, removes stress and eats food, and all of that
+// lands on the party the battle snapshots compare: a camp on one game only sends different
+// parties into the next fight.
 //
 // ADDRESSES FROM RTTI, in this binary: each function declares a lambda whose
 // _Func_impl_no_alloc vtable names the enclosing function, and the code
@@ -17,10 +11,9 @@
 //     Overlay_Camp::Intro    0x707FF0   QEAAXAEAVRaidDisplay@@@Z -> void(RaidDisplay&)
 //     Overlay_Camp::Skills   0x70A1E0   same shape
 //
-// Both take (this, RaidDisplay&): two register arguments, so forwarding them is
-// exact. Camping::PerformCampingSkill (0x5C7420) is deliberately NOT hooked --
-// its signature carries several more arguments, which would put some on the
-// stack where a detour cannot forward them safely.
+// Both take (this, RaidDisplay&): two register arguments, so forwarding them is exact.
+// Camping::PerformCampingSkill has six; its detour declares all of them, so the compiler
+// forwards the two on the stack.
 
 #include "camp_probe.h"
 #include "dd_offsets.h"

@@ -1,6 +1,7 @@
 // game_state.cpp -- watch the one global that says where the game is.
 
 #include "game_state.h"
+#include "mem.h"
 #include "wave_sync.h"
 
 #include <windows.h>
@@ -27,17 +28,6 @@ bool g_enabled = false;
 uintptr_t g_base = 0;
 int g_last = INT_MIN;
 unsigned long g_changes = 0;
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 // THE ENGINE'S OWN NAMES, not ours.
 //

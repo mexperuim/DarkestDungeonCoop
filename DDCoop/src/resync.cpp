@@ -392,7 +392,7 @@ void NotePartyReordered() {
 
 // DEVELOPER TEST ONLY ([diag] test_fix_desync_s=N in the guest's ini): the guest
 // presses FIX DESYNC once, N seconds after reaching the dungeon, so the whole
-// request -> re-sync -> rejoin round trip can run unattended.
+// request -> re-sync -> rejoin round trip can run by itself.
 void PollTestFixDesync() {
     static int secs = -1;
     static int fight_secs = 0;
@@ -544,7 +544,7 @@ void PollResync() {
     if (reason == 1) {
         BarrierEngage("the guest is loading into the dungeon");
     } else {
-        // THE HAMLET TOO (2026-12-09, user: "pause the host's hamlet when the guests are loading in
+        // THE HAMLET TOO (2026-12-09: "pause the host's hamlet when the guests are loading in
         // ... that way, the host doesnt make big changes"). Back in town after an expedition
         // (reason 2) or a campaign loaded into the Hamlet (reason 0), every guest leaves to load the
         // host's save -- ~16 s in which the host could buy, recruit or embark, and the guests

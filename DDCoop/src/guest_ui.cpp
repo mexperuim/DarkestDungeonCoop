@@ -36,6 +36,7 @@
 // worse bug than the one it fixes: [net] guest_hide_hero_ui=0.
 
 #include "guest_ui.h"
+#include "mem.h"
 #include "dd_offsets.h"
 #include "hamlet_mirror.h"
 #include "ini_gate.h"
@@ -307,37 +308,27 @@ void HostLootDetour(uintptr_t self, uintptr_t rd) {
 // (resync.cpp), which "continue" leaves it in. Where it is not offered, the
 // guest waits on the screen for that same resync. The handler is called as the
 // button calls it -- it reads only its functor's QuestInfo (+8).
-bool Read(uintptr_t addr, void* out, size_t n) {
-    if (!addr) return false;
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(addr), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 using QuestPresentationFn = void (*)(uintptr_t quest_info);
 QuestPresentationFn g_quest_original = nullptr;
 uintptr_t g_base_ui = 0;
 
 bool QuestAllowsContinuing() {
     uintptr_t raid = 0, quest = 0;
-    if (!Read(g_base_ui + kGlobal_RaidForQuest, &raid, 8) || !raid ||
-        !Read(raid + kRaid_Quest, &quest, 8) || !quest) return true;
+    if (!SafeCopy(g_base_ui + kGlobal_RaidForQuest, &raid, 8) || !raid ||
+        !SafeCopy(raid + kRaid_Quest, &quest, 8) || !quest) return true;
     uint8_t plot = 0;
-    if (!Read(quest + kQuest_IsPlot, &plot, 1) || !plot) return true;
+    if (!SafeCopy(quest + kQuest_IsPlot, &plot, 1) || !plot) return true;
     int32_t id = 0;
     uintptr_t db = 0, b = 0, e = 0;
-    if (!Read(quest + kQuest_PlotId, &id, 4) || !Read(g_base_ui + kGlobal_PlotQuests, &db, 8) || !db ||
-        !Read(db + kPlotDb_Begin, &b, 8) || !Read(db + kPlotDb_End, &e, 8)) return true;
+    if (!SafeCopy(quest + kQuest_PlotId, &id, 4) || !SafeCopy(g_base_ui + kGlobal_PlotQuests, &db, 8) || !db ||
+        !SafeCopy(db + kPlotDb_Begin, &b, 8) || !SafeCopy(db + kPlotDb_End, &e, 8)) return true;
     uintptr_t found = 0;
     for (uintptr_t q = b; q && q < e; q += 0x780) {
         int32_t qid = 0;
-        if (Read(q + kPlotQuest_Id, &qid, 4) && qid == id) found = q;
+        if (SafeCopy(q + kPlotQuest_Id, &qid, 4) && qid == id) found = q;
     }
     uint8_t can = 1;
-    if (found) Read(found + kPlotQuest_CanRetreat, &can, 1);
+    if (found) SafeCopy(found + kPlotQuest_CanRetreat, &can, 1);
     return can != 0;
 }
 

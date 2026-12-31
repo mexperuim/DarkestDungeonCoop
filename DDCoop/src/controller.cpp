@@ -17,6 +17,7 @@
 #include <windows.h>
 #include <cstring>
 
+#include "mem.h"
 #include "dd_offsets.h"
 #include "seats.h"
 #include "log.h"
@@ -26,17 +27,6 @@
 namespace ddc {
 using namespace off;   // dd_offsets.h
 namespace {
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 // Bytes of one UTF-8 character starting at p (printable ASCII, or a complete,
 // well-formed multi-byte sequence), or 0 if p does not start one.

@@ -1,6 +1,7 @@
 // desync.cpp -- compare battle OUTCOMES between the two machines.
 
 #include "battle_probe.h"
+#include "mem.h"
 #include "guid_map.h"
 #include "desync.h"
 
@@ -16,17 +17,6 @@
 namespace ddc {
 using namespace off;   // dd_offsets.h
 namespace {
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 // Snapshots keyed by decision index, from BOTH sides.
 //
@@ -153,7 +143,7 @@ int CompareStored(Slot& slot) {
 
         // STUN, for heroes and monsters alike. Adopted from the host by value:
         // whether an actor skips its next turn is not something two machines can
-        // be allowed to disagree about (see NEXT-SESSION, the Carrion Eater turn
+        // be allowed to disagree about (the Carrion Eater turn
         // one side skipped).
         if (ours->stun_bits != theirs.stun_bits) {
             ++bad;

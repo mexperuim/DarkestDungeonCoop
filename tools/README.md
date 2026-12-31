@@ -18,7 +18,7 @@ Run from the repository root, e.g. `python tools\qt.py --list`.
 | `qt.py` | **quick tests** — short single-goal tests fired back to back ([docs/TESTING.md](../docs/TESTING.md)) |
 | `coop.py` | launch / drive / kill test sessions (`session --three --teams HHM [--seed <save point>] [--hand]`) |
 | `cove_walk.py` | a session, then the walk to the first Cove fight |
-| `cove_full.py` | a whole Cove expedition, unattended |
+| `cove_full.py` | a whole Cove expedition, automatic |
 | `regress.py` | the long scenario battery (whole expeditions) |
 | `hand_test.py`, `manual3.py` | windows for a hand test, nothing automated |
 | `check_fight.py` | did one fight play out the same on both games |

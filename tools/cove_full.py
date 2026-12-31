@@ -1,4 +1,4 @@
-"""A whole Cove expedition, unattended: seed -> every room fight -> leave -> results -> Hamlet.
+"""A whole Cove expedition, automatic: seed -> every room fight -> leave -> results -> Hamlet.
 
     python tools\\cove_full.py [--teams HHM]
 

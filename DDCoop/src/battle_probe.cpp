@@ -24,6 +24,7 @@
 // function.
 
 #include "append.h"
+#include "mem.h"
 #include "battle_probe.h"
 #include "turn_dice_sync.h"
 #include "ini_gate.h"
@@ -314,17 +315,6 @@ struct SkillList {
     uintptr_t begin = 0;
     int count = 0;
 };
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 // The same walk without any logging.
 //
@@ -2746,7 +2736,7 @@ void PollBattleState() {
                 for (int i = 0; i < g_controllers.count() && w < 560; ++i) {
                     const ActorSlot& c = g_controllers.slots()[i];
                     float stun = 0.0f;
-                    SafeRead(c.actor + kActor_Stunned, &stun);    // "stunned", see NEXT-SESSION
+                    SafeRead(c.actor + kActor_Stunned, &stun);    // "stunned"
                     float init = 0.0f;
                     if (arr) SafeRead(arr + static_cast<uintptr_t>(c.index) * off::kBattleActorEntryStride + 8, &init);
                     w = AppendF(order, sizeof(order), w,

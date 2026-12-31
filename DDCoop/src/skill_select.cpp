@@ -33,6 +33,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "mem.h"
 #include "battle_probe.h"
 #include "controller.h"
 #include "dd_offsets.h"
@@ -52,24 +53,15 @@ using ToggleFn = unsigned long long(__fastcall*)(uintptr_t hero, unsigned slot);
 
 uintptr_t g_base = 0;
 
-bool Read(uintptr_t at, void* out, size_t n) {
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 int Party(uintptr_t* out) {
     uintptr_t raid = 0, b = 0, e = 0;
-    if (!Read(g_base + off::kGlobal_Raid, &raid, 8) || !raid) return 0;
-    if (!Read(raid + kRaid_PartyBegin, &b, 8) || !Read(raid + kRaid_PartyEnd, &e, 8) || !b ||
+    if (!SafeCopy(g_base + off::kGlobal_Raid, &raid, 8) || !raid) return 0;
+    if (!SafeCopy(raid + kRaid_PartyBegin, &b, 8) || !SafeCopy(raid + kRaid_PartyEnd, &e, 8) || !b ||
         e < b) return 0;
     int n = 0;
     for (uintptr_t p = b; p < e && n < kMaxHeroes; p += 8) {
         uintptr_t h = 0;
-        if (Read(p, &h, 8) && h) out[n++] = h;
+        if (SafeCopy(p, &h, 8) && h) out[n++] = h;
     }
     return n;
 }
@@ -77,18 +69,18 @@ int Party(uintptr_t* out) {
 // The equipped slots, in the game's order. -1 when the vector cannot be read.
 int Selected(uintptr_t hero, unsigned* out) {
     uintptr_t b = 0, e = 0;
-    if (!Read(hero + kHero_Selected, &b, 8) || !Read(hero + kHero_Selected + 8, &e, 8)) return -1;
+    if (!SafeCopy(hero + kHero_Selected, &b, 8) || !SafeCopy(hero + kHero_Selected + 8, &e, 8)) return -1;
     if (b == e) return 0;
     if (!b || e < b || (e - b) / 4 > kMaxSlots) return -1;
     const int n = static_cast<int>((e - b) / 4);
-    return Read(b, out, n * 4) ? n : -1;
+    return SafeCopy(b, out, n * 4) ? n : -1;
 }
 
 unsigned SlotCount(uintptr_t hero) {
     uintptr_t outer = 0, sb = 0, se = 0;
-    if (!Read(hero + off::kActor_HeroSkillOuter, &outer, 8) || !outer) return 0;
-    if (!Read(outer + off::kHeroOuter_SlotsBegin, &sb, 8) ||
-        !Read(outer + off::kHeroOuter_SlotsEnd, &se, 8) || !sb || se <= sb) return 0;
+    if (!SafeCopy(hero + off::kActor_HeroSkillOuter, &outer, 8) || !outer) return 0;
+    if (!SafeCopy(outer + off::kHeroOuter_SlotsBegin, &sb, 8) ||
+        !SafeCopy(outer + off::kHeroOuter_SlotsEnd, &se, 8) || !sb || se <= sb) return 0;
     const size_t n = (se - sb) / off::kHeroSlotStride;
     return n > kMaxSlots ? kMaxSlots : static_cast<unsigned>(n);
 }

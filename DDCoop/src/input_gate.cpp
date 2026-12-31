@@ -427,7 +427,7 @@ int HookPollEvent(void* event) {
         memcpy(&type, event, sizeof(type));
         RemoteNoteEvent(event);
 
-        // A FOLLOWING GUEST'S ESCAPE IS NOT ITS OWN (2026-10-23, user's hand test).
+        // A FOLLOWING GUEST'S ESCAPE IS NOT ITS OWN (2026-10-23, hand test).
         // Escape opened the guest's game menu and the gate then GUESSED the menu
         // stayed open until the next Escape, passing every click meanwhile. In the
         // Hamlet Escape also closes buildings and the menu can be shut by a click,

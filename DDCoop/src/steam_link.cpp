@@ -1,7 +1,7 @@
 // steam_link.cpp -- see steam_link.h.
 //
-// THE STEAM SIDE IS ISteamNetworking (SendP2PPacket), the interface MenaceCoop
-// ships. Measured 2026-12-06 on the dev rig, two processes on ONE Steam account:
+// THE STEAM SIDE IS ISteamNetworking (SendP2PPacket).
+// Measured 2026-12-06 on the dev rig, two processes on ONE Steam account:
 // ISteamNetworking carried packets both ways (118 / 109 in 22 s), while
 // ISteamNetworkingSockets refuses to connect an identity to itself (ConnectP2P
 // returns 0) and ISteamNetworkingMessages answers 35. Only the old interface

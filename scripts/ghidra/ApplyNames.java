@@ -1,6 +1,6 @@
 // Write what we have learned into the analysed project: names and notes.
 //
-// WHY (2026-12-29, user: "a ghidra project that, when it decompiles or learns
+// WHY (2026-12-29: "a ghidra project that, when it decompiles or learns
 // something is added to a project it can reference later"). Until now findings
 // lived only in notes and in the mod's source; the project itself
 // stayed anonymous (FUN_1407...), and each new build started from nothing.

@@ -3,7 +3,7 @@
   (Re)builds DarkestDungeon2 as a hardlink clone of the live install.
 
 .DESCRIPTION
-  Same trick as Relink-Menace2.ps1: the player-2 install is not a copy, it is
+  The player-2 install is not a copy, it is
   ~12,500 hardlinks into the main install. Two directory entries, one set of
   blocks on disk. A full copy costs 3.6 GB and several minutes; this costs a few
   MB of directory metadata and a few seconds, so it is cheap enough to rerun

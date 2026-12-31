@@ -13,7 +13,7 @@ class Resolver;
 // names, and nothing about the heroes being shot at.
 //
 // This is the presentation record. Every field below was confirmed in a live
-// fight rather than guessed (see NEXT-SESSION.md); the ones that could not be
+// fight rather than guessed; the ones that could not be
 // confirmed are simply absent, so the UI shows a placeholder instead of a
 // plausible-looking lie.
 constexpr int kViewSkills = 8;

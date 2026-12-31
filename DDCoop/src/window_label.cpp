@@ -56,7 +56,7 @@ void* HookCreateWindowImpl(const char* title, int x, int y, int w, int h, unsign
 void* HookCreateWindow(const char* title, int x, int y, int w, int h, unsigned flags) {
     if (!g_original) return nullptr;
     void* made = HookCreateWindowImpl(title, x, y, w, h, flags);
-    // The log window comes SECOND, after the game's (user, 2026-10-23).
+    // The log window comes SECOND, after the game's (2026-10-23).
     if (made) LogGameWindowReady();
     return made;
 }

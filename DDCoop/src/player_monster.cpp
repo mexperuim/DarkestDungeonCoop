@@ -1,6 +1,7 @@
 // player_monster.cpp -- let player 2's monsters take a turn the way heroes do.
 
 #include "player_monster.h"
+#include "mem.h"
 #include "ini_gate.h"
 
 #include <windows.h>
@@ -66,17 +67,6 @@ uintptr_t AutobattleFlagAddr() {
 }
 unsigned long g_claimed = 0;      // times we answered "the player controls me"
 unsigned long g_declined = 0;     // times we let the original answer stand
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 // "Has this turn been answered yet?"
 //

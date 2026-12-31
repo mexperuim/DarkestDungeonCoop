@@ -31,7 +31,7 @@ PY = sys.executable
 COMMON = rig.COMMON
 # Which install sits in which seat comes from the installs' own ddcoop.ini ([coop]
 # harness_seat / role), as coop.py reads it -- never a fixed list (2026-12-29: the
-# first guest moved off DarkestDungeon, which is also the user's own Steam install).
+# first guest moved off DarkestDungeon, which is also the developer's own Steam install).
 SEATS = shot.installs_by_role()
 INSTALL_OF = {r: os.path.basename(SEATS[r]) for r in ("host", "guest", "guest2", "guest3")
               if r in SEATS}

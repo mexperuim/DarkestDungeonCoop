@@ -21,6 +21,7 @@
 // instructions in this build's code before any of them is used.
 
 #include "append.h"
+#include "mem.h"
 #include "hero_ai.h"
 
 #include <windows.h>
@@ -95,17 +96,6 @@ int RankOf(unsigned mask) {
 // than they are, which makes the AI heal late rather than heal pointlessly.
 struct HpSeen { unsigned guid; float max; };
 HpSeen g_hp_seen[32] = {};
-
-template <typename T>
-bool SafeRead(uintptr_t addr, T* out) {
-    if (!addr || IsBadReadPtr(reinterpret_cast<void*>(addr), sizeof(T))) return false;
-    __try {
-        *out = *reinterpret_cast<volatile T*>(addr);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
 
 void CopyStr(uintptr_t at, char* out, size_t cap) {
     out[0] = 0;
@@ -739,7 +729,7 @@ uintptr_t HeroAiChoose(uintptr_t battle, uintptr_t actor, bool allow_move) {
                 // THE ONE IN MOST DANGER FIRST -- the healer only when that is the
                 // healer. "Its own life first" (a Flagellant bled out healing allies
                 // who were fine) became a Vestal at 12% healing herself while an ally
-                // lay on Death's Door (user, 2026-10-23). A heal for anyone under 40%
+                // lay on Death's Door (2026-10-23). A heal for anyone under 40%
                 // outranks everything but a kill, as the healer's own did.
                 if (IsHealName(name) && low_ratio < 0.4f) {
                     urgent = true;

@@ -38,6 +38,7 @@
 // void(bool,bool,bool,bool,bool), which puts arguments on the stack.
 
 #include "retreat_probe.h"
+#include "mem.h"
 #include "ini_gate.h"
 
 #include <windows.h>
@@ -85,41 +86,25 @@ RetreatFn g_campaign_original = nullptr;
 uintptr_t g_base = 0;
 bool g_active = false;
 
-bool Read(uintptr_t at, void* out, size_t n) {
-    if (!at) return false;
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(reinterpret_cast<void*>(at), &mbi, sizeof(mbi))) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    const DWORD ok = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
-                     PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-    if (!(mbi.Protect & ok) || (mbi.Protect & PAGE_GUARD)) return false;
-    __try {
-        memcpy(out, reinterpret_cast<const void*>(at), n);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-
 // Called every frame while the panel is up, so it reports only when the answer
 // CHANGES. A probe that writes a line per frame is a probe nobody reads.
 void ReportGates() {
     uintptr_t raid = 0;
-    if (!Read(g_base + kGlobal_Raid, &raid, sizeof(raid)) || !raid) return;
+    if (!SafeCopy(g_base + kGlobal_Raid, &raid, sizeof(raid)) || !raid) return;
 
     uintptr_t quest = 0;
-    Read(raid + kRaid_Quest, &quest, sizeof(quest));
+    SafeCopy(raid + kRaid_Quest, &quest, sizeof(quest));
     char quest_flag = 0;
     int quest_type = 0, blocking_type = -1;
-    Read(quest + kQuest_Flag104, &quest_flag, 1);
-    Read(quest + kQuest_Type40, &quest_type, sizeof(quest_type));
-    Read(g_base + kGlobal_BlockingQuest, &blocking_type, sizeof(blocking_type));
+    SafeCopy(quest + kQuest_Flag104, &quest_flag, 1);
+    SafeCopy(quest + kQuest_Type40, &quest_type, sizeof(quest_type));
+    SafeCopy(g_base + kGlobal_BlockingQuest, &blocking_type, sizeof(blocking_type));
 
     int r4b20 = 0, r5118 = 0;
     char r563c = 0;
-    Read(raid + kRaid_4B20, &r4b20, sizeof(r4b20));
-    Read(raid + kRaid_5118, &r5118, sizeof(r5118));
-    Read(raid + kRaid_563C, &r563c, 1);
+    SafeCopy(raid + kRaid_4B20, &r4b20, sizeof(r4b20));
+    SafeCopy(raid + kRaid_5118, &r5118, sizeof(r5118));
+    SafeCopy(raid + kRaid_563C, &r563c, 1);
 
     // Which gate hides the button, in the order the function tests them.
     //

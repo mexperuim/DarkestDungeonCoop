@@ -20,7 +20,7 @@ Output is MatchSignatures.java's format, so tools\\remap_offsets.py consumes it:
     <oldRva> <newRva> <kind> <how> <note>
 Exit code is non-zero if anything is unresolved or needs a human look.
 
-WRITTEN 2026-09-23 for the 6AA18626 -> 6AB13309 update (see NEXT-SESSION.md).
+WRITTEN 2026-09-23 for the 6AA18626 -> 6AB13309 update.
 """
 import argparse
 import bisect

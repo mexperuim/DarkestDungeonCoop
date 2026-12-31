@@ -17,6 +17,8 @@ Works together with 1.5.0 and 1.5.1, but each fix works on the PC that has it, s
 - **Fixed: outside a fight, a guest's hero could get a different affliction or virtue than on the host's
   screen**, for example after a curio or a trap.
 - **Fixed: a guest could leave the dungeon alone** after pressing F10. Now the host takes everyone home.
+- **Fixed: with auto-battle on, a fight could go out of step** when an afflicted hero changed its place. The
+  mod then had to load the fight again.
 - **Joining is about 8 seconds faster:** the campaign loads as soon as the game's menu is ready.
 - **Fixed: a player who joined later was not warned about a missing mod.** Only the first players were.
 - The guest's panel says in plain words where the host is.

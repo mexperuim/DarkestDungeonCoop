@@ -190,6 +190,63 @@ void DumpArea(uintptr_t area, const char* when) {
 // 1 a corridor fight, 10 a room fight, 9 an obstacle... One line per area in the
 // verbose log, on both machines, so "the two maps disagree" can be read off by
 // comparing the lines instead of being met at a fight.
+// A tile's contents: what it holds, and what the engine rolled for it (tile_fight.cpp takes the
+// same fields from the host's fight tile).
+constexpr ptrdiff_t kTile_Copied[kAreaTileFields] = {kTile_Type, kTile_CurioId, kTile_MashIndex,
+                                                     kTile_MashType, kTile_ConditionalPick, kTile_FightExtra};
+
+void ReportAreaTiles(uintptr_t area, const char* when);
+
+void SendTilesOf(uintptr_t area, const char* name, int index) {
+    AreaTilesMsg m{};
+    strncpy_s(m.name, sizeof(m.name), name, _TRUNCATE);
+    m.index = index;
+    uintptr_t b = 0, e = 0;
+    if (!SafeCopy(area, &b, sizeof(b)) || !SafeCopy(area + 8, &e, sizeof(e)) || !b) return;
+    for (uintptr_t t = b; t + kTile_Stride <= e && m.count < kMaxAreaTiles; t += kTile_Stride, ++m.count) {
+        for (int f = 0; f < kAreaTileFields; ++f) {
+            if (!SafeCopy(t + kTile_Copied[f], &m.tile[m.count][f], 4)) return;
+        }
+    }
+    SendAreaTiles(m);
+    ReportAreaTiles(area, "sent");
+}
+
+// Guest: the last contents the host sent, until the party enters that area here.
+AreaTilesMsg g_tiles = {};
+
+void TakeHostTiles(uintptr_t area) {
+    char nm[16] = {};
+    uintptr_t b = 0, e = 0;
+    if (!g_tiles.count || !AreaName(area, nm, sizeof(nm)) || strcmp(nm, g_tiles.name) != 0 ||
+        !SafeCopy(area, &b, sizeof(b)) || !SafeCopy(area + 8, &e, sizeof(e)) || !b || e < b) {
+        return;
+    }
+    const int here = static_cast<int>((e - b) / kTile_Stride);
+    if (here != g_tiles.count && g_tiles.count < kMaxAreaTiles) {
+        Logf("map: \"%s\" has %d tile(s) here, the host's has %d -- the maps disagree", nm, here, g_tiles.count);
+        g_tiles.count = 0;
+        return;
+    }
+    for (int i = 0; i < g_tiles.count && i < here; ++i) {
+        const uintptr_t t = b + static_cast<uintptr_t>(i) * kTile_Stride;
+        int32_t mine[kAreaTileFields] = {};
+        bool ok = true;
+        for (int f = 0; f < kAreaTileFields && ok; ++f) ok = SafeCopy(t + kTile_Copied[f], &mine[f], 4);
+        if (!ok || !memcmp(mine, g_tiles.tile[i], sizeof(mine))) continue;
+        __try {
+            for (int f = 0; f < kAreaTileFields; ++f) {
+                *reinterpret_cast<volatile int32_t*>(t + kTile_Copied[f]) = g_tiles.tile[i][f];
+            }
+            LogV("map: tile %d of \"%s\" now holds what the host's does (type %d -> %d)", i, nm, mine[0],
+                 g_tiles.tile[i][0]);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            Logf("map: tile %d of \"%s\" could not be written -- the maps disagree", i, nm);
+        }
+    }
+    g_tiles.count = 0;
+}
+
 void ReportAreaTiles(uintptr_t area, const char* when) {
     char nm[16] = {};
     if (!area || !AreaName(area, nm, sizeof(nm))) return;
@@ -459,6 +516,7 @@ void PollMovement() {
     // it again is a no-op on a guest that is already there.
     const bool same = strcmp(name, g_last_sent) == 0;
     if (same && !guest_arrived) return;
+    SendTilesOf(area, name, IndexOfArea(area));
     if (same) {
         SendAreaMove(name, IndexOfArea(area));
         return;
@@ -783,6 +841,13 @@ bool SetTorchLikeEngine(float value, float* before) {
     return true;
 }
 
+float LeadHeroX() {
+    uintptr_t hero = 0;
+    float x = 0.0f;
+    if (PartyHeroes(RaidObject(), &hero, 1)) SafeCopy(hero + kHero_DrawX, &x, sizeof(x));
+    return x;
+}
+
 // Stand a hero figure at x with no walk left in it, as the encounter starter
 // (rva 0x7707D0) does before it lines a party up: position AND drawn position, and
 // the velocity / force / facing / move mode cleared to the engine's own "none"
@@ -875,6 +940,12 @@ void ApplyPendingPartyPos() {
 }
 
 bool AreaMoveOnItsWay() { return g_pending; }
+
+void OnPeerAreaTiles(const AreaTilesMsg& m) {
+    if (CurrentRole() != Role::Guest) return;
+    g_tiles = m;
+    if (g_tiles.count < 0 || g_tiles.count > kMaxAreaTiles) g_tiles.count = 0;
+}
 
 void OnPeerAreaMove(const char* name, int index) {
     if (!g_enabled) return;
@@ -1055,6 +1126,7 @@ void ApplyPendingMove() {
     }
     if (target == CurrentArea()) {
         Logf("movement: the party is already in \"%s\" -- nothing to move", g_pending_name);
+        TakeHostTiles(target);
         return;
     }
     char got[16] = {};
@@ -1099,6 +1171,7 @@ void ApplyPendingMove() {
 
         // Before the move, as the engine's own travel request does.
         TurnCorridorLikeTheEngine(CurrentArea(), target);
+        TakeHostTiles(target);
 
         // "WHERE THE PARTY CAME FROM" -- the write the driven move was missing.
         // Both engine travel paths set Raid+0x55D8 to the index of

@@ -27,6 +27,7 @@
 #include "mem.h"
 #include "battle_probe.h"
 #include "turn_dice_sync.h"
+#include "load_memory.h"
 #include "ini_gate.h"
 #include "seats.h"
 #include "initiative_sync.h"
@@ -190,10 +191,11 @@ bool ReadU32(uintptr_t a, uint32_t* v) {
 // independently and disagreed -- 2 on the host, 1 on the guest with identical
 // dice -- so the guest shuffled its party and every turn after that diverged.
 // The host's value is the one that counts: it sends it at bs_after_create_wait_
-// for_transition (4), and the guest writes it into its own battle while that
-// is still in the screen transition (states 1-6, well over a second), before
-// state 7 reads it.
+// for_transition (4), and the guest writes it into its own battle before state 7
+// reads it. A guest that is there first waits for it (WaitForHostSurprise): the
+// screen transition is no guarantee, a host that loads for two seconds is behind.
 int g_host_surprise = -1;
+bool g_surprise_settled = false;      // this fight has had the host's value, or none is coming
 // The host has been seen in the fight this value is for. Once it is seen out of
 // it again the value is for a fight that is over, and is dropped -- it used to be
 // dropped after 30 s, whatever had happened.
@@ -208,12 +210,33 @@ const char* SurpriseName(int v) {
     }
 }
 
+// Guest, before the engine works on bs_before_surprise: until the host's value is here, or the
+// host's own reports prove it never will be (out of the fight, or already in a turn of it with
+// nothing in flight). The same rule as the round's dice (initiative_sync.cpp).
+void WaitForHostSurprise() {
+    g_surprise_settled = true;
+    if (g_host_surprise >= 0) return;
+    const DWORD start = GetTickCount();
+    while (g_host_surprise < 0 && PeerInBattle() && NetPeerConnected()) {
+        NetPoll();
+        GameStateMsg host{};
+        if (g_host_surprise < 0 && PeerGameState(&host) && host.turn != kTurnBusy && NetLinkQuiet(0)) break;
+        PumpMessages();
+        Sleep(1);
+    }
+    Logf("surprise: this game was at the surprise check first -- waited %lums for the host's value%s",
+         GetTickCount() - start, g_host_surprise < 0 ? ", which is not coming" : "");
+}
+
 void ApplyHostSurprise(uintptr_t battle, int state) {
-    if (g_host_surprise < 0 || CurrentRole() != Role::Guest) return;
+    if (CurrentRole() != Role::Guest) return;
+    if (state == 7 && !g_surprise_settled) WaitForHostSurprise();
+    if (g_host_surprise < 0) return;
     uint32_t raw = 0xFFFFFFFFu;
     ReadU32(battle + kBattle_Surprise, &raw);
     const int ours = static_cast<int>(raw);
-    if (state >= 1 && state < 7) {
+    if (state >= 1 && state <= 7) {        // 7: seen here before the engine works on it
+        g_surprise_settled = true;
         if (ours != g_host_surprise) {
             __try {
                 *reinterpret_cast<volatile int*>(battle + kBattle_Surprise) = g_host_surprise;
@@ -226,7 +249,7 @@ void ApplyHostSurprise(uintptr_t battle, int state) {
             Logf("surprise: same as the host (%s)", SurpriseName(ours));
         }
         g_host_surprise = -1;
-    } else if (state >= 7) {
+    } else if (state > 7) {
         if (ours != g_host_surprise) {
             Logf("surprise: the host's value (%s) arrived after this battle's surprise "
                  "check (ours: %s) -- this fight may disagree", SurpriseName(g_host_surprise),
@@ -2077,9 +2100,11 @@ void OnFightOver() {
 // The first frame of a fight, new or joined.
 void OnFightBegins() {
     ++g_battle_gen;
+    g_surprise_settled = false;
     g_battle_start_clock = g_doattack_calls;
     g_clock_adopted = false;
     g_save_seen = false;
+    LoadMemoryOnFightBegins();
     g_roll_since_save = false;
     g_apply_turn_place = g_joining_fight ? g_join_turn_place : kFightTurnNone;
     g_join_turn_place = kFightTurnNone;
@@ -2513,6 +2538,102 @@ void JoinTheTurn(uintptr_t battle, int state, unsigned& turn_index) {
     }
 }
 
+uint32_t Mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
+
+// A unit's active buffs and its bleed and blight as "how many:what", whatever their order.
+int AppendBuffs(char* out, size_t cap, int w, uintptr_t actor) {
+    uintptr_t v[2] = {};
+    uint32_t n = 0, sum = 0;
+    if (SafeCopy(actor + off::kActor_Buffs, v, sizeof(v)) && v[1] > v[0]) {
+        for (uintptr_t b = v[0]; b + off::kBuff_Stride <= v[1] && n < 512; b += off::kBuff_Stride, ++n) {
+            uint32_t type = 0, amount = 0, duration = 0, h = 2166136261u;
+            char sub[0x40] = {};
+            SafeRead(b + off::kBuff_StatType, &type);
+            SafeCopy(b + off::kBuff_StatSubType, sub, sizeof(sub));
+            SafeRead(b + off::kBuff_Amount, &amount);
+            SafeRead(b + off::kBuff_Duration, &duration);
+            h = Mix(Mix(Mix(h, type), amount), duration);
+            if (type == static_cast<uint32_t>(off::kStat_StressOverTime)) {
+                uint32_t kind = 0;
+                SafeRead(b + off::kBuff_StressKind, &kind);
+                h = Mix(h, kind);
+            }
+            for (int i = 0; i < 0x40 && sub[i]; ++i) h = Mix(h, static_cast<unsigned char>(sub[i]));
+            sum += h;
+        }
+    }
+    w = AppendF(out, cap, w, "/b%u:%08X", n, sum);
+    n = sum = 0;
+    v[0] = v[1] = 0;
+    if (SafeCopy(actor + off::kActor_Dots, v, sizeof(v)) && v[1] > v[0]) {
+        for (uintptr_t d = v[0]; d + off::kDot_Stride <= v[1] && n < 512; d += off::kDot_Stride, ++n) {
+            uint32_t id = 0, duration = 0;
+            SafeRead(d + off::kDot_EntryId, &id);
+            SafeRead(d + off::kDot_Duration, &duration);
+            sum += Mix(Mix(2166136261u, id), duration);
+        }
+    }
+    return AppendF(out, cap, w, "/d%u:%08X", n, sum);
+}
+
+#ifdef DDCOOP_DEV
+// [diag] test_spoil_load=1, a guest: right after the turn it took over from the host in a fight it
+// loaded, one hero's buff lasts a round longer here. Nothing repairs that; the log scan must see it.
+void TestSpoilLoad() {
+    static int want = -1;
+    if (want < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        want = static_cast<int>(DdcIniInt("diag", "test_spoil_load", 0, ini));
+    }
+    if (want <= 0 || !TurnTakenOver()) return;
+    for (int i = 0; i < g_controllers.count(); ++i) {
+        const ActorSlot& c = g_controllers.slots()[i];
+        uintptr_t v[2] = {};
+        if (!c.is_hero || !SafeCopy(c.actor + off::kActor_Buffs, v, sizeof(v)) || v[1] <= v[0]) continue;
+        __try {
+            *reinterpret_cast<volatile int32_t*>(v[0] + off::kBuff_Duration) += 1;
+            Logf("turn dice: DEVELOPER TEST -- a buff of %s now lasts a round longer here", c.name);
+            want = 0;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        return;
+    }
+}
+#endif
+
+// Developer log: everything about every unit that both games must agree on when a player is about to
+// choose, in the order they act and in the host's numbering: health/stress/stun/affliction/virtue/
+// buffs/bleed and blight@initiative. tools\desync_scan.py compares the lines.
+void LogUnits(uintptr_t battle) {
+#ifdef DDCOOP_DEV
+    TestSpoilLoad();
+#endif
+    const ActorSlot* cur = g_controllers.Current(battle);
+    uintptr_t arr = 0;
+    SafeRead(battle + off::kBattle_ActorArray, &arr);
+    char line[1600] = {};
+    int w = 0;
+    for (int i = 0; i < g_controllers.count() && w < 1400; ++i) {
+        const ActorSlot& c = g_controllers.slots()[i];
+        float hp = 0.0f, stress = 0.0f, stun = 0.0f, init = 0.0f;
+        int32_t affliction = 0, virtue = 0;
+        SafeRead(c.actor + off::kActor_CurrentHp, &hp);
+        SafeRead(c.actor + off::kActor_Stunned, &stun);
+        if (c.is_hero) {
+            SafeRead(c.actor + off::kHero_Stress, &stress);
+            SafeRead(c.actor + off::kHero_Affliction, &affliction);
+            SafeRead(c.actor + off::kHero_Virtue, &virtue);
+        }
+        if (arr) SafeRead(arr + static_cast<uintptr_t>(c.index) * off::kBattleActorEntryStride + 8, &init);
+        w = AppendF(line, sizeof(line), w, " %u=%.2f/%.2f/%.0f/%d/%d", ToWireGuid(c.guid), hp, stress, stun, affliction, virtue);
+        w = AppendBuffs(line, sizeof(line), w, c.actor);
+        w = AppendF(line, sizeof(line), w, "@%.3f", init);
+    }
+    LogV("units: action %lu, turn of %u:%s", g_doattack_calls, cur ? ToWireGuid(cur->guid) : 0u, line);
+}
+
 // Developer log: every unit's health at the points where all games can be compared.
 void LogWhereTheFightStands(int state, unsigned turn_index) {
     // WHERE THIS FIGHT STANDS, in one line (verbose): the action count, whose turn,
@@ -2547,12 +2668,34 @@ void LogWhereTheFightStands(int state, unsigned turn_index) {
         }
         LogV("fight stands: state %d, action %lu, turnIdx %u, health%s%s", state,
              g_doattack_calls, turn_index, hp, when);
+        if (state == g_state_select_skill) LogUnits(CurrentBattle());
     }
 }
 
 // The fight is created, a turn starts, a turn is over: what happens once at each.
 void OnMilestone(int state) {
-    if (state == 4 && !g_battle_dumped_this_battle) {   // bs_after_create_wait_for_transition
+    int tell_at = 4;                                    // bs_after_create_wait_for_transition
+#ifdef DDCOOP_DEV
+    // [diag] test_late_surprise=1, host: the monsters are surprised, and the guests hear of it
+    // only once the host is past its own check -- a host that was slow to load.
+    static int late = -1;
+    if (late < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        late = static_cast<int>(DdcIniInt("diag", "test_late_surprise", 0, ini));
+    }
+    if (late && CurrentRole() == Role::Host) {
+        tell_at = 9;                                    // its surprise screen is over
+        if (state == 4 && !g_battle_dumped_this_battle) {
+            __try { *reinterpret_cast<volatile int*>(CurrentBattle() + kBattle_Surprise) = 2; }
+            __except (EXCEPTION_EXECUTE_HANDLER) {}
+            Logf("surprise: DEVELOPER TEST -- the monsters are surprised, and the guests are told late");
+        }
+    }
+#endif
+    if (state == tell_at && !g_battle_dumped_this_battle) {
         g_battle_dumped_this_battle = true;
         DumpBattleObject();
         if (CurrentRole() == Role::Host && NetPeerConnected()) {
@@ -2932,10 +3075,13 @@ void PollBattleState() {
         g_save_seen = true;
         g_save_turn_index = turn_index;
         g_roll_since_save = false;
+        LoadMemoryOnSave();
     } else if (state == g_state_roll_initiative) {
         g_roll_since_save = true;
     }
     JoinTheTurn(battle, state, turn_index);
+    LoadMemoryOnFightStep();
+    if (g_clock_adopted) TurnDiceCheckLoadedFight();
 
     LogWhereTheFightStands(state, turn_index);
     OnMilestone(state);
@@ -3183,6 +3329,20 @@ int BattleSavedTurnPlace() {
     }
     place -= back;
     return place >= 0 ? place : kFightTurnNone;
+}
+
+uintptr_t HeroSkillById(uintptr_t actor, int32_t skill_id) { return FindHeroSkillById(actor, skill_id); }
+
+unsigned BattleLivingPlace(unsigned turn_index) {
+    const uintptr_t battle = CurrentBattle();
+    uintptr_t begin = 0;
+    if (!battle || !SafeRead(battle + off::kBattle_ActorArray, &begin) || !begin) return turn_index;
+    unsigned place = 0;
+    for (unsigned i = 0; i < turn_index && i < 64; ++i) {
+        uintptr_t actor = 0;
+        if (SafeRead(begin + i * off::kBattleActorEntryStride, &actor) && actor) ++place;
+    }
+    return place;
 }
 
 bool BattleIsLive() { return g_battle_live; }

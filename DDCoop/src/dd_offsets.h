@@ -91,6 +91,12 @@ constexpr ptrdiff_t kDarkest_ToMainMenu       = 0x3DCD10;
 // Steam storage and are unreachable through the filesystem -- which is why
 // every mirror this project made was invisible to the game.
 constexpr ptrdiff_t kGlobal_UseSteamStorage  = 0x1190A3C;
+// In the game's Steam start-up (0x386660), once Steam's services exist: "use Steam storage = 1",
+// mov byte ptr [rip + disp32], 1 (C6 05 disp32 01). It undoes a flag cleared before it.
+constexpr ptrdiff_t kCode_SteamStorageOn     = 0x3867EF;
+// Right after it: cmp byte ptr [rip + disp32], 0 (80 3D disp32 00) on the same flag; off puts a stand-in for
+// Steam's mod list in place (kGlobal_UserServices), which knows the mods folder only.
+constexpr ptrdiff_t kCode_WorkshopIfStorage  = 0x370D6A;
 
 // THE GAME'S WORKSHOP LIST, AND WHEN IT IS READY (decomp\addr_0x14038E340.txt,
 // addr_0x14038E120.txt, addr_0x140384CD0.txt; 2026-10-10).
@@ -163,6 +169,11 @@ constexpr ptrdiff_t kGlobal_FrontEnd          = 0x118E030;  // holds a pointer
 constexpr ptrdiff_t kFrontEnd_SelectedSlot    = 0x1DD4;     // int index
 constexpr ptrdiff_t kFrontEnd_SaveRecords     = 0x1768;     // plVar14[0x2ed]
 constexpr ptrdiff_t kSaveRecord_Stride        = 0xC10;
+// Reads all nine slots from disk into those records (rcx = front end). The engine calls it when it builds the
+// menu and again on the open menu (after a campaign is deleted). Leaving the menu copies the chosen record
+// into the campaign, its list of mods included (0x3DE1E5).
+constexpr ptrdiff_t kFnReadSaveSlots          = 0x41AC80;    // [join]
+constexpr unsigned char kReadSaveSlots_Starts[] = {0x40, 0x53, 0x55, 0x56, 0x57, 0x41, 0x54};
 constexpr ptrdiff_t kSaveRecord_Name          = 0x000;      // "steam_profile_5"
 constexpr ptrdiff_t kSaveRecord_Region        = 0x0C0;      // "Weald" by default
 constexpr int       kSaveRecord_MaxScan       = 32;
@@ -561,6 +572,23 @@ constexpr ptrdiff_t kHero_SkillLevels     = 0x13E0;   // 0x1370 before build 6AE
 // ---- Actor ------------------------------------------------------
 constexpr ptrdiff_t kActor_PosX = 0xA64;             // where the hero stands  [tile_fight]
 constexpr ptrdiff_t kActor_PosY = 0xA68;             // [tile_fight]
+// Active buffs: vector of 0x418-byte groups {guid, +8 the buff}, as Actor's own save writes them (0x47DE67, 0x4A9D00).
+// The guid is left out of any comparison: a load numbers them anew.
+constexpr ptrdiff_t kActor_Buffs = 0x460;            // [battle_probe]
+constexpr ptrdiff_t kBuff_Stride = 0x418;            // [battle_probe]
+constexpr ptrdiff_t kBuff_StatType = 0x08;           // int32  [battle_probe]
+constexpr ptrdiff_t kBuff_StatSubType = 0x0C;        // char[0x40]  [battle_probe]
+constexpr ptrdiff_t kBuff_Amount = 0x50;             // float  [battle_probe]
+constexpr ptrdiff_t kBuff_Duration = 0x54;           // int32  [battle_probe]
+// Which kind of stress a stress-over-time buff is: picks the hero's stress modifiers when it ticks (0x60A45D ->
+// 0x481557). The engine's save leaves it out, so a loaded one is kind 0.
+constexpr ptrdiff_t kBuff_StressKind = 0x154;        // int32  [load_memory]
+constexpr int32_t kStat_StressOverTime = 34;         // [load_memory]
+// Bleed and blight: vector of 40-byte entries (0x47DED3).
+constexpr ptrdiff_t kActor_Dots = 0x10E0;            // [battle_probe]
+constexpr ptrdiff_t kDot_Stride = 40;                // [battle_probe]
+constexpr ptrdiff_t kDot_EntryId = 0x08;             // int32  [battle_probe]
+constexpr ptrdiff_t kDot_Duration = 0x14;            // int32  [battle_probe]
 constexpr ptrdiff_t kActor_Stunned = 0x1090;         // [desync]
 constexpr ptrdiff_t kActor_BrainCooldowns = 0x1330;  // [brain_cooldowns]
 
@@ -709,6 +737,13 @@ constexpr ptrdiff_t kRaid_Wave = 0x5F38;             // [wave_sync]
 // ---- RaidDisplay ------------------------------------------------
 constexpr ptrdiff_t kRaidDisplay_State = 0x40B0;     // [tile_fight]
 constexpr ptrdiff_t kRaidDisplay_StepTile = 0x40C8;  // the tile the last step recorded  [tile_fight]
+// The heroes waiting for their affliction or virtue to be shown: a std::deque<Actor*>, two to a
+// block. ProcessQueuedOverstressedActors (0x776E70) takes one, shows it, and makes it current.
+constexpr ptrdiff_t kRaidDisplay_BreakBlocks = 0x42B8;   // Actor*** (the block map)  [resolve_sync]
+constexpr ptrdiff_t kRaidDisplay_BreakMapSize = 0x42C0;  // blocks in the map, a power of two  [resolve_sync]
+constexpr ptrdiff_t kRaidDisplay_BreakFirst = 0x42C8;    // [resolve_sync]
+constexpr ptrdiff_t kRaidDisplay_BreakCount = 0x42D0;    // [resolve_sync]
+constexpr ptrdiff_t kRaidDisplay_BreakShowing = 0x42D8;  // char: one is being shown  [resolve_sync]
 
 // ---- Skill ------------------------------------------------------
 constexpr ptrdiff_t kSkill_Name = 0x08;              // [monster_view]
@@ -727,6 +762,7 @@ constexpr ptrdiff_t kStream_Name = 0x10;             // [rng_probe]
 // ---- Tile -------------------------------------------------------
 constexpr ptrdiff_t kTile_Type = 0xA0;               // [tile_fight]
 constexpr ptrdiff_t kTile_ConditionalPick = 0xA4;    // int32, -1 = no conditional encounter  [tile_fight]
+constexpr ptrdiff_t kTile_FightExtra = 0xA8;         // int32, read by the encounter starter  [movement]
 constexpr ptrdiff_t kTile_Stride = 200;              // Area+0x00 content records  [tile_fight]
 
 // ---- Vtbl -------------------------------------------------------
@@ -751,6 +787,8 @@ constexpr ptrdiff_t kWave_TeleportWait = 0x3D0;      // u8  [wave_sync]
 constexpr ptrdiff_t kAction = 0x50DA40;              // [wave_sync]
 constexpr ptrdiff_t kActorGetSkill = 0x5CDEF0;       // [monster_tooltip]
 constexpr ptrdiff_t kActorUpdateMovement = 0x47D770; // (Actor*, float dt)  [movement]
+constexpr ptrdiff_t kActorAddStress = 0x480FE0;      // float(Actor*, unused, float amount); at 100 it runs the
+                                                     // resolve check and queues the hero  [resolve_sync]
 constexpr ptrdiff_t kAreaSetKnowledge = 0x5A0400;    // Area::SetKnowledge(Area*, uint const&)  [item_sync]
 constexpr ptrdiff_t kAttemptBattleRetreat = 0x7499A0; // [retreat_probe]
 constexpr ptrdiff_t kBag = 0x511750;                 // [wave_sync]
@@ -929,6 +967,15 @@ constexpr ptrdiff_t kRaid_RoomId = 0x758;            // [item_sync]
 constexpr ptrdiff_t kSaveSlot_Occupied = 0x145;      // bool  [join]
 constexpr ptrdiff_t kServices_InstalledMods = 0x20;          // vector  [join]
 constexpr ptrdiff_t kServices_PendingMods = 0x80;          // vector  [join]
+// The mods a campaign loads with. Darkest holds the save's list; the mounter (0x3F1170) looks each one up
+// in the installed list by id and source (0x38F0B0) and skips, without a word, any it does not find.
+constexpr ptrdiff_t kDarkest_CampaignMods = 0x950;   // vector of kCampaignMod_Size  [mod_check]
+constexpr size_t    kCampaignMod_Size = 0xC0;        // id char[0x80], source char[0x40]  [mod_check]
+constexpr ptrdiff_t kInstalledMod_Files = 0x08;      // vector: the mod's modfiles.txt  [mod_check]
+constexpr size_t    kInstalledMod_FileSize = 0x204;  // [mod_check]
+constexpr ptrdiff_t kInstalledMod_Dir = 0x20;        // char[], where its files are  [mod_check]
+constexpr ptrdiff_t kInstalledMod_Id = 0x620;        // char[0x80]  [mod_check]
+constexpr ptrdiff_t kInstalledMod_Source = 0x6A0;    // char[0x40]  [mod_check]
 constexpr ptrdiff_t kStorage_QueueA = 0x110;         // commands waiting  [hamlet_mirror]
 constexpr ptrdiff_t kStorage_QueueB = 0x150;         // [hamlet_mirror]
 constexpr ptrdiff_t kStorage_WriteFile = 0x2487E0;   // [hamlet_mirror]

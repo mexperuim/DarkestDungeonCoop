@@ -13,11 +13,13 @@
 #include <vector>
 
 #include "crashinfo.h"
+#include "game_state.h"
 #include "log.h"
 #include "movement.h"
 #include "save_isolation.h"
 
 namespace ddc {
+bool EngineSaveInFlight();   // hamlet_mirror.h (its names clash with this file's)
 namespace {
 
 char g_guest_status[200] = "";
@@ -251,6 +253,12 @@ void SaveAreaOnRole(bool guest) {
 }
 
 int GuestSaveArea() { return g_area; }
+bool JoiningIsSafe() {
+    if (g_area > 0) return true;           // in its joined-games folder already: nothing moves
+    const int s = CurrentGameState();
+    return (s <= 0 || (s >= 21 && s <= 24)) && !EngineSaveInFlight();
+}
+void MenuListsJoinedGames() { if (g_area > 0) g_area_late = false; }
 bool GuestSaveAreaAdoptedLate() { return g_area > 0 && g_area_late; }
 
 void SetSaveProblem(const char* text) {

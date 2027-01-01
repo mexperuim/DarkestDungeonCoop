@@ -20,6 +20,7 @@ void OnPeerDotTick(const DotTickMsg& m);
 
 // The host's step handler (tile_fight.cpp) brackets its call with these, so
 // effects queued by a step -- traps, hunger -- are forwarded and nothing else is.
+void EffectSyncTestAtFight();   // developer test only
 void EffectSyncStepBegin();
 void EffectSyncStepEnd();
 

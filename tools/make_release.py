@@ -3,10 +3,11 @@
     python tools\\make_release.py
 
 Refuses to package if the DLL is older than any source file, or if the README
-names a different version. The shipped ddcoop.ini is written from the template
-below -- only settings a player might change. Every other setting comes from
-the defaults in dllmain.cpp, which are the tested values, so a developer flag in
-a local ini can never leak into a release.
+names a different version. There is NO ddcoop.ini in the zip: it would replace a
+player's own on every update, and with it the number hosts know them by. The mod
+writes a fresh one where there is none (settings_file.cpp) -- only settings a
+player might change; every other one comes from the defaults in dllmain.cpp, which
+are the tested values.
 """
 import os
 import re
@@ -18,32 +19,18 @@ SRC = os.path.join(ROOT, "DDCoop", "src")
 DLL = os.path.join(ROOT, "build", "dbghelp.dll")
 DIST = os.path.join(ROOT, "dist")
 
-RELEASE_INI = """\
-; DD Co-op settings.
-; You normally never edit this file: the in-game panel (F9, then Connection)
-; writes these for you.
 
-[net]
-; The port the host listens on and the guest connects to (TCP).
-port=27351
-; The host's address, as typed into "Join a game".
-host_ip=127.0.0.1
-; The session password (panel: Password / New code). Every player needs the
-; host's. Stored here in plain text: never use a password you use elsewhere.
-password=
+def fresh_ini():
+    """The ddcoop.ini the mod writes where there is none (settings_file.cpp)."""
+    text = open(os.path.join(SRC, "settings_file.cpp"), encoding="utf-8").read()
+    return re.search(r'R"INI\((.*?)\)INI"', text, re.S).group(1)
 
-[coop]
-; The game never hosts or joins by itself: press Host or Join in the panel (F9)
-; each time you play co-op.
-; Size of the second window for Splitscreen.
-width=1280
-height=720
 
-[log]
-; 1 = a window showing the co-op log opens with the game (it closes with the
-; game). 0 = no window; the log is still saved to ddcoop-*.log next to the game.
-window=1
-"""
+def zip_names():
+    return ["dbghelp.dll", "README.md"] + (["CHANGELOG.md"] if os.path.exists(os.path.join(DIST, "CHANGELOG.md")) else [])
+
+
+DEV_SETTINGS = ("[diag]", "[experiment]", "[probe]", "hw_watch", "autoload", "test_", "role=", "harness_seat")
 
 
 def fail(msg):
@@ -76,24 +63,19 @@ def main():
     if not m or not ver.startswith(m.group(1)):
         fail("README title says %s, the DLL is %s" % (m.group(1) if m else "?", ver))
 
-    for bad in ("[diag]", "[experiment]", "[probe]", "hw_watch", "autoload", "test_", "role="):
-        if bad in RELEASE_INI:
-            fail("developer setting %r in the release ini" % bad)
+    ini = fresh_ini()
+    for bad in DEV_SETTINGS:
+        if bad in ini:
+            fail("developer setting %r in the ini the mod writes" % bad)
 
-    ini_path = os.path.join(DIST, "ddcoop.ini")
-    with open(ini_path, "w", encoding="utf-8", newline="\r\n") as f:
-        f.write(RELEASE_INI)
     with open(DLL, "rb") as a, open(os.path.join(DIST, "dbghelp.dll"), "wb") as b:
         b.write(a.read())
 
     # Every release zip lives in releases\ (local, not in git), one per version.
     os.makedirs(os.path.join(ROOT, "releases"), exist_ok=True)
     out = os.path.join(ROOT, "releases", "DarkestDungeonCoop-v%s.zip" % ver)
-    names = ["dbghelp.dll", "ddcoop.ini", "README.md"]
-    if os.path.exists(os.path.join(DIST, "CHANGELOG.md")):
-        names.append("CHANGELOG.md")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in names:
+        for name in zip_names():
             z.write(os.path.join(DIST, name), name)
     print("packaged DD Co-op %s -> %s (%d bytes)" % (ver, out, os.path.getsize(out)))
 

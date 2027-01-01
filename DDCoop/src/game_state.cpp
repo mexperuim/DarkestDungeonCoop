@@ -15,6 +15,7 @@
 #include "controller.h"
 #include "dd_offsets.h"
 #include "log.h"
+#include "storage_mode.h"
 #include "movement.h"
 #include "frame_hook.h"
 #include "net.h"
@@ -273,6 +274,7 @@ void LogCampaignBeingLoaded() {
         if (!name[i]) break;
         if (name[i] < 0x20 || name[i] > 0x7E) { name[i] = 0; break; }
     }
+    RefuseSteamCampaign(name);
     Logf("load: LOADING CAMPAIGN \"%s\"  (profile_<this> is the save directory; "
          "if this is not the co-op campaign, that is the wrong slot and not a "
          "damaged save)",

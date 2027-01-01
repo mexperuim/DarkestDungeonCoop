@@ -44,6 +44,13 @@ int  GuestSaveArea();                     // <k>, or 0 for the hosted campaigns
 // This game listed its save slots from the hosted campaigns and became a guest
 // afterwards: its menu describes the wrong folder until it has restarted.
 bool GuestSaveAreaAdoptedLate();
+// Joining moves this game to another save folder: only where no campaign of this PC is open and no save is
+// still on its way to the disk. Anywhere else the open campaign would go on saving into the wrong folder,
+// and a save half written at that moment would be split between the two.
+bool JoiningIsSafe();
+// The menu has read its slots again, from the joined-games folder: hosting from here needs a restart
+// now, or one of this PC's own campaigns would be loaded through the list of another one.
+void MenuListsJoinedGames();
 // ONE GAME PER CAMPAIGN. Called when a campaign load starts / the game is back at
 // its menu. If another running game on this PC already has that campaign open,
 // this one may read it but every write to it is refused, and SaveProblem() says so.

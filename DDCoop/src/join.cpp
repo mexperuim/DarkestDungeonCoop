@@ -192,6 +192,30 @@ int FindSlotForCampaign(int profile) {
     return -1;
 }
 
+// THE MENU'S SLOTS, READ AGAIN. It reads them when it is built -- before the host's save came -- and
+// leaving it puts what it read into the campaign: the mods of whatever was in that slot before. The
+// game then saves that list, so the next start began without the mods too. By the engine's own
+// function, on the menu at rest, as the engine does after a campaign is deleted.
+void ReadSaveSlotsAgain() {
+    const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    uintptr_t fe = 0;
+    unsigned char starts[sizeof(off::kReadSaveSlots_Starts)] = {};
+    if (!base || !SafeCopy(base + off::kGlobal_FrontEnd, &fe, sizeof(fe)) || !fe ||
+        !SafeCopy(base + off::kFnReadSaveSlots, starts, sizeof(starts)) ||
+        memcmp(starts, off::kReadSaveSlots_Starts, sizeof(starts)) != 0) {
+        Logf("join: the menu's save slots could not be read again -- the campaign may load with the mods "
+             "of the save that was in this slot before");
+        return;
+    }
+    __try {
+        reinterpret_cast<void (*)(uintptr_t)>(base + off::kFnReadSaveSlots)(fe);
+        MenuListsJoinedGames();
+        Logf("join: the menu has read its save slots again, with the host's save in them");
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        Logf("join: reading the menu's save slots again raised an exception");
+    }
+}
+
 // HAS THE MENU READ ITS SAVE SLOTS YET?
 //
 // On a slow start the front end is still building its save-record list when the
@@ -888,6 +912,7 @@ void PollJoin() {
     // here -- a campaign that is not ours is not reachable, rather than merely
     // checked for afterwards.
     (void)have;
+    if (CurrentRole() == Role::Guest) ReadSaveSlotsAgain();
     const int slot = FindSlotForCampaign(g_profile);
     if (slot < 0 && CurrentRole() == Role::Guest && CoopSlotHasCampaign(g_profile)) {
         // The campaign is on disk but the menu listed its slots before it

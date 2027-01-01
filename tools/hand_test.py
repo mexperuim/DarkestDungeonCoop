@@ -33,6 +33,10 @@ def main(argv):
     print("Cove test campaign -> co-op slot %d (%d files)" % (coop.HOST_SLOT, files))
     for i, install in enumerate(INSTALLS[:n]):
         w64 = os.path.join(ROOT, install, "_windows", "win64")
+        with open(os.path.join(w64, "dbghelp.dll"), "rb") as f:
+            if b"STEAM SAVES GUARD" not in f.read():      # coop.launch: the player's own Steam saves
+                return "%s: this build has no guard for the player's own Steam saves -- not started" % install
+        coop.check_cloud("before %s starts" % install)
         env = dict(os.environ)
         for k in ("DD_COOP_ROLE", "DD_COOP_HOST_PROFILE", "DD_COOP_GUEST_PROFILE",
                   "DD_COOP_JOINED", "DD_COOP_RESTARTED_FOR"):

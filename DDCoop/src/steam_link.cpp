@@ -38,6 +38,7 @@
 
 #include "game_state.h"
 #include "ini_gate.h"
+#include "coop_slots.h"
 #include "log.h"
 #include "net.h"
 #include "overlay.h"
@@ -608,7 +609,7 @@ void GuestPacket(uint64_t from, uint8_t type, uint32_t key, uint32_t gen, const 
 }
 
 void PumpGuest() {
-    if (g_pending && g_ready && AtMainMenu()) {
+    if (g_pending && g_ready && AtMainMenu() && JoiningIsSafe()) {
         EnterCriticalSection(&g_lock);
         const uint64_t host = g_pending_host;
         char pw[64];

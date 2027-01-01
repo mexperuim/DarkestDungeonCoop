@@ -4,7 +4,7 @@
 
 ## How it was verified
 
-- [ ] Quick test(s): `python tools\qt.py ...` — PASS
-- [ ] New `Test(...)` in `tools/qt.py` for this change (or why not)
+- [ ] `python tools\all_tests.py short` and the tests this touches — PASS, none unsteady
+- [ ] New `Test(...)` in `tools/qt.py` for this change, and it fails on a build without it (or why not)
 - [ ] `kProtocolVersion` bumped if any network message changed
 - [ ] No developer settings or personal data in shipped files

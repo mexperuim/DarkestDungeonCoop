@@ -1,6 +1,9 @@
 // resync.cpp -- host side: refresh the guest's copy of the campaign.
 
 #include "resync.h"
+#include "mod_check.h"
+#include "turn_dice_sync.h"
+#include "load_memory.h"
 #include "dd_offsets.h"
 #include "hamlet_mirror.h"
 #include "ini_gate.h"
@@ -11,6 +14,7 @@
 #include <cstring>
 
 #include "battle_probe.h"
+#include "controller.h"
 #include "coop_slots.h"
 #include "game_state.h"
 #include "join.h"
@@ -363,6 +367,71 @@ void NotePartyReordered() {
     g_party_moved_at = NowFileTime();
 }
 
+#ifdef DDCOOP_DEV
+// DEVELOPER TESTS, a guest. [diag] test_save_while_loading=1: asks for the host's campaign once while it
+// is loading one, so that the save arrives in the middle of that. test_stuck_loading=1: a load asked for
+// during a fight never finishes here (the game is told over and over that it is not done).
+void TestWhileLoading() {
+    // test_quit_on_turn=1: this player's game dies in the middle of their own hero's turn.
+    static int quit = -1;
+    if (quit < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        quit = static_cast<int>(DdcIniInt("diag", "test_quit_on_turn", 0, ini));
+    }
+    if (quit > 0 && CurrentRole() == Role::Guest && BattleIsLive() && BattleAtDecision() && DecisionClock() > 1) {
+        const ControllerTable& t = BattleControllers();
+        const ActorSlot* cur = t.count() > 0 ? t.Current(CurrentBattle()) : nullptr;
+        if (cur && cur->is_hero && cur->controller == Controller::Local) {
+            Logf("resync: DEVELOPER TEST -- this game dies during %s's turn", cur->name);
+            TerminateProcess(GetCurrentProcess(), 1);
+        }
+    }
+    static int save = -1, stuck = 0;
+    if (save < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        save = static_cast<int>(DdcIniInt("diag", "test_save_while_loading", 0, ini));
+        stuck = static_cast<int>(DdcIniInt("diag", "test_stuck_loading", 0, ini));
+    }
+    if (CurrentRole() != Role::Guest) return;
+    const int state = CurrentGameState();
+    if (save > 0 && state == 2 && NetPeerConnected()) {
+        save = 0;
+        Logf("resync: DEVELOPER TEST -- asking for the host's campaign while this game is loading it");
+        SendResyncRequest(ResyncReason::Test);
+    }
+    static bool fought = false;
+    fought = fought || BattleIsLive();
+    if (stuck > 0 && fought && (state == 2 || state == 6 || state == 25)) {
+        const uintptr_t at = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + off::kGlobal_LoadComplete;
+        // 1: for good. Anything else: for that many seconds.
+        static DWORD since = 0;
+        static bool loaded = false;      // the game's own word that it was done, kept back until then
+        if (!since) {
+            since = GetTickCount();
+            Logf("resync: DEVELOPER TEST -- this load never finishes");
+        }
+        if (stuck > 1 && GetTickCount() - since > stuck * 1000u) {
+            stuck = 0;
+            Logf("resync: DEVELOPER TEST -- ...or does, after all");
+            __try {
+                if (loaded) *reinterpret_cast<volatile unsigned char*>(at) = 1;
+            } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            return;
+        }
+        __try {
+            if (*reinterpret_cast<volatile unsigned char*>(at)) loaded = true;
+            *reinterpret_cast<volatile unsigned char*>(at) = 0;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+}
+#endif
+
 // DEVELOPER TEST ONLY ([diag] test_fix_desync_s=N in the guest's ini): the guest
 // presses FIX DESYNC once, N seconds after reaching the dungeon, so the whole
 // request -> re-sync -> rejoin round trip can run by itself.
@@ -379,6 +448,9 @@ void PollTestFixDesync() {
         fight_secs = static_cast<int>(DdcIniInt("diag", "test_fix_desync_fight", 0,
                                                             ini));
     }
+#ifdef DDCOOP_DEV
+    TestWhileLoading();
+#endif
     static DWORD in_raid_since = 0;
     static bool done = false;
     if (done || CurrentRole() != Role::Guest || !NetPeerConnected()) return;
@@ -394,6 +466,25 @@ void PollTestFixDesync() {
         SendResyncRequest(ResyncReason::Test);
         return;
     }
+#ifdef DDCOOP_DEV
+    // [diag] test_fix_desync_at=N: at the first choice after N decisions of a fight -- by then units have acted,
+    // and what they did to themselves and to others has to come back with the load.
+    static int at = -1;
+    if (at < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        at = static_cast<int>(DdcIniInt("diag", "test_fix_desync_at", 0, ini));
+    }
+    if (at > 0) {
+        if (!BattleIsLive() || !BattleAtDecision() || DecisionClock() < static_cast<unsigned long>(at)) return;
+        done = true;
+        Logf("resync: DEVELOPER TEST -- the guest presses FIX DESYNC during the fight, after %lu decisions", DecisionClock());
+        SendResyncRequest(ResyncReason::Test);
+        return;
+    }
+#endif
     if (secs <= 0) return;
     if (CurrentGameState() != 8) {
         in_raid_since = 0;
@@ -702,6 +793,16 @@ void WaitAndCopy() {
         return;
     }
 
+    if (CampaignModsMissing()) {
+        static bool said = false;
+        if (!said) {
+            said = true;
+            Logf("resync: not sent -- this game loaded the campaign without all of its mods; the guests "
+                 "would play another fight");
+        }
+        return;
+    }
+
     int copied = 0, failed = 0;
     bool ok = false;
     int pruned = 0;
@@ -724,6 +825,8 @@ void WaitAndCopy() {
         }
         Logf("resync: this campaign goes to %s only", who);
     }
+    TurnDiceWithSave();
+    LoadMemoryWithSave();
     if (SaveTransferOn()) {
         // Over the connection, so a guest on another PC gets it too. The
         // guest writes and prunes its own slot once the whole set arrives.

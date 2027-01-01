@@ -8,9 +8,11 @@
 #include "action.h"
 #include "battle_probe.h"
 #include "game_state.h"
+#include "ini_gate.h"
 #include "join.h"
 #include "log.h"
 #include "net.h"
+#include "resync.h"
 #include "seats.h"
 
 namespace ddc {
@@ -33,6 +35,9 @@ bool g_peer_departed = false;
 // is tearing its campaign down loses it: these players are sent whatever is still
 // waiting to be played when the hold ends.
 uint8_t g_loading_mask = 0;
+// Players the host stopped waiting for (F10), until they are here; and which of them were seen loading since.
+uint8_t g_given_up = 0;
+uint8_t g_given_up_away = 0;
 
 // The peer has caught up when it is in a campaign and no longer loading.
 //
@@ -100,14 +105,15 @@ bool PeerIsReady() {
         have[p] = PlayerGameState(p, &st[p]);
         // A guest that has left to its own main menu is connected but not coming:
         // it is not waited for (it used to be -- until the time limit).
-        if (have[p] && !st[p].following) have[p] = false;
+        // Nor is one the host has stopped waiting for.
+        if (have[p] && (!st[p].following || BarrierGaveUpOn(p))) have[p] = false;
         if (have[p]) ++known;
     }
     if (known == 0) {
         // Nobody who is coming has said anything yet -- or nobody is coming at all.
         for (uint8_t p = 1; p < kMaxPlayers; ++p) {
             GameStateMsg g{};
-            if (NetPlayerConnected(p) && (!PlayerGameState(p, &g) || g.following)) return false;
+            if (NetPlayerConnected(p) && !BarrierGaveUpOn(p) && (!PlayerGameState(p, &g) || g.following)) return false;
         }
         return true;
     }
@@ -129,7 +135,7 @@ bool PeerIsReady() {
     }
 
     for (uint8_t p = 1; p < kMaxPlayers; ++p) {
-        if (!NetPlayerConnected(p)) continue;
+        if (!NetPlayerConnected(p) || BarrierGaveUpOn(p)) continue;
         GameStateMsg g{};
         if (PlayerGameState(p, &g) && !g.following) continue;      // not coming
         if (!have[p] || !StateReady(st[p])) return false;
@@ -162,8 +168,41 @@ void BarrierEngageForReload(const char* why) {
 void BarrierStopWaiting() {
     if (!g_holding) return;
     g_holding = false;
+    if (CurrentRole() == Role::Host) {
+        for (uint8_t p = 1; p < kMaxPlayers; ++p) {
+            GameStateMsg g{};
+            if (!NetPlayerConnected(p)) continue;
+            if (PlayerGameState(p, &g) && (!g.following || StateReady(g))) continue;
+            g_given_up |= static_cast<uint8_t>(1u << p);
+            g_given_up_away &= static_cast<uint8_t>(~(1u << p));
+            Logf("sync barrier: going on without %s, whose game is still loading -- the host plays their units "
+                 "until they are here", PlayerName(p));
+        }
+    }
     Logf("sync barrier: released after %lums -- the player chose to stop waiting (F10); "
          "whoever was loading may arrive out of step", GetTickCount() - g_started);
+}
+
+bool BarrierGaveUpOn(uint8_t seat) {
+    return seat < kMaxPlayers && (g_given_up & (1u << seat)) != 0;
+}
+
+// A player the host stopped waiting for is here after all: their game holds the campaign as it was when it began to
+// load, so it is sent as it is now, with everybody waiting, and their units are theirs again.
+void PollGivenUp() {
+    if (!g_given_up || CurrentRole() != Role::Host) return;
+    for (uint8_t p = 1; p < kMaxPlayers; ++p) {
+        const uint8_t bit = static_cast<uint8_t>(1u << p);
+        if (!(g_given_up & bit)) continue;
+        if (!NetPlayerConnected(p)) { g_given_up &= ~bit; continue; }
+        GameStateMsg g{};
+        if (!PlayerGameState(p, &g) || !g.following) continue;
+        if (Away(g.state)) { g_given_up_away |= bit; continue; }
+        if (!StateReady(g) && !((g_given_up_away & bit) && g.state >= 5 && g.state <= 20)) continue;
+        g_given_up &= ~bit;
+        Logf("sync barrier: %s has finished loading after all", PlayerName(p));
+        ResyncNowFor(p, "a player the host had stopped waiting for is here");
+    }
 }
 
 void BarrierEngage(const char* why) {
@@ -181,10 +220,48 @@ void BarrierEngage(const char* why) {
     Logf("sync barrier: HOLDING input -- %s", g_reason);
 }
 
+#ifdef DDCOOP_DEV
+// [diag] test_stop_waiting=N, the host: the player presses F10 once a hold has lasted N seconds.
+int TestStopWaiting() {
+    static int secs = -1;
+    if (secs < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        secs = static_cast<int>(DdcIniInt("diag", "test_stop_waiting", 0, ini));
+    }
+    return secs;
+}
+#endif
+
+const char* BarrierWaitingFor(const char* (*name)(uint8_t seat)) {
+    static char who[160] = {};
+    who[0] = 0;
+    if (!g_holding || CurrentRole() != Role::Host) return who;
+    for (uint8_t p = 1; p < kMaxPlayers; ++p) {
+        GameStateMsg g{};
+        if (!NetPlayerConnected(p) || BarrierGaveUpOn(p)) continue;
+        const bool have = PlayerGameState(p, &g);
+        if (have && (!g.following || StateReady(g))) continue;
+        if (who[0]) strcat_s(who, ", ");
+        strcat_s(who, name(p));
+    }
+    return who;
+}
+
 void PollSyncBarrier() {
+    PollGivenUp();
     if (!g_enabled || !g_holding) return;
 
     const DWORD held = GetTickCount() - g_started;
+#ifdef DDCOOP_DEV
+    if (TestStopWaiting() > 0 && CurrentRole() == Role::Host && held > TestStopWaiting() * 1000u) {
+        Logf("sync barrier: DEVELOPER TEST -- still waiting for %s: the host presses F10", BarrierWaitingFor(&PlayerName));
+        BarrierStopWaiting();
+        return;
+    }
+#endif
 
     // Peer gone: releasing is the only sane answer. Holding a player's game
     // hostage to a machine that is no longer there is strictly worse than an

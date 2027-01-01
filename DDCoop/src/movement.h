@@ -38,6 +38,8 @@ void PollMovement();
 void NoteRetreatFollowed();
 
 // Guest side: a move arrived.
+struct AreaTilesMsg;
+void OnPeerAreaTiles(const AreaTilesMsg& m);
 void OnPeerAreaMove(const char* name, int index);
 
 // Perform a pending move. Called AFTER the game's own logic for the frame, never
@@ -59,6 +61,8 @@ void OnPeerPartyPos(int index, float pos, float torch);
 void ApplyPendingPartyPos();
 // Stand a hero figure at x with its walk cleared, as the encounter starter does.
 bool StandHeroAt(uintptr_t hero, float x);
+// Where the hero in front stands in the current area (0 outside a dungeon).
+float LeadHeroX();
 
 // Set the party's torchlight the way the engine changes it (FUN_140606990), so the
 // heroes' light-dependent buffs are re-evaluated. *before gets the old value.

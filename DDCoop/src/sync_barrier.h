@@ -33,6 +33,10 @@ void BarrierEngageForReload(const char* why);
 // The player being held has had enough of waiting.
 void BarrierStopWaiting();
 
+// Host: a player the host stopped waiting for (F10), who is still loading. Until they are here the game goes on as if
+// they were away: the host plays their units and every game is told so (seats.cpp PlayerPresent).
+bool BarrierGaveUpOn(uint8_t seat);
+
 // Every frame. Releases the hold once the peer reports it is back.
 void PollSyncBarrier();
 
@@ -46,6 +50,9 @@ bool BarrierHolding();
 
 // Why, for the on-screen banner. Empty when not holding.
 const char* BarrierReason();
+
+// Host: who has not arrived yet, by name ("" when nobody is known to be missing).
+const char* BarrierWaitingFor(const char* (*name)(uint8_t seat));
 
 // Seconds held so far, so the banner can show it is making progress rather than
 // looking like a freeze.

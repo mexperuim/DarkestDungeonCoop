@@ -24,7 +24,8 @@ void PollCamp();
 
 // Guest: the host's firewood was replayed here and this game's campfire will not
 // open by itself (its camp check refused, or the firewood could not be used).
-void CampFirewoodWillNotOpen();
+// screen_not_up: for no other reason than that this game had only just loaded the dungeon.
+void CampFirewoodWillNotOpen(bool screen_not_up);
 
 // Host -> guest: the campfire opened or closed. The guest's own screen is not
 // driven from here -- it is simply given its input back, because the follower

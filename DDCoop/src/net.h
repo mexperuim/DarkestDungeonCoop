@@ -79,6 +79,8 @@ enum class MsgType : uint8_t {
     PropDone = 91,       // host -> guests: a trap or curio is used up
     SharedLog = 86,      // each game -> the others: a piece of its masked log (shared_log.cpp)
     PlayerKey = 92,      // both ways, before anything else: who this is (player_key.h)
+    AreaTiles = 93,      // host -> guests, before AreaMove: what each tile of the entered area holds (movement.cpp)
+    LoadMemory = 94,     // host -> guests, with a save: what the game remembers of the heroes and its save leaves out
 };
 
 // The encounter the host has just entered, named the way the engine names it.
@@ -342,7 +344,7 @@ struct SnapshotMsg {
 // Raised with EVERY change to a message or its meaning: games with different numbers refuse
 // each other instead of misreading. The build checks it (tools/check_source.py); what each
 // number brought is in the git history.
-constexpr uint8_t kProtocolVersion = 66;   // 66: PlayerKey (a guest that comes back is the same player)
+constexpr uint8_t kProtocolVersion = 67;   // 67: AreaTiles (a hallway holds the same on every game)
 
 struct PlayerAssignMsg { uint8_t player; uint8_t pad[3]; };
 
@@ -679,6 +681,19 @@ struct AreaMoveMsg {
 };
 void SendAreaMove(const char* name, int index);
 
+// Host -> guest, before AreaMove: the contents of the area being entered, from its first tile as
+// the host's party walks it. The engine rolls new fights into a hallway the party comes back to,
+// and only the host clears traps and obstacles: a guest that keeps its own tiles has another map.
+constexpr int kMaxAreaTiles = 32;
+constexpr int kAreaTileFields = 6;       // kTile_Copied (movement.cpp)
+struct AreaTilesMsg {
+    char    name[16];
+    int32_t index;
+    int32_t count;
+    int32_t tile[kMaxAreaTiles][kAreaTileFields];
+};
+void SendAreaTiles(const AreaTilesMsg& m);
+
 // The party's position within its current area (Raid+0x294, the float the
 // engine turns into "areatile" when it saves). Area moves only say WHICH room
 // or corridor; a corridor fight triggers at a point along it.
@@ -914,11 +929,25 @@ void SendRoundRng(const RoundRngMsg& m);
 struct TurnDiceMsg {
     uint32_t clock;
     uint32_t sub;
-    uint32_t turn_index;     // the battle's current actor index, as a check
+    uint32_t turn_index;     // whose turn, counted over living units (BattleLivingPlace), as a check
     int32_t  battle_state;
     int32_t  rules_state;
+    uint32_t with_save;      // 1: goes with a save, the start of the turn that save is in (clock ~0: in none)
 };
 void SendTurnDice(const TurnDiceMsg& m);
+
+// What the game keeps about the heroes in memory and its save leaves out (load_memory.cpp). Goes with
+// every save the host sends.
+constexpr int kLoadStressKinds = 12;
+struct LoadMemoryMsg {
+    struct Hero {
+        uint32_t guid;                        // 0: no hero here
+        int32_t  last_skill;                  // the skill it used last, 0: none
+        int32_t  stress_kind[kLoadStressKinds];  // of its stress-over-time buffs, in their order
+        uint32_t stress_count;
+    } hero[4];
+};
+void SendLoadMemory(const LoadMemoryMsg& m);
 
 // The host's dice just before a hero's resolve check in a fight
 // (resolve_sync.cpp), keyed by (decision clock, checks since that decision).

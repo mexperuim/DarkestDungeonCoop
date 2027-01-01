@@ -299,11 +299,35 @@ void ApplyOne(const EffectApplyMsg& m) {
     g_replaying = false;
 }
 
+// A FIGHT THAT HAS JUST BEGUN HERE ROLLS ON ITS OWN DICE, and so does the processor from then on.
+// The host rolled this effect before its fight, on the general dice: rolling it here must not use up
+// the seed both fights began with (2026-12-31: the first round started on other dice). So the
+// fight's dice go back to where they were.
+class KeepFightDice {
+public:
+    KeepFightDice(uintptr_t raid, bool host_used_them) {
+        bool fight = false;
+        const uintptr_t stream = ProcessStream(raid, &fight);
+        if (fight && !host_used_them && SafeCopy(stream + kStream_State, &was_, sizeof(was_))) at_ = stream + kStream_State;
+    }
+    ~KeepFightDice() {
+        if (!at_) return;
+        __try {
+            *reinterpret_cast<volatile int32_t*>(at_) = was_;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    }
+    KeepFightDice(const KeepFightDice&) = delete;
+    KeepFightDice& operator=(const KeepFightDice&) = delete;
+
+private:
+    uintptr_t at_ = 0;
+    int32_t was_ = 0;
+};
+
 // Queue everything the host sent, put the processor's stream where the host's
 // was, and process -- the same roll, so the same outcome.
-void ApplyPending() {
-    const uintptr_t raid = Raid();
-    if (!raid) return;
+void ApplyPendingNow(uintptr_t raid) {
     for (int i = 0; i < g_pending_count; ++i) ApplyOne(g_pending[i]);
     g_pending_count = 0;
     bool rs = false;
@@ -332,11 +356,16 @@ void ApplyPending() {
     g_process_ready = false;
 }
 
-// The host's step ticked these heroes' DOTs: tick them here the same way, from
-// the same roll, so each DOT's remaining duration matches the host's.
-void ApplyDotTicks() {
+void ApplyPending() {
     const uintptr_t raid = Raid();
     if (!raid) return;
+    const KeepFightDice keep(raid, g_process_ready && g_process.used_raid_stream != 0);
+    ApplyPendingNow(raid);
+}
+
+// The host's step ticked these heroes' DOTs: tick them here the same way, from
+// the same roll, so each DOT's remaining duration matches the host's.
+void ApplyDotTicksNow(uintptr_t raid) {
     int ticked = 0;
     for (int i = 0; i < g_dot_count; ++i) {
         const DotTickMsg& m = g_dots[i];
@@ -362,6 +391,13 @@ void ApplyDotTicks() {
         Logf("effect sync: ticked %d hero(es)' DOTs for the host's step", ticked);
     }
     g_dot_count = 0;
+}
+
+void ApplyDotTicks() {
+    const uintptr_t raid = Raid();
+    if (!raid) return;
+    const KeepFightDice keep(raid, false);      // a step's ticks: never a fight's dice on the host
+    ApplyDotTicksNow(raid);
 }
 
 } // namespace
@@ -410,9 +446,27 @@ void TestEffectOnce() {
     }
 }
 
+// [diag] test_effect_at_fight=1: not on the first step but in the frame a fight starts, just before it.
+bool TestAtFight() {
+    static int at = -1;
+    if (at < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        char* slash = strrchr(ini, '\\');
+        if (slash) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        at = static_cast<int>(DdcIniInt("diag", "test_effect_at_fight", 0, ini));
+    }
+    return at > 0;
+}
+
+void EffectSyncTestAtFight() {
+    if (g_enabled && TestAtFight()) TestEffectOnce();
+}
+
 void EffectSyncStepBegin() {
     ++g_capture;
-    if (g_enabled) TestEffectOnce();
+    if (g_enabled && !TestAtFight()) TestEffectOnce();
 }
 void EffectSyncStepEnd() { if (g_capture > 0) --g_capture; }
 

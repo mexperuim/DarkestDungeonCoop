@@ -19,6 +19,10 @@ void InstallStorageMode(int local_saves);
 
 // Every frame, on the game thread.
 void PollStorageMode();
+// DllMain, right after InstallStorageMode: the watch over the menu's list, before the rest of the mod is up.
+void StartSteamSavesWatch();
+// A campaign is about to load under this name: one of the player's own in Steam Cloud closes the game instead.
+void RefuseSteamCampaign(const char* name);
 
 // Did the flag actually change, and does it still read as we set it?
 bool StorageModeIsLocal();

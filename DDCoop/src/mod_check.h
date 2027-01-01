@@ -67,6 +67,12 @@ void OverrideWorkshopRoot(const char* path);
 // Host: publish what this campaign needs, once it is loaded.
 void SendModListIfHost();
 
+// Every game, once per loaded campaign: did the game really load the campaign's mods? "Installed" does
+// not say so -- the game skips a mod it does not find in its own list without a word.
+void CheckLoadedMods();
+// The campaign loaded here lacks mods that its save asks for and that are installed.
+bool CampaignModsMissing();
+
 // Guest: called when the host's list arrives.
 void OnPeerModList(const ModList& m);
 

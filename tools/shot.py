@@ -83,8 +83,13 @@ def role_of(install):
     return ""
 
 
+_seats = {}
+
+
 def installs_by_role():
-    return {role_of(i): i for i in INSTALLS if role_of(i)}
+    """A seat stays the same for a whole run; a file a game is just rewriting reads as empty for a moment."""
+    _seats.update({role_of(i): i for i in INSTALLS if i not in _seats.values() and role_of(i)})
+    return dict(_seats)
 
 
 def write_png(path, rgba, w, h, scale=1):

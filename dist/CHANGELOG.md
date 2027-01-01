@@ -1,5 +1,46 @@
 # DD Co-op changelog
 
+## 1.6.1 (2027-01-01)
+**Every player must update: this version does not play together with 1.6.0.**
+- **Fixed: progress could be lost by pressing *Join a game* while a campaign of your own was open.** What you
+  played after that was saved in the folder for joined games, not in your campaign. Join now waits until you
+  are in the main menu, and so does a Steam invite. All versions since 1.2.0 had this.
+- **Fixed: on a slow start the list of campaigns could show your normal campaigns from Steam Cloud** instead of
+  the co-op ones. Opening one would have played and saved your normal campaign. The mod now keeps that list from
+  being made. If it ever comes up all the same, the game tells you and closes before anything can be opened.
+  While the mod is on, it never opens or writes your normal campaigns.
+- **After a game update the mod does not know**, it switches itself off as before, and now says what that means:
+  the list shows your normal campaigns, and what you play is saved in them.
+- **Updating no longer loses your place.** The download has no `ddcoop.ini` any more: the mod makes one if
+  there is none and leaves yours alone. Copying the old one over yours made you a new player to every host,
+  and a host lost the places it kept.
+- **Fixed: when a hero broke down while walking and a fight started right after**, the other players' heroes
+  went into it without the bonuses and penalties. Every game now shows the affliction or virtue itself, and
+  no longer has to load the host's campaign again for it.
+- **Fixed: a host who was walking when a player came back kept walking** for as long as the key was held,
+  while everybody else waited. The party now stops until that player is in.
+- **Fixed: a fight could come apart at its very start** when the host's game took a moment longer to load it:
+  the other games did not know yet who was surprised, and went on without it. They wait for it now.
+- **Fixed: hallways you walk back through now hold the same for everyone.** Traps and obstacles the party had
+  already cleared were still there in the other players' games, and new fights were missing.
+- **Fixed: a player who loaded the campaign in the middle of a turn** (FIX DESYNC, or coming back) could roll
+  that turn's bleed, blight and Death's Door differently.
+- **Fixed: a player who loaded back into a fight that had gone on for some turns** could drift from the others:
+  a hero lost bonuses of the skill used last, stress over time hurt by another amount, and after a death that
+  game rolled some turns with its own dice.
+- **Fixed: an effect used just before a fight could change that fight's dice** for the other players.
+- **Fixed: a player who joined could start with the mods of an older save** instead of the host's, and the fights
+  then went differently. This is only about joining: a game started without our mod can still come up without its
+  mods, and why that happens now and then is not known yet.
+- **New warning when a campaign was loaded without all of its mods.** A player's game tries the load once more by
+  itself; if mods are still missing it goes back to the menu and says so, instead of playing another fight than
+  everybody else. A host is told too.
+- **Fixed: a fight could get stuck for the third player** when a player's game died in the middle of their own
+  hero's turn, or when the host pressed F10 to stop waiting for somebody still loading. The host now plays that
+  player's heroes until they are back, and every game knows it. Whoever finishes loading later gets the fight as
+  it is then.
+- **The host now sees who everyone is waiting for** while a player is loading.
+
 ## 1.6.0 (2026-12-31)
 **Every player must update: this version does not play together with 1.5.0, 1.5.1 or 1.5.2.**
 - **Everyone keeps their place.** A player who comes back gets their own player number, team and heroes, in

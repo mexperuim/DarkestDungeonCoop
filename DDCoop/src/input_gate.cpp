@@ -97,10 +97,16 @@ PollEventFn g_original = nullptr;
 unsigned g_passed_buttons = 0;          // bit N = button N's press was let through
 int g_passed_keys[16] = {};
 int g_passed_key_count = 0;
+constexpr size_t kEventBytes = 56;      // sizeof(SDL_Event)
+unsigned char g_key_press[16][kEventBytes] = {};   // the press itself, to make its release from
+unsigned char g_left_press[kEventBytes] = {};
 
-void RememberKey(int sym) {
+void RememberKey(int sym, const void* press) {
     for (int i = 0; i < g_passed_key_count; ++i) {
         if (g_passed_keys[i] == sym) return;
+    }
+    if (g_passed_key_count < static_cast<int>(sizeof(g_passed_keys) / sizeof(int))) {
+        memcpy(g_key_press[g_passed_key_count], press, kEventBytes);
     }
     if (g_passed_key_count < static_cast<int>(sizeof(g_passed_keys) / sizeof(int))) {
         g_passed_keys[g_passed_key_count++] = sym;
@@ -112,6 +118,7 @@ bool TakeKey(int sym) {
     for (int i = 0; i < g_passed_key_count; ++i) {
         if (g_passed_keys[i] != sym) continue;
         g_passed_keys[i] = g_passed_keys[--g_passed_key_count];
+        memcpy(g_key_press[i], g_key_press[g_passed_key_count], kEventBytes);
         return true;
     }
     return false;
@@ -355,8 +362,31 @@ void SayWhyBlocked() {
     else if (CurrentTurnInput() == TurnInput::Remote) SayWhyIgnored(kIgnoredOthersTurn);
 }
 
+// A HOST WHO IS WALKING WHEN THE HOLD BEGINS. The hold drops new presses only; the key (or the
+// mouse button) already down kept the party walking while everybody waited. So the game gets
+// the release now, one per call; the player's own release later finds its press gone.
+bool LetGoForBarrier(void* event) {
+    if (!g_passed_key_count && !(g_passed_buttons & (1u << 1))) return false;
+    if (CurrentRole() != Role::Host || CurrentGameState() != 8 || BattleIsLive() || !BarrierHolding()) return false;
+    unsigned type = kSdlKeyUp;
+    size_t state_at = 12;                          // SDL_KeyboardEvent.state
+    if (g_passed_key_count) {
+        memcpy(event, g_key_press[--g_passed_key_count], kEventBytes);
+    } else {
+        memcpy(event, g_left_press, kEventBytes);
+        g_passed_buttons &= ~(1u << 1);
+        type = kSdlMouseButtonUp;
+        state_at = 17;                             // SDL_MouseButtonEvent.state
+    }
+    memcpy(event, &type, sizeof(type));
+    static_cast<char*>(event)[state_at] = 0;
+    Logf("input gate: a player is loading in -- the party stops walking");
+    return true;
+}
+
 int HookPollEvent(void* event) {
     if (!g_original) return 0;
+    if (event && LetGoForBarrier(event)) return 1;
 
     // A scripted click comes first, ahead of the real queue.
     //
@@ -377,7 +407,7 @@ int HookPollEvent(void* event) {
             return HookPollEvent(event);
         }
         // A "gclick" (tests only) is judged as a player's click would be.
-        static bool gated_press_blocked = false;
+        static bool gated_press_blocked = false, gated_left = false;
         if (RemoteLastWasGated()) {
             unsigned type = 0;
             memcpy(&type, event, sizeof(type));
@@ -386,9 +416,24 @@ int HookPollEvent(void* event) {
                 gated_press_blocked = ShouldBlock() && !CampPress(event);
                 if (gated_press_blocked) SayWhyBlocked(); else ClickAccepted();
                 drop = gated_press_blocked;
+                if (!drop && static_cast<unsigned char*>(event)[kMouseEventButtonOffset] == 1) {
+                    g_passed_buttons |= 1u << 1;
+                    memcpy(g_left_press, event, kEventBytes);
+                    gated_left = true;
+                }
             } else if (type == kSdlMouseButtonUp) {
                 drop = gated_press_blocked;
                 gated_press_blocked = false;
+                if (gated_left && static_cast<unsigned char*>(event)[kMouseEventButtonOffset] == 1) {
+                    drop = !(g_passed_buttons & (1u << 1));     // the hold let go of it already
+                    g_passed_buttons &= ~(1u << 1);
+                    gated_left = false;
+                }
+            } else if (type == kSdlKeyDown || type == kSdlKeyUp) {
+                int sym = 0;
+                memcpy(&sym, static_cast<char*>(event) + kKeyEventSymOffset, sizeof(sym));
+                drop = type == kSdlKeyDown ? ShouldBlock() : !TakeKey(sym);
+                if (type == kSdlKeyDown && !drop) RememberKey(sym, event);
             }
             if (drop) {
                 ++g_blocked;
@@ -504,10 +549,11 @@ int HookPollEvent(void* event) {
                 unsigned char btn = 0;
                 memcpy(&btn, static_cast<char*>(event) + kMouseEventButtonOffset, 1);
                 g_passed_buttons |= 1u << (btn & 31);
+                if (btn == 1) memcpy(g_left_press, event, kEventBytes);
             } else if (type == kSdlKeyDown) {
                 int sym = 0;
                 memcpy(&sym, static_cast<char*>(event) + kKeyEventSymOffset, sizeof(sym));
-                RememberKey(sym);
+                RememberKey(sym, event);
             }
             return r;
         }

@@ -43,13 +43,25 @@ To uninstall, delete those two files. Nothing else is changed.
   know, the mod switches itself off and says so on screen rather than risk your
   campaign. Wait for a mod update.
 
-## Your saves are safe
+## Your saves
 
 Co-op campaigns live in their **own folder**, `Documents\Darkest\DDCoop`. While
-the mod is installed the game shows only co-op campaigns, and your own saves
-(Steam Cloud and `Documents\Darkest`) are never read or written. Remove the mod
-and your own saves are exactly as you left them. The Butcher's Circus keeps its
-normal profile.
+the mod is installed the game should show only co-op campaigns. The mod is made
+to leave your own saves alone, but see the two known problems here. The
+Butcher's Circus keeps its normal profile.
+
+**Two known problems in 1.6.0 and earlier** (being fixed for 1.6.1):
+
+- **Your normal campaigns in the list.** When the game starts slowly, the
+  campaign list can show your normal Darkest Dungeon campaigns from Steam Cloud
+  instead of your co-op ones. Do not open any of them: the game would play and
+  save your normal campaign. Close the game and start it again.
+- **Join while a campaign is open.** Go back to the main menu before you press
+  *Join a game*. If one of your own co-op campaigns is open when you press it,
+  what you play after that is not saved in that campaign. If it has happened,
+  don't join anyone yet, and make a copy of `Documents\Darkest\DDCoop`.
+
+**What goes where:**
 
 - **To host one of your existing campaigns:** open the mod's **Co-op saves**
   panel → *Import one of your campaigns* → **Import**, then **Restart the game

@@ -203,18 +203,27 @@ exactly the kind of report that gets fixed for everyone.
 
 ## Your Saves
 
-- Co-op campaigns live in their own folder, `Documents\Darkest\DDCoop`. Your own saves (and Steam
-  Cloud) are never read or written.
+- Co-op campaigns live in their own folder, `Documents\Darkest\DDCoop`. The mod is made
+  to leave your own saves alone, but see the two known problems below.
 - Campaigns you join as a guest are kept apart from the ones you host and don't use your campaign slots.
-- While the mod is installed the game shows only co-op campaigns. To play your own campaigns, remove
+- While the mod is installed the game should show only co-op campaigns. To play your own campaigns, remove
   `dbghelp.dll`; put it back for co-op.
 - Save points (*Co-op saves > Save points*): name the moment you're in and come back to it whenever
   you like.
 
+**Two known problems with saves in 1.6.0 and earlier** (being fixed for 1.6.1):
+
+- **Your normal campaigns in the list.** When the game starts slowly, the campaign list can show your normal
+  Darkest Dungeon campaigns from Steam Cloud instead of your co-op ones. Do not open any of them: the game would
+  play and save your normal campaign. Close the game and start it again.
+- **Join while a campaign is open.** Go back to the main menu before you press *Join a game*. If one of your own
+  co-op campaigns is open when you press it, what you play after that is not saved in that campaign. If it has
+  happened, don't join anyone yet, and make a copy of `Documents\Darkest\DDCoop`.
+
 ## Uninstalling
 
-Delete `dbghelp.dll` and `ddcoop.ini` from `_windows\win64`. Nothing else is changed, and your own
-saves are exactly as you left them.
+Delete `dbghelp.dll` and `ddcoop.ini` from `_windows\win64`. The mod changes no
+other game files.
 
 ## Known Issues
 

@@ -212,6 +212,7 @@ uint64_t PropDetour(uintptr_t display, uintptr_t prop, int which, char near_only
         const uintptr_t me = MyHero(raid);
         if (!me) { ActorSay(At<uintptr_t>(raid, kRaid_CurrentHero), "ddcoop_prop", WhyText(kNotYours)); return 0; }
         SelectHero(raid, display, me);
+        LogV("prop: the window of \"%s\" opens here", reinterpret_cast<const char*>(prop + kProp_Name));
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     return g_prop_orig(display, prop, which, near_only);             // its window: only a choice so far
 }

@@ -16,6 +16,7 @@
 #include "movement.h"
 #include "net.h"
 #include "resolve.h"
+#include "trinket_sync.h"
 #include "wave_sync.h"
 
 namespace ddc {
@@ -280,6 +281,7 @@ uint64_t Detour(uintptr_t ui, uintptr_t tile, uint32_t knowledge) {
     // Where the heroes stand, taken BEFORE the handler runs: the encounter
     // starter lines the party up from the lead hero's position, so this is the
     // position the fight will form around.
+    if (IsFightType(type) && !g_replaying) EffectSyncTestAtFight();
     TileFightMsg m{};
     if (IsFightType(type) && !g_replaying && CurrentRole() == Role::Host) {
         uintptr_t heroes[kTileFightHeroes] = {};
@@ -707,6 +709,8 @@ void ApplyPendingTileFight() {
     }
 
     g_pending = false;
+    ApplyPartyBeforeFight();   // sent before this fight, so it counts before it
+    PollEffectSync();          // so does what a trap or curio did to a hero just before
     PlaceHeroes(g_msg);
     // Where the party stands along the corridor, as on the host when it stepped: the
     // battle screen checks the tile under this the frame after the fight starts.

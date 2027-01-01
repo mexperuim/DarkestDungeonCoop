@@ -8,7 +8,7 @@ listed once under its main job (the build checks that).
 | --- | --- | --- |
 | **who commands which unit**, teams | `seats`, `controller`, `guid_map` | `fight`, `foreign_move`, `camp_test.py four` |
 | **a turn in a fight**: deciding, sending, playing it | `battle_probe` (start at `PollBattleState`), `action`, `player_monster`, `target_probe`, `brain_cooldowns` | `fight`, `lag1000`, `glag4000`, `camp_test.py fightgone` |
-| **dice**: initiative, bleeds, afflictions | `rng_probe`, `initiative_sync`, `turn_dice_sync`, `resolve_sync` | `fight`, `stress95`, `deathsdoor`, `prop_test.py afflict` |
+| **dice**: initiative, bleeds, afflictions | `rng_probe`, `initiative_sync`, `turn_dice_sync`, `load_memory`, `resolve_sync` | `fight`, `stress95`, `deathsdoor`, `break_at_fight`, `prop_test.py afflict` |
 | **are the games still the same?** | `desync`, `resync`, `sync_barrier` | `fight`, `camp_test.py drop` |
 | **playing monsters**: the panel, targets | `monster_control`, `monster_panel`, `monster_prompt`, `monster_tooltip`, `monster_view`, `skill_info`, `art`, `hero_ui_guard`, `hover_probe` | `monster_pick`, `monster_ally` |
 | **walking, rooms, torch, retreat** | `movement`, `tile_fight`, `retreat_probe` | `cove_walk.py`, `cove_full.py` |
@@ -22,7 +22,7 @@ listed once under its main job (the build checks that).
 | **what a player may click** | `input_gate`, `append` | `item_not_mine`, `prop_test.py gone`, `camp_test.py off` |
 | **the co-op panel, notices, names, hero speech** | `overlay`, `player_names`, `hero_say`, `window_label`, `update_check` | look at it: `coop.py shot` |
 | **logs and bug reports** | `log`, `shared_log`, `bug_report`, `crashinfo` | `shared_logs` |
-| **starting up** | `dllmain`, `frame_hook`, `autolaunch`, `instance_bypass`, `ini_gate`, `version`, `iat` | any session |
+| **starting up** | `dllmain`, `frame_hook`, `autolaunch`, `instance_bypass`, `settings_file` (a fresh ddcoop.ini), `ini_gate`, `version`, `iat` | any session, `update_test.py` |
 | **a new game version** | `dd_offsets`, `game_version`, `resolve`, `rtti`; [GAME-UPDATE.md](GAME-UPDATE.md) | `update_game.py` runs them |
 | **reading the game's memory** | `mem` | `fight` |
 | **the test tools' side of the mod** (never in a release) | `remote`, `hero_ai`, `screenshot`, `assert_skip`, `mute` | - |

@@ -23,8 +23,10 @@
 // bounded the same way the initiative wait is) and adopts them before its own
 // check -- the stream writes the decision path already makes, at one more point
 // the engine reads them. Keyed by (decision clock, checks since that decision).
-// Outside fights the guest never runs a check of its own that matters: the
-// party sync adopts the host's mental state there (trinket_sync.cpp).
+// Outside fights only the host rolls. Its result comes with the party state
+// (trinket_sync.cpp), and BreakAsOnHost puts it through this game's own check:
+// writing the pending ids alone left the hero out of the engine's queue of heroes
+// to show, so they never became current and the bonuses never came.
 
 #include "resolve_sync.h"
 
@@ -42,6 +44,7 @@
 #include "net.h"
 #include "resolve.h"
 #include "rng_probe.h"
+#include "trinket_sync.h"
 
 namespace ddc {
 using namespace off;   // dd_offsets.h
@@ -50,6 +53,18 @@ namespace {
 using CheckFn = uintptr_t (*)(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d);
 CheckFn g_original = nullptr;
 bool g_enabled = false;
+uintptr_t g_base = 0;
+
+// The host's result, for the one check BreakAsOnHost is about to cause.
+struct Given { uintptr_t hero; int affliction, virtue, trait; bool used; };
+Given g_given = {};
+
+uintptr_t RaidDisplay() {
+    uintptr_t rd = 0;
+    __try { if (g_base) rd = *reinterpret_cast<const uintptr_t*>(g_base + kGlobal_RaidDisplay); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return rd;
+}
 
 unsigned long g_sub_clock = ~0ul;
 uint32_t g_sub = 0;
@@ -80,6 +95,18 @@ uintptr_t Detour(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d) {
     if (!g_enabled || CurrentRole() == Role::None || !NetPeerConnected() || !hero) {
         return g_original ? g_original(a, hero, c, d) : 0;
     }
+    if (g_given.hero == hero) {
+        // What the check itself writes, and in its order.
+        if (g_given.affliction) {
+            *reinterpret_cast<int*>(hero + kHero_PendingAffliction) = g_given.affliction;
+            *reinterpret_cast<int*>(hero + kHero_Trait) = g_given.trait;
+            *reinterpret_cast<float*>(hero + kHero_Stress) = 100.0f;
+        } else {
+            *reinterpret_cast<int*>(hero + kHero_PendingVirtue) = g_given.virtue;
+        }
+        g_given.used = true;
+        return 0;
+    }
     if (!BattleIsLive()) {
         // OUTSIDE A FIGHT ONLY THE HOST ROLLS. A trap's stress is replayed on the
         // guests (effect_sync.cpp), it took their Reynauld to 100, and their own games then
@@ -102,6 +129,9 @@ uintptr_t Detour(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d) {
             __except (EXCEPTION_EXECUTE_HANDLER) {}
             LogV("resolve check: %s at %.0f stress outside a fight -- affliction %d, virtue %d, about to show %d / %d",
                  who, stress, now[0], now[1], now[2], now[3]);
+            // At once: the step that caused it may start a fight in this same frame, and the
+            // guests need it before that.
+            if (now[2] || now[3]) SendPartyNow();
         }
         return r;
     }
@@ -186,6 +216,45 @@ uintptr_t Detour(uintptr_t a, uintptr_t hero, uintptr_t c, uintptr_t d) {
 
 } // namespace
 
+bool BreakIsQueued(uintptr_t hero) {
+    const uintptr_t rd = RaidDisplay();
+    if (!rd) return false;
+    __try {
+        if (*reinterpret_cast<const uint8_t*>(rd + kRaidDisplay_BreakShowing)) return true;
+        const uintptr_t blocks = *reinterpret_cast<const uintptr_t*>(rd + kRaidDisplay_BreakBlocks);
+        const uint64_t map = *reinterpret_cast<const uint64_t*>(rd + kRaidDisplay_BreakMapSize);
+        const uint64_t first = *reinterpret_cast<const uint64_t*>(rd + kRaidDisplay_BreakFirst);
+        const uint64_t count = *reinterpret_cast<const uint64_t*>(rd + kRaidDisplay_BreakCount);
+        if (!blocks || !map || count > 64) return false;
+        for (uint64_t i = first; i < first + count; ++i) {
+            const uintptr_t block = reinterpret_cast<const uintptr_t*>(blocks)[(i >> 1) & (map - 1)];
+            if (block && reinterpret_cast<const uintptr_t*>(block)[i & 1] == hero) return true;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return false;
+}
+
+bool BreakAsOnHost(uintptr_t hero, int affliction, int virtue, int trait) {
+    if (!g_enabled || CurrentRole() != Role::Guest || !hero || !RaidDisplay() || BattleIsLive()) return false;
+    if (!affliction == !virtue) return false;          // exactly one of the two
+    g_given = {hero, affliction, virtue, trait, false};
+    __try {
+        // A pending one that is in no queue (loaded with the save) stops the engine from
+        // running the check again: it goes first.
+        *reinterpret_cast<int*>(hero + kHero_PendingAffliction) = 0;
+        *reinterpret_cast<int*>(hero + kHero_PendingVirtue) = 0;
+        float& stress = *reinterpret_cast<float*>(hero + kHero_Stress);
+        if (stress > 99.0f) stress = 99.0f;
+        reinterpret_cast<float (*)(uintptr_t, uintptr_t, float)>(g_base + kActorAddStress)(
+            hero, 0, 100.0f - stress + 0.01f);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        Logf("resolve check: giving a hero the host's affliction or virtue raised an exception");
+    }
+    const bool used = g_given.used;
+    g_given = {};
+    return used;
+}
+
 bool InstallResolveSync(const Resolver& res, int enabled) {
     if (!enabled) return false;
     const MH_STATUS init = MH_Initialize();
@@ -209,6 +278,7 @@ bool InstallResolveSync(const Resolver& res, int enabled) {
     }
     g_original = reinterpret_cast<CheckFn>(orig);
     g_enabled = true;
+    g_base = res.module_base();
     Logf("resolve sync ON  resolve check rva=0x%llX -- in a fight, every hero's affliction "
          "or virtue is rolled from the host's dice",
          static_cast<unsigned long long>(fn - res.module_base()));

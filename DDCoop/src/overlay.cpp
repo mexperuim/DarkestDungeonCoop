@@ -144,6 +144,10 @@ void StartHosting() {
 }
 
 void StartJoining() {
+    if (!JoiningIsSafe()) {
+        Logf("panel: NOT joining -- a campaign is open here. Return to the main menu first");
+        return;
+    }
     SteamLinkStop();
     SaveConnectionSettings();
     SetRole(Role::Guest);
@@ -434,7 +438,7 @@ void ConnectionPanel(bool connected) {
         ImGui::SameLine();
         if (ImGui::Button("Reconnect", ImVec2(150, 0)) && port_ok && ip_ok && pw_ok) StartJoining();
     } else {
-        ImGui::BeginDisabled(!port_ok || !ip_ok || !pw_ok || !can_switch);
+        ImGui::BeginDisabled(!port_ok || !ip_ok || !pw_ok || !can_switch || !JoiningIsSafe());
         if (ImGui::Button("Join a game", ImVec2(150, 0))) StartJoining();
         ImGui::EndDisabled();
         if (!ip_ok) {
@@ -491,6 +495,8 @@ void ConnectionPanel(bool connected) {
 
     if (!can_switch) {
         ImGui::TextDisabled("Return to the main menu to switch between hosting and joining.");
+    } else if (!joined && !JoiningIsSafe()) {
+        ImGui::TextDisabled("To join a game, return to the main menu first: a campaign is open here.");
     }
 
     if (role == Role::Host) {
@@ -826,6 +832,10 @@ void DrawBarrierBanner() {
         ImGui::TextDisabled("input is held so the two games cannot drift apart  (%ds)",
                             BarrierHeldSeconds());
         if (CurrentRole() == Role::Host) {
+            if (const char* who = BarrierWaitingFor(&DisplayName); who[0]) {
+                ImGui::TextWrapped("Still loading: %s. If that game is stuck, they can close it and join "
+                                   "again -- you will not have to wait for it then.", who);
+            }
             ImGui::TextDisabled("F10 stops waiting and plays on without them");
         }
     }
@@ -836,6 +846,20 @@ void DrawBarrierBanner() {
 // Join / Host button once, at the main menu, in a game started with no role -- the
 // road a player takes, without a scripted click.
 void PollTestPanelRole() {
+    // [diag] test_join_in_campaign=1: a host in the dungeon disconnects and presses Join.
+    static int in_campaign = -1;
+    if (in_campaign < 0) {
+        char ini[MAX_PATH] = {};
+        IniPath(ini, sizeof(ini));
+        in_campaign = static_cast<int>(DdcIniInt("diag", "test_join_in_campaign", 0, ini));
+    }
+    if (in_campaign > 0 && CurrentGameState() == 8 && NetPlayerConnected(1) && CurrentRole() == Role::Host) {
+        in_campaign = 0;
+        LoadConnectionSettings();
+        Logf("panel: DEVELOPER TEST -- pressing Disconnect, then Join, with a campaign open");
+        NetDisconnect();
+        StartJoining();
+    }
     static int want = -1;
     static bool done = false;
     if (done) return;
@@ -973,9 +997,9 @@ void DrawUnsupportedBuild() {
     char body[400] = {};
     sprintf_s(body, sizeof(body),
               "This copy of Darkest Dungeon (build %s) is not one DD Co-op %s was made "
-              "for, so the mod has switched itself off. Your game and your saves are "
-              "untouched. DD Co-op supports the current Steam version of the game; look "
-              "for a mod update.", build, DDCOOP_VERSION);
+              "for, so Darkest Dungeon Together is switched off. THE CAMPAIGNS YOU SEE ARE YOUR "
+              "NORMAL ONES, not your co-op campaigns: what you play now is saved in them. Your co-op "
+              "campaigns are safe in Documents\\Darkest\\DDCoop. Look for a mod update.", build, DDCOOP_VERSION);
     DrawNotice("##coop_unsupported", ImVec4(1.0f, 0.55f, 0.45f, 1.0f),
                "DD CO-OP IS OFF: UNSUPPORTED GAME VERSION", body,
                "To hide this, remove dbghelp.dll from the game's _windows\\win64 folder.");

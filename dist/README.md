@@ -1,4 +1,4 @@
-# Darkest Dungeon Co-op v1.6.0
+# Darkest Dungeon Co-op v1.6.1
 
 > Mostly tested as several windows on one PC. See *Known limits* and *If something
 > goes wrong* below — logs from every player are the most useful thing you can send.
@@ -22,12 +22,17 @@ the others, are the same mod with different teams.
 ## Install (1 minute)
 
 1. Download and unzip `DarkestDungeonCoop`.
-2. Copy **`dbghelp.dll`** and **`ddcoop.ini`** into your game's `_windows\win64`
+2. Copy **`dbghelp.dll`** into your game's `_windows\win64`
    folder. In Steam: right-click Darkest Dungeon → *Manage* → *Browse local
    files*, then open `_windows` → `win64`.
 3. Recommended anyway: back up `Documents\Darkest`.
 
-To uninstall, delete those two files. Nothing else is changed.
+**Updating from an older version:** close the game and replace **`dbghelp.dll`**.
+**Keep the `ddcoop.ini`** that is already there. The mod made it: it holds your
+settings, the number hosts know you by, and, if you host, your players' places.
+There is no `ddcoop.ini` in the download, so copying the files over is safe.
+
+To uninstall, delete `dbghelp.dll` and `ddcoop.ini`. Nothing else is changed.
 
 **If the mod does not load** (no co-op panel in the top-left corner of the game):
 
@@ -46,20 +51,12 @@ To uninstall, delete those two files. Nothing else is changed.
 ## Your saves
 
 Co-op campaigns live in their **own folder**, `Documents\Darkest\DDCoop`. While
-the mod is installed the game should show only co-op campaigns. The mod is made
-to leave your own saves alone, but see the two known problems here. The
-Butcher's Circus keeps its normal profile.
+the mod is on, the game shows only co-op campaigns, and the mod never opens or
+writes your normal ones. The Butcher's Circus keeps its normal profile.
 
-**Two known problems in 1.6.0 and earlier** (being fixed for 1.6.1):
-
-- **Your normal campaigns in the list.** When the game starts slowly, the
-  campaign list can show your normal Darkest Dungeon campaigns from Steam Cloud
-  instead of your co-op ones. Do not open any of them: the game would play and
-  save your normal campaign. Close the game and start it again.
-- **Join while a campaign is open.** Go back to the main menu before you press
-  *Join a game*. If one of your own co-op campaigns is open when you press it,
-  what you play after that is not saved in that campaign. If it has happened,
-  don't join anyone yet, and make a copy of `Documents\Darkest\DDCoop`.
+After a game update the mod does not know yet, it switches itself off and says
+so. The list then shows your **normal** campaigns, and what you play is saved in
+them. Your co-op campaigns are safe in their own folder.
 
 **What goes where:**
 
@@ -143,8 +140,8 @@ you want co-op.
   settings. The game is started for them if it is not running. Their Steam
   connection goes through Valve's relay network.
   - Steam overlay turned off? Press **Copy invite** and send the text to your
-    friend; they copy it and press **Paste invite**. It contains your password,
-    so send it only to them.
+    friend; they copy it and press **Paste invite**. It contains your invite code
+    (not your password), so send it only to them.
   - Tick **Steam friends can join from my profile** to let any Steam friend use
     *Join Game* on you in the friends list.
   - To accept an invite, the friend has to be at the main menu.

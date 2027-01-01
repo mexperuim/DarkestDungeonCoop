@@ -324,8 +324,28 @@ void OnSaveChunk(const SaveChunkHeader& h, const char* data, int len) {
 // the host's; and the unload that follows frees the data that command still
 // points at (both guests crashed on the storage thread). Held until the engine's
 // save queue is empty -- its own state, not a wait.
+//
+// NOR WHILE THIS GAME IS LOADING A CAMPAIGN: it saves what it loaded at the end of that, over the
+// host's files, and the reload that follows got that save instead (no mods, 2026-12-31). Held until
+// the game rests in the dungeon or the Hamlet -- where a reload leaves from -- or is at the menu.
+bool LoadingACampaign() {
+    const int s = CurrentGameState();
+    return s == 1 || s == 2 || s == 25 || (s >= 5 && s <= 20 && s != 8 && s != 19);
+}
+
 void OnSaveEnd(const SaveEndMsg& m) {
     if (CurrentRole() != Role::Guest || m.sync_id != g_rx_sync) return;
+    if (LoadingACampaign()) {
+        if (!g_end_is_held) {
+            Logf("save transfer: the host's campaign is here, but this game is still loading the one "
+                 "before -- it is put in place the moment that is done");
+            SetGuestSlotStatus("The host's campaign is here. It opens as soon as this game has finished "
+                               "loading the one before. If it never does, close the game and join again.");
+        }
+        g_end_held = m;
+        g_end_is_held = true;
+        return;
+    }
     if (EngineSaveInFlight()) {
         if (!g_end_is_held) {
             Logf("save transfer: the host's campaign is here, but this game is still writing "

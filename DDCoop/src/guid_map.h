@@ -66,6 +66,7 @@ void GuidMapSendIfHost(const ControllerTable& t);
 
 // Guest only: adopt the host's numbering.
 void GuidMapOnWire(const GuidMapMsg& m);
+void GuidMapCheckAtTurnStart(unsigned turn_start);
 
 // local numbering -> the host's, and back. Identity on the host, and identity
 // for anything unmapped, so an untranslatable guid travels unchanged and fails

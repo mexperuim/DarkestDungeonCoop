@@ -222,6 +222,7 @@ bool g_drawn = false;
 // The host's firewood was replayed here and this game's campfire will not open
 // by itself (item_sync.cpp FirewoodOutcome).
 bool g_firewood_no_camp = false;
+bool g_screen_not_up = false;          // ... only because this game was still loading
 
 void IntroDetour(uintptr_t screen, uintptr_t display) {
     g_drawn = true;
@@ -302,8 +303,8 @@ void PollCamp() {
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             ok = false;
         }
-        Logf("camp: the host is camping and this side's campfire did not open (the camp "
-             "check disagreed) -- %s", ok ? "started this side's camp the way firewood does"
+        Logf("camp: the host is camping and this side's campfire did not open (%s) -- %s",
+             g_screen_not_up ? "this game had only just loaded the dungeon" : "the camp check disagreed", ok ? "started this side's camp the way firewood does"
                                           : "could not start it");
     }
     if (!g_camp_open) return;
@@ -335,8 +336,9 @@ void PollCamp() {
 // and say why. Deliberately NOT an engine call to close the screen: the camp
 // screen owns supplies, buffs and stress, and driving it from outside is how a
 // campfire would end up applied twice.
-void CampFirewoodWillNotOpen() {
+void CampFirewoodWillNotOpen(bool screen_not_up) {
     g_firewood_no_camp = true;
+    g_screen_not_up = screen_not_up;
     Logf("camp: the host's firewood will not open this game's campfire by itself -- "
          "it starts when the host's camp does");
 }

@@ -96,7 +96,7 @@ SCENARIOS = [
 ]
 
 
-DEV_INSTALLS = ["DarkestDungeon", "DarkestDungeon2"] + ["DarkestDungeon%d" % i for i in range(3, 9)]
+DEV_INSTALLS = ["DarkestDungeon2"] + ["DarkestDungeon%d" % i for i in range(3, 9)]
 TEST_KEY = re.compile(r"^\s*(test_\w+|steam_\w+|fight_item\w*|draw_callers)\s*=", re.I)
 
 

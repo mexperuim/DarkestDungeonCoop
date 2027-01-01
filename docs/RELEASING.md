@@ -7,8 +7,8 @@
 3. Build a **release** build (no `-Dev`): `.\Build.ps1 -Config Release`.
 4. Package: `python tools\make_release.py` → `releases\DarkestDungeonCoop-v<version>.zip`.
    It is the only way to package. It refuses a stale DLL, a version mismatch, or a developer build,
-   and writes the shipped `ddcoop.ini` itself from its own template — so no developer setting in a
-   local ini can ever reach players.
+   and puts no `ddcoop.ini` in the zip: it would replace the player's own on every update. The mod
+   writes a fresh one where there is none (`DDCoop/src/settings_file.cpp`).
 5. Hand-test the zip on clean installs (release files only, an empty co-op folder) before it goes out.
 
 ## Never ships

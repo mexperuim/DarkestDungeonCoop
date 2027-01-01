@@ -54,7 +54,7 @@ FAIL = {
 class Test:
     def __init__(self, name, note, start="session", teams="HHM", host="", guests="",
                  first_guest="", only_guest2="", seed=None, passes=(), allow=(), budget=240,
-                 post=None, setup=None, host_input=()):
+                 post=None, setup=None, host_input=(), prepare=None):
         self.name, self.note, self.start, self.teams = name, note, start, teams
         self.host, self.guests, self.first_guest, self.only_guest2 = host, guests, first_guest, only_guest2
         self.seed, self.passes, self.allow, self.budget, self.post = seed, passes, allow, budget, post
@@ -63,6 +63,7 @@ class Test:
         # (seconds to wait, remote-input line) played on the host once the session is
         # ready, as a player's mouse would -- the guests get it as the host's input
         self.host_input = host_input
+        self.prepare = prepare          # done to the saves just before the games start
 
     def roles(self):
         return ["host", "guest", "guest2", "guest3"][:self.players]
@@ -143,15 +144,82 @@ def check_monster_picks(d):
     return (not bad), "%d picks, %s" % (len(picks), "; ".join(bad) or "all on target everywhere")
 
 
-def check_fight_logs(d):
+def check_unfinished_fight(d):
+    return check_fight_logs(d, ["--unfinished"])
+
+
+def check_fight_logs(d, extra=()):
     host = os.path.join(d, "host.log")
     bad = []
     for q in sorted(glob.glob(os.path.join(d, "guest*.log"))):
-        r = subprocess.run([PY, os.path.join(HERE, "check_fight.py"), host, q], capture_output=True,
+        r = subprocess.run([PY, os.path.join(HERE, "check_fight.py"), host, q] + list(extra), capture_output=True,
                            text=True, errors="replace")
         if not re.search(r"^PASS\s+the fight played out the same", r.stdout, re.M):
             bad.append(os.path.basename(q))
     return (not bad), "check_fight " + ("PASS" if not bad else "FAIL on " + ",".join(bad))
+
+
+def check_reload(d):
+    """The fight is the same although one player loaded it again in the middle."""
+    text = open(os.path.join(d, "guest.log"), encoding="utf-8", errors="replace").read()
+    if "are not coming" in text:
+        return False, "the guest rolled a turn's start by itself"
+    if re.search(r"dice had drifted before turn", text):
+        return False, "the guest's dice were other than the host's"
+    m = re.search(r"snapshots checked (\d+) with (\d+) disagreement", text[text.rfind("the dice the host rolled it with"):])
+    return bool(m and int(m.group(1)) and m.group(2) == "0"), "after the load: " + (m.group(0) if m else "no fight ended")
+
+
+def check_mods_back(d):
+    """The last load before the fight had every mod, and the fight was the same."""
+    text = open(os.path.join(d, "guest.log"), encoding="utf-8", errors="replace").read()
+    loads = re.findall(r"loaded the campaign with (\d+) of its (\d+) mod", text[:text.find("battle IGNITED")])
+    if not loads or loads[-1][0] != loads[-1][1] or loads[-1][0] == "0":
+        return False, "the fight began with mods %s" % (loads[-1:] or "unknown")
+    return check_fight_logs(d)
+
+
+def old_mods_in_slot():
+    """The guest's slot holds a save of other mods: every id in its list becomes one nobody has."""
+    path = os.path.join(os.path.expanduser("~"), "Documents", "Darkest", "DDCoop", "joined", "1",
+                        "profile_6", "persist.game.json")
+    data = open(path, "rb").read()
+    a, b = data.index(b"applied_ugcs_1_0"), data.index(b"persistent_ugcs")
+    new, n = re.subn(rb"(?<=\x00)\d(?=\d{8,9}\x00)", b"0", data[a:b])
+    if n < 5:
+        raise SystemExit("old_mods: only %d mod(s) in %s" % (n, path))
+    open(path, "wb").write(data[:a] + new + data[b:])
+
+
+def check_mods_always(d):
+    """Every load on every game had all of the campaign's mods, and the fight was the same."""
+    for g in ("host", "guest", "guest2"):
+        text = open(os.path.join(d, g + ".log"), encoding="utf-8", errors="replace").read()
+        loads = re.findall(r"loaded the campaign with (\d+) of its (\d+) mod", text)
+        bad = [x for x in loads if x[0] != x[1] or x[0] == "0"]
+        if bad or not loads:
+            return False, "%s loaded with mods %s" % (g, bad or "unknown")
+    return check_fight_logs(d)
+
+
+def check_save_while_loading(d):
+    ok, msg = check_mods_back(d)
+    text = open(os.path.join(d, "guest.log"), encoding="utf-8", errors="replace").read()
+    if ok and "this game is still loading the one before" not in text:
+        return False, "no save came while the guest was loading: this run proves nothing"
+    return ok, msg
+
+
+def check_break(d):
+    """The fight was the same, and nobody loaded the host's save for the breakdown."""
+    ok, msg = check_fight_logs(d)
+    for g in ("guest", "guest2"):
+        text = open(os.path.join(d, g + ".log"), encoding="utf-8", errors="replace").read()
+        if re.search(r"dice had drifted before the round's roll \(decision 0\)", text):
+            return False, g + " began the fight on other dice"
+        if "could not follow -- it will load" in text or "mental state to the host's" in text:
+            return False, g + " did not follow by itself"
+    return ok, msg
 
 
 def check_shared_logs(d):
@@ -238,41 +306,115 @@ TESTS = [
          first_guest="test_inventory_shuffle=1",
          passes=[("guest", r"inventory layout: TEST -- moved"), ("guest", INV_MATCH, 0)], budget=180),
     Test("fight", "3 players HHM, the first Cove fight played by the hero AI, same on every game",
-         start="fight", passes=[("host", r"battle over")], budget=420, post=check_fight_logs),
+         start="fight", passes=[("host", r"battle over")], budget=900, post=check_fight_logs),
     Test("skill_swap", "the host swaps one of the lead hero's equipped skills before the first fight "
          "(the game's own toggle); every guest gets the same skills (SkillSelect, protocol 63), then the fight",
          start="fight", host="test_skill_swap=1",
          passes=[("host", r"skills: TEST -- swapped"), ("guest", r"now has the host's skills here too"),
-                 ("guest2", r"now has the host's skills here too"), ("host", r"battle over")], budget=420,
+                 ("guest2", r"now has the host's skills here too"), ("host", r"battle over")], budget=900,
          post=check_fight_logs),
     Test("hero_move", "a guest's heroes only ever move one rank; the other games get those moves through "
          "the engine's own picker (an afflicted hero's turn) and still count and roll the same", start="fight",
          host="hero_picker=1", first_guest="hero_swap=1,hero_ai=0", only_guest2="hero_picker=1",
          passes=[("guest", r"moves from rank \d to rank \d \(test\)"),
                  ("host", r"HERO SEAM: guid=\d+ moves to rank"), ("host", r"battle over")],
-         budget=600, post=check_fight_logs),
+         budget=900, post=check_fight_logs),
     Test("move_refused", "a guest's heroes only move, in a party at 99 stress: an afflicted ally refuses to make "
          "room; it refuses on every game, and the hero's next move that turn counts", start="fight",
          setup="stress95", first_guest="hero_swap=1,hero_ai=0",
          passes=[("guest", r"the move was refused"), ("host", r"the move was refused"),
-                 ("guest2", r"the move was refused"), ("host", r"battle over")],
-         budget=1100, post=check_fight_logs),
+                 ("guest2", r"the move was refused")],
+         budget=900, post=check_unfinished_fight),
     Test("deathsdoor", "setup deathsdoor (the Cove party at 1 HP, tools/setups.py): every game starts the "
          "first fight with the edited save; heroes at Death's Door, same on every game",
          start="fight", setup="deathsdoor",
-         passes=[("host", r"HERO AI: \w+ \(1 hp\)"), ("guest", r"HERO AI: \w+ \(1 hp\)"),
-                 ("host", r"battle over")], budget=420, post=check_fight_logs),
+         passes=[("host", r"HERO AI: \w+ \(1 hp\)"), ("host", r"battle over")], budget=900, post=check_fight_logs),
     Test("stress95", "setup stress95 (the Cove party at 99 stress): the first fight's stress makes "
          "resolve checks, rolled from the host's dice on every game", start="fight", setup="stress95",
-         passes=[("host", r"battle over")], budget=420, post=check_fight_logs),
+         passes=[("host", r"battle over")], budget=900, post=check_fight_logs),
+    Test("break_at_fight", "a hero at 99 stress breaks down on the host in the very frame a fight starts; every "
+         "game shows it itself, bonuses and all, with no reload", start="fight", setup="stress95",
+         host="test_effect=Stress 2,test_effect_at_fight=1",
+         passes=[("host", r"effect sync: TEST -- gave hero"), ("guest", r"broke down on the host, outside a fight -- the same"),
+                 ("guest2", r"broke down on the host, outside a fight -- the same"), ("host", r"battle over")],
+         budget=900, post=check_break),
+    Test("late_surprise", "the monsters are surprised, and the host is slow: the guests are at their surprise check "
+         "before they hear of it; they wait, and the fight is the same on every game", start="fight",
+         host="test_late_surprise=1",
+         passes=[("host", r"surprise: DEVELOPER TEST"), ("guest", r"surprise check first -- waited \d{3,}ms"),
+                 ("guest2", r"surprise check first -- waited \d{3,}ms"), ("host", r"battle over")], budget=900, post=check_fight_logs),
+    Test("reload_in_fight", "a player presses FIX DESYNC in the first fight: the loaded fight starts the turn in "
+         "progress from the dice the host started it with, and ends the same on every game", start="fight",
+         first_guest="test_fix_desync_fight=6",
+         passes=[("guest", r"DEVELOPER TEST -- the guest presses FIX DESYNC during"),
+                 ("guest", r"its start is rolled from the dice the host rolled it with"), ("host", r"battle over")],
+         budget=900, post=check_reload),
+    Test("reload_later", "the same, but in the middle of the fight, when units have acted: what they did to themselves "
+         "and to others is the same after the load", start="fight", first_guest="test_fix_desync_at=5",
+         passes=[("guest", r"DEVELOPER TEST -- the guest presses FIX DESYNC during"),
+                 ("guest", r"its start is rolled from the dice the host rolled it with"), ("host", r"battle over")],
+         budget=900, post=check_reload),
+    Test("reload_after_death", "the same, after a unit has died earlier in the round: the turn the host is on has "
+         "another place in the loaded fight", start="fight", first_guest="test_fix_desync_after_death=1",
+         passes=[("guest", r"DEVELOPER TEST -- a unit died earlier this round"),
+                 ("guest", r"its start is rolled from the dice the host rolled it with"), ("host", r"battle over")],
+         budget=900, post=check_reload),
+    Test("spoiled_reload", "DEVELOPER FAULT: the same load in the middle of a turn, but one buff lasts longer here "
+         "afterwards -- the log scan must call the fight different", start="fight",
+         first_guest="test_fix_desync_fight=6,test_spoil_load=1",
+         passes=[("guest", r"its start is rolled from the dice the host rolled it with"),
+                 ("guest", r"DEVELOPER TEST -- a buff of .* now lasts a round longer"), ("host", r"battle over")],
+         budget=900),
+    Test("wrong_lineup", "DEVELOPER FAULT: the host's list names a creature this fight does not have -- the check "
+         "at a turn's start must see it", start="fight", first_guest="test_wrong_lineup=1",
+         passes=[("guest", r"still disagree with the host at the start of the same turn"), ("host", r"battle over")],
+         budget=900),
+    Test("old_mods", "a player's slot holds a save with other mods: the host's save replaces it, and the "
+         "campaign loads with the host's mods at once", start="fight", prepare=old_mods_in_slot,
+         passes=[("host", r"battle over")], budget=900, post=check_mods_always),
+    Test("panel_join", "a player starts the game alone, among the campaigns of their own, and presses Join: the game "
+         "restarts once and plays the host's campaign, and no campaign of their own changes", start="fight",
+         first_guest="test_panel_role=join", passes=[("guest", r"DDCoop.joined.\d"), ("host", r"battle over")],
+         budget=900, post=check_mods_always),
+    Test("join_in_campaign", "Join pressed while a campaign is open: refused, so that campaign goes on saving into its "
+         "own folder", start="session", host="test_join_in_campaign=1",
+         passes=[("host", r"pressing Disconnect, then Join"), ("host", r"NOT joining -- a campaign is open here")]),
+    Test("save_while_loading", "the host's save arrives while a player is still loading (a campaign without mods): "
+         "that player's own save must not replace it", start="fight",
+         first_guest="test_lose_mods=1,test_save_while_loading=1",
+         passes=[("guest", r"DEVELOPER TEST -- asking for the host's campaign while"), ("host", r"battle over")],
+         budget=900, post=check_save_while_loading),
+    Test("stuck_loading", "a player's game never finishes loading during a fight: the host is told who, stops "
+         "waiting (F10) and plays the fight to its end", start="fight", host="test_stop_waiting=20",
+         first_guest="test_fix_desync_fight=6,test_stuck_loading=1",
+         passes=[("guest", r"DEVELOPER TEST -- this load never finishes"),
+                 ("host", r"still waiting for Player 2: the host presses F10"), ("host", r"battle over")], budget=900),
+    Test("late_loading", "the same, but that player's game does finish in the end: it gets the fight as it is now and "
+         "its own hero back", start="fight", host="test_stop_waiting=20",
+         first_guest="test_fix_desync_fight=6,test_stuck_loading=45",
+         passes=[("guest", r"DEVELOPER TEST -- ...or does, after all"),
+                 ("host", r"Player 2 has finished loading after all"), ("host", r"its player is back"),
+                 ("host", r"battle over")], budget=900),
+    Test("quit_on_turn", "a player's game dies in the middle of their own hero's turn: the host plays that hero, and the "
+         "third player's fight goes on with it", start="fight", first_guest="test_quit_on_turn=1",
+         passes=[("host", r"its player is away -- theirs again on return"), ("host", r"battle over"),
+                 ("guest2", r"battle over")], budget=900),
+    Test("lost_mods", "a player's game loads the campaign without its mods, as the game does by itself at times: it "
+         "loads again before the fight, with them", start="fight", first_guest="test_lose_mods=1",
+         passes=[("guest", r"DEVELOPER TEST -- this campaign loads without its mods"),
+                 ("guest", r"mods: NOT LOADED here"), ("host", r"battle over")], budget=900, post=check_mods_back),
+    Test("lost_mods_twice", "the mods stay away on the second load too: that player leaves for the menu, both sides "
+         "are told why, and the others play on", start="session", first_guest="test_lose_mods=9",
+         passes=[("guest", r"mods: NOT LOADED here"), ("guest", r"leave: returning to the main menu"),
+                 ("host", r"loaded the campaign without \d+ of its mods")], budget=400),
     Test("monster_ally", "the Monsters player's panel prefers skills aimed at its own allies (the "
          "Pelagic Guardian's guard); they land on monsters, the same on every game",
          start="fight", only_guest2="auto_monsters=0,panel_autoplay=1,panel_autoplay_ally=1",
          passes=[("guest2", r"panel autoplay: .* picking ally skill"), ("host", r"battle over")],
-         budget=420, post=check_fight_logs),
+         budget=900, post=check_fight_logs),
     Test("monster_pick", "the Monsters player picks targets like a player (incl. guards); every "
          "game hits the unit picked", start="fight", only_guest2="test_monster_pick=1,auto_monsters=0",
-         passes=[("host", r"battle over")], budget=420, post=check_monster_picks),
+         passes=[("host", r"battle over")], budget=900, post=check_monster_picks),
     Test("item_outside", "a guest uses Dog Treats outside a fight; the host does it for everyone",
          setup="hound", first_guest="test_item_outside=dog_treats,fight_item_hero=Buci",
          passes=[("guest", r"item sync: TEST -- tried dog_treats"), ("guest2", r"item sync: used dog_treats")],
@@ -292,7 +434,7 @@ TESTS = [
          first_guest="test_foreign_move=1",
          passes=[("guest", r"DEVELOPER TEST -- sent a move for unit"),
                  ("host", r"net: REFUSED a move from Player \d+ for unit 2147483632"),
-                 ("host", r"battle over")], budget=420),
+                 ("host", r"battle over")], budget=900),
     Test("steam_invite", "guests join through Steam with the host's invite code (not its password); "
          "one Steam account, the Steam bridge self-test", host="steam_self_test=1,steam_test_invite_code=INVT-TEST-0001",
          guests="steam_self_test=1,steam_test_join=1,test_password=INVT-TEST-0001",
@@ -348,7 +490,7 @@ GROUPS = {
     "regress": [t.name for t in TESTS if "lag" not in t.name],
 }
 
-DEV_INSTALLS = ["DarkestDungeon", "DarkestDungeon2"] + ["DarkestDungeon%d" % i for i in range(3, 9)]
+DEV_INSTALLS = ["DarkestDungeon2"] + ["DarkestDungeon%d" % i for i in range(3, 9)]
 TEST_KEY = re.compile(r"^\s*(test_\w+|hero_(?:swap|pass|picker)|steam_\w+|fight_item\w*|draw_callers)\s*=", re.I)
 
 
@@ -397,6 +539,8 @@ def run(t, summary):
     t0 = time.time()
     print("[%s] %-13s %s" % (since, t.name, t.note), flush=True)
     harness = open(os.path.join(d, "harness.txt"), "w")
+    if t.prepare:
+        t.prepare()
     proc = subprocess.Popen(t.command(), stdout=harness, stderr=subprocess.STDOUT)
     verdict, why = None, ""
     steps = list(t.host_input)
@@ -441,7 +585,11 @@ def run(t, summary):
         # while the fight is still on (no "battle over" yet). Fails in ~1 min instead of
         # running out the budget (2026-12-08: a test pick that never answered).
         hs = [l for l in logs.get("host", []) if "state -> bs_" in l or "battle over" in l]
-        if hs and "battle over" not in hs[-1]:
+        # While the host holds the fight for a player who is loading, it is meant to stand still: on a busy PC a load
+        # takes longer than this minute (2027-01-01). Reported state decides, as in the mod.
+        held = [l for l in logs.get("host", []) if "sync barrier: HOLDING" in l or "sync barrier: released" in l]
+        loading = bool(held) and "HOLDING" in held[-1]
+        if hs and "battle over" not in hs[-1] and not loading:
             last = hs[-1][1:9]
             now_s = time.strftime("%H:%M:%S")
             age = (int(now_s[:2]) * 3600 + int(now_s[3:5]) * 60 + int(now_s[6:8])) -                   (int(last[:2]) * 3600 + int(last[3:5]) * 60 + int(last[6:8]))

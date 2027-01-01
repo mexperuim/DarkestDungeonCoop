@@ -7,9 +7,14 @@
 #include <cstring>
 
 #include "coop_slots.h"
+#include "dd_offsets.h"
+#include "dlc_check.h"
+#include "ini_gate.h"
+#include "join.h"
 #include "game_state.h"
 #include "log.h"
 #include "frame_hook.h"
+#include "mem.h"
 #include "net.h"
 
 namespace ddc {
@@ -115,6 +120,9 @@ bool ReadRequiredMods(const char* save_dir, ModList* out) {
     // which are not Workshop content and must not be reported as missing mods.
     const char* start = FindTag(buf, len, "applied_ugcs_1_0");
     const char* end = FindTag(buf, len, "presented_dlc");
+    // After it comes a second list, of mods the campaign once had and cannot lose. The game mounts the first.
+    const char* kept = FindTag(buf, len, "persistent_ugcs");
+    if (kept && kept > start && (!end || kept < end)) end = kept;
     if (!start) return true;                      // no mod section at all: none required
     if (!end || end < start) end = buf + len;
 
@@ -295,6 +303,162 @@ void SendModListIfHost() {
         Logf("   requires %s%s%s", m.id[i], m.name[i][0] ? "  " : "", m.name[i]);
     }
     SendModList(m);
+}
+
+namespace {
+bool g_mods_missing = false;
+
+// DEVELOPER TEST ONLY ([diag] test_lose_mods=N): the first N campaigns loaded here load without
+// mods, as the game itself does when it cannot read the save's list.
+void TestLoseMods() {
+#ifdef DDCOOP_DEV
+    static int left = -1;
+    if (left < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        left = static_cast<int>(DdcIniInt("diag", "test_lose_mods", 0, ini));
+    }
+    const uintptr_t darkest = DarkestInstance();
+    uintptr_t mods[2] = {};
+    if (left <= 0 || !darkest || !SafeCopy(darkest + off::kDarkest_CampaignMods, mods, sizeof(mods)) ||
+        mods[1] == mods[0]) {
+        return;
+    }
+    --left;
+    *reinterpret_cast<volatile uintptr_t*>(darkest + off::kDarkest_CampaignMods + 8) = mods[0];
+    Logf("mods: DEVELOPER TEST -- this campaign loads without its mods");
+#endif
+}
+
+// The game loaded a campaign without mods that are installed here. A guest loads it once more
+// (each load reads the list again); if that does not help, it leaves and says why. A host is told.
+void ModsNotLoaded(int missing, const char* first) {
+    static int tries = 0;
+    if (!missing) {
+        tries = 0;
+        if (g_mods_missing) SetJoinProblem("", "");
+        g_mods_missing = false;
+        return;
+    }
+    g_mods_missing = true;
+    const Role role = CurrentRole();
+    if (role == Role::Guest && ++tries == 1) {
+        RequestRejoin("the game loaded the campaign without all of its mods");
+        return;
+    }
+    char text[400] = {};
+    sprintf_s(text, sizeof(text), "The game loaded this campaign without %d of its mods (%s%s), although they are "
+              "installed. This happens in the game itself now and then. Close the game, start it again and %s. "
+              "Playing on would show another fight than the other players see.", missing, first,
+              missing > 1 ? ", ..." : "", role == Role::Guest ? "join again" : "load the campaign again");
+    SetJoinProblem("THE GAME DID NOT LOAD ALL MODS", text);
+    if (role != Role::Guest) return;
+    DlcMissingMsg m{};
+    sprintf_s(m.text, sizeof(m.text), "That player's game loaded the campaign without %d of its mods (%s%s). They "
+              "have to start their game again and join again.", missing, first, missing > 1 ? ", ..." : "");
+    SendDlcMissing(m);
+    tries = 0;
+    JoinCannotLoad();
+    LeaveToMainMenu();
+}
+} // namespace
+
+bool CampaignModsMissing() { return g_mods_missing; }
+
+void CheckLoadedMods() {
+    static ModList want{};                        // what the save asks for, read while it is loaded
+    static bool have_want = false, checked = false;
+    static int last = -1;
+    const int state = CurrentGameState();
+    const bool loading = state == 1 || state == 2;    // the only two in which the game takes a save's mods
+    if (loading && last != 1 && last != 2) checked = have_want = false;
+    last = state;
+    if (state < 5 || state > 20) {
+        if (state == 1) TestLoseMods();
+        if (loading && !have_want) {
+            char dir[MAX_PATH] = {};
+            have_want = CurrentSaveDir(dir, sizeof(dir)) && ReadRequiredMods(dir, &want);
+        }
+        return;
+    }
+    if (checked) return;
+    const uintptr_t darkest = DarkestInstance();
+    const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    uintptr_t services = 0, mods[2] = {}, have[2] = {};
+    if (!darkest || !SafeCopy(base + off::kGlobal_UserServices, &services, sizeof(services)) || !services ||
+        !SafeCopy(darkest + off::kDarkest_CampaignMods, mods, sizeof(mods)) || mods[1] < mods[0] ||
+        !SafeCopy(services + off::kServices_InstalledMods, have, sizeof(have)) || have[1] < have[0]) {
+        return;
+    }
+    checked = true;
+    // A guest: what the host's campaign needs as well. The save here is this game's own by now, and
+    // lacks the mods it was loaded without.
+    if (CurrentRole() == Role::Guest && g_peer_known) {
+        for (int i = 0; i < g_peer.count && want.count < kMaxMods; ++i) {
+            bool seen = false;
+            for (int k = 0; k < want.count; ++k) seen = seen || !strcmp(want.id[k], g_peer.id[i]);
+            if (!seen) strncpy_s(want.id[want.count++], kModIdLen, g_peer.id[i], _TRUNCATE);
+        }
+    }
+
+    struct Mod { char id[0x80]; char source[0x40]; };
+    static_assert(sizeof(Mod) == off::kCampaignMod_Size, "a campaign's mod is id and source");
+    const size_t count = (mods[1] - mods[0]) / sizeof(Mod);
+    size_t found = 0, files = 0;
+    bool loaded[kMaxMods] = {};
+    for (size_t i = 0; i < count && i < 512; ++i) {
+        Mod m{};
+        if (!SafeCopy(mods[0] + i * sizeof(Mod), &m, sizeof(m))) break;
+        m.id[sizeof(m.id) - 1] = m.source[sizeof(m.source) - 1] = 0;
+        uintptr_t item = 0;
+        for (uintptr_t at = have[0]; at < have[1]; at += sizeof(uintptr_t)) {
+            uintptr_t p = 0;
+            Mod is{};
+            if (!SafeCopy(at, &p, sizeof(p)) || !p ||
+                !SafeCopy(p + off::kInstalledMod_Id, is.id, sizeof(is.id)) ||
+                !SafeCopy(p + off::kInstalledMod_Source, is.source, sizeof(is.source))) {
+                continue;
+            }
+            is.id[sizeof(is.id) - 1] = is.source[sizeof(is.source) - 1] = 0;
+            if (!strcmp(is.id, m.id) && !strcmp(is.source, m.source)) { item = p; break; }
+        }
+        if (!item) {
+            Logf("mods: the game did not find %s (%s) in its own list of installed mods", m.id, m.source);
+            continue;
+        }
+        uintptr_t list[2] = {};
+        SafeCopy(item + off::kInstalledMod_Files, list, sizeof(list));
+        const size_t n = list[1] > list[0] ? (list[1] - list[0]) / off::kInstalledMod_FileSize : 0;
+        // No modfiles.txt at all is the mod's own fault, and the same on every game.
+        char dir[MAX_PATH] = {}, listed[MAX_PATH + 16] = {};
+        if (!n && SafeCopy(item + off::kInstalledMod_Dir, dir, sizeof(dir) - 1)) {
+            sprintf_s(listed, sizeof(listed), "%s/modfiles.txt", dir);
+            // Unknown (the folder is not found under that name) counts as a failure.
+            const bool there = GetFileAttributesA(dir) == INVALID_FILE_ATTRIBUTES ||
+                               GetFileAttributesA(listed) != INVALID_FILE_ATTRIBUTES;
+            Logf(there ? "mods: %s (%s) was loaded without a list of its files"
+                       : "mods: %s (%s) has no modfiles.txt, so the game takes nothing from it", m.id, m.source);
+        }
+        ++found;
+        files += n;
+        for (int k = 0; k < want.count; ++k) loaded[k] = loaded[k] || !strcmp(want.id[k], m.id);
+    }
+    Logf("mods: this game loaded the campaign with %zu of its %zu mod(s), %zu file(s) in all%s", found, count,
+         files, have_want ? "" : " (the save's own list could not be read)");
+    if (!have_want) return;
+    int missing = 0;
+    char first[kModNameLen] = {};
+    for (int k = 0; k < want.count; ++k) {
+        // Not installed at all is MOD MISMATCH's business: starting again would not help there.
+        if (loaded[k] || !ModIsInstalled(want.id[k])) continue;
+        char title[kModNameLen] = {};
+        ReadModTitle(want.id[k], title, sizeof(title));
+        Logf("mods: NOT LOADED here: %s %s -- the save asks for it and it is installed", want.id[k], title);
+        if (!missing++) strncpy_s(first, title[0] ? title : want.id[k], _TRUNCATE);
+    }
+    ModsNotLoaded(missing, first);
 }
 
 void OnPeerModList(const ModList& m) {

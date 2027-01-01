@@ -288,6 +288,9 @@ def afflict():
     m = {r: mind(r) for r in ROLES}
     expect(any(v != "-" for v in m["host"].get("Reynauld", ())), "he became %s on the host" % (m["host"].get("Reynauld"),))
     expect(all(m[r] == m["host"] for r in ROLES), "the same affliction or virtue on every game")
+    for g in ("guest", "guest2"):
+        expect("broke down on the host, outside a fight -- the same" in log(g) and "could not follow" not in log(g),
+               "%s showed it itself, without loading the host's save" % g)
     same("after the break")
 
 

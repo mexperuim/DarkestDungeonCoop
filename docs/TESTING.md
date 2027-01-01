@@ -18,7 +18,40 @@ the Cove, the default; `hamlet`, `farmstead`, `necromancer` ...). Exact cases ar
 Test games run **behind every other window and never take focus** (`[diag] background_window=1`, set
 by the harness), so the PC stays usable. Do not minimize them by hand.
 
-## Quick tests — `tools/qt.py` (the default)
+## What to run when — `tools/all_tests.py`
+
+One command over every test tool, and one table (`research\all_tests\<date>_<time>\table.md`):
+
+| When | Command | Takes |
+| --- | --- | --- |
+| after every change | `python tools\all_tests.py quick` (no game) | seconds |
+| after a fix | `python tools\all_tests.py <its test> <the tests it touches>` | minutes |
+| before a release | the same, for everything that changed since the last one (`git diff <last tag>`) | see the limits |
+| when the PC is idle | `python tools\all_tests.py short`, `release` (with a whole Cove expedition) or `full` | 11 minutes to 5 hours |
+
+**Limits before a release** (since 2027-01-01), all runs together, repeats included:
+
+| Release | What is tested | At most |
+| --- | --- | --- |
+| bug fix | the fixed thing, what shares its changed code, and that the finished zip starts | 15 minutes |
+| new feature | the feature, what shares its changed code, and that the finished zip starts | 30 minutes |
+
+- Write the list before the first run. Each test on it names the changed code it is for; no name, no test.
+- What passed stays passed while the code it covers is unchanged. A new build or zip is no reason to repeat it.
+- The big sets never hold a release. They run when the PC is idle.
+- An unrelated test that fails is written down and does not hold the release, unless saves are lost, a game crashes
+  or the games differ.
+- **A desync check that fires is always investigated to its cause**, in whatever test, before the release.
+- The release note names what was not tested.
+
+A failing test runs once more. If it passes then, it is **UNSTEADY**, not passed: find the cause, repair the
+test or take it out. `--list` shows what there is.
+
+**A new test must fail without its fix.** Build the source without the fix in a copy of the folder, then
+`python tools\all_tests.py <test> --old <that copy>\build\dbghelp.dll`. The test installs get their own
+build back afterwards.
+
+## Quick tests — `tools/qt.py`
 
 Short, single-goal tests fired back to back:
 

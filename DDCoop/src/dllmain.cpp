@@ -66,6 +66,7 @@
 #include "hamlet_mirror.h"
 #include "rtti.h"
 #include "window_label.h"
+#include "settings_file.h"
 #include "steam_link.h"
 
 namespace {
@@ -132,7 +133,14 @@ int RoleInt(const char* env, const char* section, const char* key, int fallback)
 }
 
 DWORD WINAPI InitThread(LPVOID) {
-    // DEFAULTS ARE THE SHIPPING VALUES. The release ini carries only what a
+#ifdef DDCOOP_DEV
+    // [diag] test_steam_list=2: the rest of the mod never comes up.
+    if (IniInt("diag", "test_steam_list", 0) == 2) return 0;
+#endif
+    // Before the first setting is read.
+    const long made_ini = ddc::MakeSettingsFile();
+
+    // DEFAULTS ARE THE SHIPPING VALUES. A fresh ini carries only what a
     // player might change, so every other key falls back to what is written
     // here -- and these are the values the tested configuration used.
     const int delay = IniInt("probe", "delay_ms", 0);
@@ -143,6 +151,12 @@ DWORD WINAPI InitThread(LPVOID) {
     // window=0 turns it off; [diag] console=1 is the old developer switch.
     ddc::LogSetConsole(IniInt("log", "window", 1) != 0 || IniInt("diag", "console", 0) != 0);
     ddc::LogSetVerbose(IniInt("diag", "verbose", 0) != 0);
+    if (made_ini > 0) {
+        ddc::Logf("settings: there was no ddcoop.ini -- a new one was made");
+    } else if (made_ini < 0) {
+        ddc::Logf("settings: there is no ddcoop.ini and none could be made (Windows error %ld) -- "
+                  "settings will not be remembered", -made_ini);
+    }
     {
         char build[64] = {};
         ddc::GameBuildText(build, sizeof(build));
@@ -468,6 +482,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
             // Cloud, not the co-op folder, and a campaign sitting in the folder
             // was "no occupied save slot". It is only a byte in the image.
             ddc::InstallStorageMode(IniInt("net", "local_saves", 1));
+            ddc::StartSteamSavesWatch();
             ddc::InstallInstanceBypassIfGuest();
         }
         // Same reasoning, same place: SDL_CreateWindow runs long before the

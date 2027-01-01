@@ -119,7 +119,7 @@ if (Test-Path $mh) {
 }
 
 $cl = @(
-    '/nologo', '/std:c++17', '/EHsc', '/W4', '/GS-', '/permissive-'
+    '/nologo', '/MP8', '/std:c++17', '/EHsc', '/W4', '/GS-', '/permissive-'
     '/DWIN32_LEAN_AND_MEAN', '/D_CRT_SECURE_NO_WARNINGS', '/D_CRT_RAND_S'
     ('/I"' + (Join-Path $mh 'include') + '"')
 )

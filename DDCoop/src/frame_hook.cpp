@@ -83,6 +83,8 @@ void __fastcall TickDetour(uintptr_t self, float dt) {
     PollStorageMode();
     CrashStep("mod: SendModListIfHost");
     SendModListIfHost();
+    CrashStep("mod: CheckLoadedMods");
+    CheckLoadedMods();
     CrashStep("mod: PollResync");
     PollResync();
     CrashStep("mod: PollTestFixDesync");

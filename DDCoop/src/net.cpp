@@ -81,6 +81,7 @@
 #include "coop_slots.h"
 #include "steam_link.h"
 #include "turn_dice_sync.h"
+#include "load_memory.h"
 
 #pragma comment(lib, "ws2_32.lib")
 
@@ -706,6 +707,14 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         Logf("net: peer moved guid=%u (the sender's numbering) by %d rank(s)", m.guid, m.amount);
         break;
     }
+    case MsgType::AreaTiles: {
+        if (payload_len < static_cast<int>(sizeof(AreaTilesMsg))) break;
+        AreaTilesMsg m{};
+        memcpy(&m, payload, sizeof(m));
+        m.name[sizeof(m.name) - 1] = 0;
+        OnPeerAreaTiles(m);
+        break;
+    }
     case MsgType::AreaMove: {
         if (payload_len < static_cast<int>(sizeof(AreaMoveMsg))) break;
         AreaMoveMsg m{};
@@ -829,6 +838,13 @@ void Handle(const MsgHeader& h, const char* payload, int payload_len) {
         TurnDiceMsg m{};
         memcpy(&m, payload, sizeof(m));
         OnPeerTurnDice(m);
+        break;
+    }
+    case MsgType::LoadMemory: {
+        if (payload_len < static_cast<int>(sizeof(LoadMemoryMsg))) break;
+        LoadMemoryMsg m{};
+        memcpy(&m, payload, sizeof(m));
+        OnPeerLoadMemory(m);
         break;
     }
     case MsgType::ResolveRng: {
@@ -2125,6 +2141,10 @@ void SendTurnDice(const TurnDiceMsg& m) {
     SendMsg(MsgType::TurnDice, m);
 }
 
+void SendLoadMemory(const LoadMemoryMsg& m) {
+    SendMsg(MsgType::LoadMemory, m);
+}
+
 void SendSeats(const SeatsMsg& m) {
     char buf[sizeof(MsgHeader) + sizeof(SeatsMsg)];
     MsgHeader h{static_cast<uint8_t>(MsgType::Seats), kProtocolVersion,
@@ -2257,6 +2277,8 @@ void SendPartyPos(int index, float pos, float torch, const float* hero_x,
     memcpy(buf + sizeof(h), &m, sizeof(m));
     SendRaw(buf, static_cast<int>(sizeof(buf)));
 }
+
+void SendAreaTiles(const AreaTilesMsg& m) { SendMsg(MsgType::AreaTiles, m); }
 
 void SendAreaMove(const char* name, int index) {
     AreaMoveMsg m{};

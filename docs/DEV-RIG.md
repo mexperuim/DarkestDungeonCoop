@@ -155,8 +155,8 @@ while tests run. More in [docs/TESTING.md](TESTING.md).
 
 For hand-testing a **release** zip the way a player gets it, keep a few installs with only the
 release files: clone them the same way (`tools\Link-P2Install.ps1 -Target ...\DarkestDungeonR1`),
-then copy just `dbghelp.dll` and `ddcoop.ini` from the release zip into each, with no `[diag]` section
-and no seat. `tools\hand_test.py` opens windows for that kind of test; roles are chosen in the panel,
+then copy just `dbghelp.dll` from the release zip into each; the mod makes its own `ddcoop.ini`, with
+no `[diag]` section and no seat. `tools\hand_test.py` opens windows for that kind of test; roles are chosen in the panel,
 as a player would.
 
 ## Troubleshooting

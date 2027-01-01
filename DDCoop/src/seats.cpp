@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "action.h"
 #include "battle_probe.h"
 #include "controller.h"
 #include "game_state.h"
@@ -188,7 +189,10 @@ bool HandOver(unsigned guid, uint8_t to, bool is_hero, const char* why, bool awa
         // it unseated, so it counted as the host's while every guest waited for the
         // host and the host waited for a player (HMM, 2026-10-04). Nobody can be
         // ahead on a unit nobody owns: every machine is waiting on it.
-        if (HostTurnIs(guid) && from != kNoSeat) return false;
+        // Nor on one whose player went away in the middle of its turn, unless their decision is already here: left
+        // theirs, the host's game played the unit and told nobody, and the third player's fight stood still.
+        const bool gone = from != kNoSeat && from < kMaxPlayers && !PlayerPresent(from) && !RemoteDecisionInHand(guid);
+        if (HostTurnIs(guid) && from != kNoSeat && !gone) return false;
         if (from != kNoSeat && from != kGameSeat && from != 0 && PlayerPresent(from)) {
             // A guest commands it: ask for the release first -- ONCE. Every table
             // rebuild comes back here until it arrives; the guest answers when the
@@ -233,7 +237,7 @@ int HeroSharers(uint8_t* out) {
     }
     g_known |= present;
     for (uint8_t p = 1; p < kMaxPlayers; ++p) {
-        if (!PlayerPresent(p) && !PlaceKept(p)) g_known &= static_cast<uint8_t>(~(1u << p));
+        if (!PlayerPresent(p) && !PlaceKept(p) && !BarrierGaveUpOn(p)) g_known &= static_cast<uint8_t>(~(1u << p));
     }
     int n = 0;
     for (uint8_t p = 0; p < kMaxPlayers; ++p) {
@@ -364,7 +368,7 @@ uint8_t MyPlayer() { return NetMyPlayer(); }
 bool PlayerPresent(uint8_t p) {
     if (p >= kMaxPlayers) return false;
     if (p == MyPlayer()) return true;
-    if (CurrentRole() == Role::Host) return NetPlayerConnected(p);
+    if (CurrentRole() == Role::Host) return NetPlayerConnected(p) && !BarrierGaveUpOn(p);
     if (!NetPeerConnected()) return false;           // the host is gone, so is everyone
     return (g_present & (1u << p)) != 0;
 }
@@ -427,7 +431,7 @@ uint8_t ActorSeat(const ActorSlot& slot) {
 bool SeatConnected(const ActorSlot& slot) {
     const uint8_t seat = ActorSeat(slot);
     if (CurrentRole() == Role::Host && seat >= 1 && seat < kMaxPlayers) {
-        return NetPlayerConnected(seat);
+        return PlayerPresent(seat);
     }
     return NetPeerConnected();
 }
@@ -678,6 +682,8 @@ void PollSeats() {
     const bool arrived = was_holding && !holding;
     was_holding = holding;
     const bool fresh = NetConnectCount() != seen_connects || present != seen_present || arrived;
+    // Somebody went away in a fight: what they played changes hands now, not at the next turn.
+    if (BattleIsLive() && (seen_present & ~present)) RebuildBattleControllers();
     seen_connects = NetConnectCount();
     seen_present = present;
     if (!NetPeerConnected()) return;

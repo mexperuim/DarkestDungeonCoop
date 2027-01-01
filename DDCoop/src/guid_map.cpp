@@ -8,9 +8,11 @@
 #include "battle_probe.h"
 #include "controller.h"
 #include "dd_offsets.h"
+#include "ini_gate.h"
 #include "log.h"
 #include "net.h"
 #include "sync_barrier.h"
+#include "turn_dice_sync.h"
 
 namespace ddc {
 namespace {
@@ -30,6 +32,8 @@ int g_pair_count = 0;
 // moment its own table appears -- the two arrive in either order.
 GuidMapMsg g_from_host = {};
 bool g_have_host = false;
+unsigned g_host_after = 0;   // how many turn starts of the host had come before that line-up
+int g_refused = 0;           // slots the last comparison could not pair
 
 // The local line-up, kept for the same reason.
 struct LocalSlot {
@@ -345,18 +349,10 @@ bool Rebuild() {
         }
     }
 
-    static int stale_rounds = 0;
-    if (refused) {
-        // Once is expected (our table lags the host's); twice in a row means
-        // the two line-ups really differ, which is worth saying.
-        if (++stale_rounds == 2) {
-            Logf("guid map: %d slot(s) still disagree with the host after our own "
-                 "table rebuilt -- keeping the previous pairing (%d pair(s))",
-                 refused, g_pair_count);
-        }
-        return false;
-    }
-    stale_rounds = 0;
+    // Not a difference yet: the host is ahead of this game, and sends more than one line-up while
+    // a creature dies. GuidMapCheckAtTurnStart compares the two at the same moment.
+    g_refused = refused;
+    if (refused) return false;
 
     // A PAIRING IS FOR THE WHOLE FIGHT. A creature's guid never
     // changes, so a pair stays true after it dies -- and the host's snapshot for
@@ -517,8 +513,34 @@ void GuidMapSendIfHost(const ControllerTable& t) {
     }
 }
 
+// Guest, at a turn's start: `turn_start` numbers the host's own start of this turn among all that
+// came. A line-up the host sent before it is one this game must have by now; a later one is not
+// compared, its creature may still be alive here.
+void GuidMapCheckAtTurnStart(unsigned turn_start) {
+    static unsigned said = ~0u;
+    if (CurrentRole() != Role::Guest || !g_have_host || g_host_after >= turn_start) return;
+    if (g_refused) RebuildBattleControllers();   // compares again with the creatures there are now
+    if (!g_refused || said == g_host_after) return;
+    said = g_host_after;
+    Logf("guid map: %d slot(s) still disagree with the host at the start of the same turn -- keeping "
+         "the previous pairing (%d pair(s))", g_refused, g_pair_count);
+}
+
 void GuidMapOnWire(const GuidMapMsg& m) {
     g_from_host = m;
+    g_host_after = TurnStartsFromHost();
+#ifdef DDCOOP_DEV
+    // [diag] test_wrong_lineup=1: once the monsters are paired, every line-up names one that is not here.
+    static int wrong = -1;
+    if (wrong < 0) {
+        char ini[MAX_PATH] = {};
+        GetModuleFileNameA(nullptr, ini, sizeof(ini));
+        if (char* slash = strrchr(ini, '\\')) slash[1] = 0;
+        strcat_s(ini, "ddcoop.ini");
+        wrong = static_cast<int>(DdcIniInt("diag", "test_wrong_lineup", 0, ini));
+    }
+    if (wrong > 0 && g_pair_count && g_from_host.count) g_from_host.e[0].name_hash ^= 1;
+#endif
     if (g_from_host.count > kMaxMapActors) g_from_host.count = kMaxMapActors;
     g_have_host = true;
     CheckLineup();
@@ -565,6 +587,7 @@ void GuidMapClear() {
     g_local_count = 0;
     g_party_count = 0;
     g_have_host = false;
+    g_refused = 0;
     g_last_sent_sig = 0;
     g_lineup_checked = false;
     memset(&g_from_host, 0, sizeof(g_from_host));

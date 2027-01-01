@@ -92,6 +92,12 @@ def install_for(role):
 
 def log_path(install):
     # The MOD's role names the log ("guest2" is a guest to the mod).
+    # One started without a role ([diag] test_panel_role) writes the log of a game without one, until Join has it restart
+    # itself: from then on it is a guest like any other (launch() puts the old guest log away first).
+    with open(os.path.join(win64(install), "ddcoop.ini"), encoding="utf-8", errors="replace") as f:
+        if any(l.strip() in ("test_panel_role=join", "test_panel_role=none") for l in f):
+            joined = os.path.join(win64(install), "ddcoop-guest.log")
+            return joined if os.path.exists(joined) else os.path.join(win64(install), "ddcoop.log")
     role = shotlib.mod_role_of(install) or shotlib.role_of(install)
     return os.path.join(win64(install), "ddcoop-%s.log" % role)
 
@@ -99,6 +105,43 @@ def log_path(install):
 def mod_role(role):
     """The harness's names are host, guest and guest2; the mod knows host and guest."""
     return "guest" if role.startswith("guest") else role
+
+
+# --- the player's own saves in Steam Cloud ---------------------------------
+
+def cloud_state():
+    """{file: md5} of the Steam Cloud folders of this game. Only ever read."""
+    import glob
+    import hashlib
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
+        steam = winreg.QueryValueEx(k, "SteamPath")[0]
+    found = {}
+    for p in glob.glob(os.path.join(steam, "userdata", "*", "262060", "remote", "**"), recursive=True):
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                found[os.path.normpath(p)] = hashlib.md5(f.read()).hexdigest()
+    return found
+
+
+CLOUD_KEPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "research", "cloud_state.json")
+
+
+def check_cloud(when):
+    """Before and after every start of a game: nothing in Steam Cloud has changed since the last look. A change stops
+    everything, and no game starts again until a person has looked and deleted research\\cloud_state.json."""
+    import json
+    now = cloud_state()
+    if os.path.exists(CLOUD_KEPT):
+        with open(CLOUD_KEPT, encoding="utf-8") as f:
+            kept = json.load(f)
+        bad = sorted(p for p in set(kept) | set(now) if kept.get(p) != now.get(p))
+        if bad:
+            raise SystemExit("STEAM CLOUD SAVES CHANGED (%s): %s" % (when, "; ".join(bad[:8])))
+        return
+    os.makedirs(os.path.dirname(CLOUD_KEPT), exist_ok=True)
+    with open(CLOUD_KEPT, "w", encoding="utf-8") as f:
+        json.dump(now, f)
 
 
 # --- ini ------------------------------------------------------------------
@@ -300,8 +343,13 @@ def kill_all(role=None):
         subprocess.run(["powershell", "-NoProfile", "-Command",
                         "Stop-Process -Id %d -Force" % pid], check=False)
         killed += 1
+    # Until they are really gone: on a busy PC a killed game can take many seconds to go, and it keeps its log open.
+    # A session started over it read the old game's log as its own (2027-01-01).
+    gone_by = time.time() + 120
+    while killed and time.time() < gone_by and [p for p in running() if not want or p[1].lower() == want]:
+        time.sleep(0.5)
     if killed:
-        time.sleep(1.5)
+        time.sleep(0.5)
     if role is None:
         for r in shotlib.installs_by_role():      # a later start must not be silent by accident
             ini = os.path.join(win64(install_for(r)), "ddcoop.ini")
@@ -310,6 +358,8 @@ def kill_all(role=None):
     left = [p for p in running() if not want or p[1].lower() == want]
     if left:
         print("STILL RUNNING: %s" % left)
+    elif role is None:
+        check_cloud("after the games were closed")
     return len(left)
 
 
@@ -335,8 +385,15 @@ def launch(role, slot, extra=None, flags_override=None):
     engine's own autobattle flag, and the engine's autobattle plays badly enough
     to lose heroes in a fight a person would win."""
     install = install_for(role)
+    # THE PLAYER'S OWN SAVES IN STEAM CLOUD ARE OFF LIMITS. A build without this guard can list them in its menu on a slow
+    # start (1.6.0 and before): it is never started here.
+    with open(os.path.join(win64(install), "dbghelp.dll"), "rb") as f:
+        if b"STEAM SAVES GUARD" not in f.read():
+            raise SystemExit("%s: this build has no guard for the player's own Steam saves -- not started" % install)
+    check_cloud("before %s starts" % role)
     flags = dict(DEV_FLAGS)
     flags["auto_heroes"] = 0
+    flags["test_panel_role"] = ""
     flags["host_autoload"] = 1 if role == "host" else 0
     # Our own hero AI (hero_ai.cpp) plays whichever heroes each side has the
     # seat for; a guest seated on the monsters answers its monster turns
@@ -389,15 +446,27 @@ def launch(role, slot, extra=None, flags_override=None):
     if docs:
         env["DD_TEST_DOCUMENTS"] = docs
     env["DD_COOP_ROLE"] = mod_role(role)
+    # [diag] test_panel_role: that player starts the game without a role and presses the panel's button.
+    if flags.get("test_panel_role") in ("join", "none"):
+        del env["DD_COOP_ROLE"]
+        env["DD_COOP_SECOND_INSTANCE"] = "1"
+        ini_set(install, "coop", role="", harness_seat=role)
+    else:
+        # A test that presses Join or Host leaves its role in the ini, and log_path() goes by it: with the host's ini
+        # saying "guest", every later run watched a log that is not there and never answered the continue screen.
+        ini_set(install, "coop", role=mod_role(role), harness_seat=role)
     # Per-process, so neither side can pick up the other's slot from an ini.
     env["DD_COOP_HOST_PROFILE" if role == "host" else "DD_COOP_GUEST_PROFILE"] = str(slot)
 
-    lp = log_path(install)               # rotate, so "wait" cannot match last run
-    try:
-        if os.path.exists(lp):
-            os.replace(lp, lp + ".prev")
-    except OSError:
-        pass
+    old = [log_path(install)]            # rotate, so "wait" cannot match last run
+    if "DD_COOP_ROLE" not in env:
+        old = [os.path.join(win64(install), n) for n in ("ddcoop.log", "ddcoop-guest.log")]
+    for lp in old:
+        try:
+            if os.path.exists(lp):
+                os.replace(lp, lp + ".prev")
+        except OSError as e:
+            raise SystemExit("%s: the last run's log is still in use, so that game is not closed yet (%s)" % (install, e))
     if hidden:
         p = _start_hidden(argv, install, env)
         where = "  (hidden desktop)"
@@ -450,16 +519,27 @@ def _start_hidden(argv, cwd, env):
     pi = PI()
     cmd = subprocess.list2cmdline(argv)
     block = "".join("%s=%s\0" % kv for kv in env.items()) + "\0"
-    CREATE_UNICODE_ENVIRONMENT = 0x400
+    CREATE_UNICODE_ENVIRONMENT, BELOW_NORMAL = 0x400, 0x4000     # the person at this PC comes first
     ok = k32.CreateProcessW(None, ctypes.create_unicode_buffer(cmd), None, None, False,
-                            CREATE_UNICODE_ENVIRONMENT, ctypes.create_unicode_buffer(block), cwd,
+                            CREATE_UNICODE_ENVIRONMENT | BELOW_NORMAL, ctypes.create_unicode_buffer(block), cwd,
                             ctypes.byref(si), ctypes.byref(pi))
     if not ok:
         raise OSError("CreateProcess failed (%d)" % ctypes.get_last_error())
-    k32.CloseHandle(pi.hThread)
-    k32.CloseHandle(pi.hProcess)
-    time.sleep(0.3)
-    u32.CloseDesktop(desk)               # the game keeps the desktop alive
+    # THE GAME GETS ITS OWN HANDLE TO THE DESKTOP, which keeps the desktop there for as long as it runs. Closing ours
+    # after 0.3 s instead left a game that starts slowly (a busy PC) without one: it ended with C0000142 and wrote no
+    # log (2027-01-01).
+    k32.GetCurrentProcess.restype = w.HANDLE
+    theirs = w.HANDLE()
+    kept = k32.DuplicateHandle(w.HANDLE(k32.GetCurrentProcess()), w.HANDLE(desk), w.HANDLE(pi.hProcess),
+                               ctypes.byref(theirs), 0, False, 2)   # DUPLICATE_SAME_ACCESS
+    why = ctypes.get_last_error()
+    if not kept:
+        k32.TerminateProcess(w.HANDLE(pi.hProcess), 1)
+    k32.CloseHandle(w.HANDLE(pi.hThread))
+    k32.CloseHandle(w.HANDLE(pi.hProcess))
+    u32.CloseDesktop(w.HANDLE(desk))
+    if not kept:
+        raise OSError("the game could not be given the hidden desktop (%d)" % why)
     return _Started(pi.dwProcessId)
 
 

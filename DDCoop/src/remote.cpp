@@ -41,11 +41,13 @@
 
 #include "MinHook.h"
 #include "log.h"
+#include "movement.h"
 #include "net.h"
 
 namespace ddc {
 using namespace off;   // dd_offsets.h
 namespace {
+uintptr_t GameBase();
 
 // SDL event types and the field offsets we fill. Same values input_gate.cpp
 // reads; kept here rather than shared so neither file can silently change the
@@ -212,12 +214,31 @@ void Enqueue(const std::string& line) {
         Step m{Step::Mark, 0, 0};
         m.fn = [](int) { reinterpret_cast<void (*)()>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + kSaveGame)(); };
         g_queue.push_back(m);
+#ifdef DDCOOP_DEV
+    } else if (v == "where") {
+        // Where the party stands, for tests of what may and may not walk.
+        Step m{Step::Mark, 0, 0};
+        m.fn = [](int) { Logf("remote input: the lead hero stands at x %.0f", LeadHeroX()); };
+        g_queue.push_back(m);
+    } else if (v == "respite" && sscanf_s(rest, "%d", &a) == 1) {
+        // This game's respite, so that a guest's screen still shows more than the host has.
+        Step m{Step::Mark, a, 0};
+        m.fn = [](int left) {
+            const uintptr_t raid = *reinterpret_cast<uintptr_t*>(GameBase() + kGlobal_Raid);
+            if (raid) *reinterpret_cast<int*>(raid + kRaid_Respite) = left;
+            Logf("remote input: TEST -- %d respite left here", left);
+        };
+        g_queue.push_back(m);
+#endif
     } else if (v == "gclick" && sscanf_s(rest, "%d %d", &a, &b) == 2) {
         // A click the co-op input gate judges as a player's: tests
         // of "why was my click ignored". Every other scripted input skips the gate.
         g_queue.push_back({Step::Move, a, b});
         Step d{Step::Down, a, b}; d.gated = true; g_queue.push_back(d);
         Step u{Step::Up, a, b};   u.gated = true; g_queue.push_back(u);
+    } else if ((v == "gdown" || v == "gup") && sscanf_s(rest, "%d %d", &a, &b) == 2) {
+        g_queue.push_back({Step::Move, a, b});    // one half of a gclick: the button held down
+        Step s{v == "gdown" ? Step::Down : Step::Up, a, b}; s.gated = true; g_queue.push_back(s);
     } else if ((v == "down" || v == "up") && sscanf_s(rest, "%d %d", &a, &b) == 2) {
         // "down x y" / "up x y": the left button alone -- a quick drag is
         // down, one move, up (a player's flick, not drag's eight slides).
@@ -238,8 +259,9 @@ void Enqueue(const std::string& line) {
             g_queue.push_back({Step::KeyDown, sym, 0});
             g_queue.push_back({Step::KeyUp, sym, 0});
         }
-    } else if (v == "keydown" || v == "keyup") {
-        // Held keys: walking the corridor is "keydown d", a sleep, "keyup d".
+    } else if (v == "keydown" || v == "keyup" || v == "gkeydown" || v == "gkeyup") {
+        // Held keys: walking the corridor is "keydown d", a sleep, "keyup d". With a g, the co-op
+        // input gate judges them as a player's.
         char name[32] = {};
         if (sscanf_s(rest, "%31s", name, static_cast<unsigned>(sizeof(name))) == 1) {
             const int sym = KeySym(name);
@@ -247,7 +269,9 @@ void Enqueue(const std::string& line) {
                 Logf("remote input: no key is called \"%s\" -- line skipped", name);
                 return;
             }
-            g_queue.push_back({v == "keydown" ? Step::KeyDown : Step::KeyUp, sym, 0});
+            Step k{v == "keydown" || v == "gkeydown" ? Step::KeyDown : Step::KeyUp, sym, 0};
+            k.gated = v[0] == 'g';
+            g_queue.push_back(k);
         }
     } else if (v == "sleep" && sscanf_s(rest, "%d", &a) == 1) {
         g_queue.push_back({Step::Sleep, a, 0});

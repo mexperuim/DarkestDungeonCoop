@@ -31,5 +31,9 @@ void OnPeerTrinketState(const TrinketStateMsg& m);
 // "m_Stress"), host to guest, outside fights. Polled with the trinkets.
 struct PartyStateMsg;
 void OnPeerPartyState(const PartyStateMsg& m);
+// Host: send it now, not at the next look (a hero just broke down).
+void SendPartyNow();
+// Guest: what has arrived goes in before the host's fight starts here.
+void ApplyPartyBeforeFight();
 
 } // namespace ddc

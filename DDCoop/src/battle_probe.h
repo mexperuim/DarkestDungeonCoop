@@ -40,6 +40,11 @@ void NoteJoiningFightInProgress(int fight_turn);
 // Host: the place in the turn order (living units only) of the last turn the
 // save on disk has finished -- what a game loading that save must be on.
 int BattleSavedTurnPlace();
+// A place in the turn order counted over living units only. The live order keeps a dead unit's place until the
+// round ends, a loaded fight never had it: this is the same number on both.
+unsigned BattleLivingPlace(unsigned turn_index);
+// The skill of a hero with this id, at the hero's own level.
+uintptr_t HeroSkillById(uintptr_t actor, int32_t skill_id);
 
 // Is a fight running right now? The Battle object is an inline sub-object of a
 // holder that always exists, so its address proves nothing -- only its state

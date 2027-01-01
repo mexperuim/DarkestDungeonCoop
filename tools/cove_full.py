@@ -35,6 +35,7 @@ ROUTE = [("coOP", "rooP"), ("coPQ", "rooQ"), ("coPQ", "rooP"), ("coOP", "rooO"),
          ("coNO", "rooN"), ("coMN", "rooM"), ("coMN", "rooN"), ("coHN", "rooH"),
          ("coBH", "rooB")]
 FIGHT_LIMIT_S = 900
+BLOCKED = {"coOP"}          # corridors with an obstacle to dig through
 
 
 def do(*steps):
@@ -101,7 +102,9 @@ def leg(corridor, room, since):
     for chunk in range(10):
         key = "d" if chunk < 7 else "a"
         do("keydown %s" % key, "sleep 3000", "keyup %s" % key, "sleep 600")
-        if corridor == "coOP" and chunk == 0:
+        if key == "d" and chunk % 2:           # at the very end the door is behind the party
+            do("keydown a", "sleep %d" % (300 * chunk), "keyup a", "sleep 600")
+        if corridor in BLOCKED and chunk == 0:
             do("obstacle", "sleep 2500")
         if not settle_fights(since):
             return "a fight did not end"

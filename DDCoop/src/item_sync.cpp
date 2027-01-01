@@ -75,7 +75,7 @@ uintptr_t Raid() {
 // Read-only: every field is read, and the engine's own check is called (it
 // writes nothing), so the log says which condition the guest fails.
 
-int LogCampCheck(const char* who) {
+int LogCampCheck(const char* who, bool* only_screen = nullptr) {
     const uintptr_t raid = Raid();
     uintptr_t disp = 0;
     SafeCopy(g_base + kGlobal_RaidDisplay, &disp, sizeof(disp));
@@ -141,6 +141,17 @@ int LogCampCheck(const char* who) {
          who, verdict == 1 ? "CAN CAMP" : verdict == 0 ? "cannot camp" : "check faulted",
          area_kind == 0 ? "yes" : "no", area_kind, mode, open_entries, entries, alt,
          rooms_state3, rooms, static_cast<int>(debug_flag), camping);
+    // Refused for one reason only: the dungeon screen here is not up yet (the host camped while this
+    // game was still loading). Everything the two games must agree on is as the host's.
+    if (only_screen) {
+        uintptr_t tiles = 0;
+        int tile = -1;
+        SafeCopy(area, &tiles, sizeof(tiles));
+        SafeCopy(tiles + kTile_Type, &tile, sizeof(tile));
+        const bool tile_ok = tile >= 0 && tile != 1 && tile != 2 && tile != 6 && (tile < 10 || tile > 12);
+        *only_screen = verdict == 0 && mode == 0 && area_kind == 0 && tile_ok && camping == 0 &&
+                       (open_entries > 0 || alt == 2) && (rooms_state3 > 0 || debug_flag);
+    }
     return verdict;
 }
 
@@ -459,6 +470,7 @@ uint64_t UseDetour(uintptr_t ctrl, uintptr_t hero, uintptr_t inv, uint32_t slot,
 struct FirewoodOutcome {
     bool firewood = false;
     bool opens = false;
+    bool screen_not_up = false;
 };
 
 void ApplyOneInner(const ItemUseMsg& m, FirewoodOutcome& fw);
@@ -467,7 +479,7 @@ void ApplyOne(const ItemUseMsg& m) {
     FirewoodOutcome fw;
     fw.firewood = CurrentRole() == Role::Guest && strcmp(m.name, "firewood") == 0;
     ApplyOneInner(m, fw);
-    if (fw.firewood && !fw.opens) CampFirewoodWillNotOpen();
+    if (fw.firewood && !fw.opens) CampFirewoodWillNotOpen(fw.screen_not_up);
 }
 
 void ApplyOneInner(const ItemUseMsg& m, FirewoodOutcome& fw) {
@@ -516,7 +528,7 @@ void ApplyOneInner(const ItemUseMsg& m, FirewoodOutcome& fw) {
     }
     // The replay calls the trampoline, not UseDetour, so the check is logged here.
     int camp_verdict = -1;
-    if (strcmp(m.name, "firewood") == 0) camp_verdict = LogCampCheck("guest, replaying the host's firewood");
+    if (strcmp(m.name, "firewood") == 0) camp_verdict = LogCampCheck("guest, replaying the host's firewood", &fw.screen_not_up);
     g_replaying = true;
     uint64_t r = 0;
     __try {

@@ -7,7 +7,7 @@
 <p align="center"><i>Ruin has come to our family... and this time, it brought friends.</i></p>
 
 <p align="center">
-DD Co-op v1.6.0 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
+DD Co-op v1.6.1 — campaign co-op and hero vs monster PvP for Darkest Dungeon 1<br>
 <a href="https://www.nexusmods.com/darkestdungeon/mods/2282">Download on Nexus Mods</a> ·
 <a href="dist/CHANGELOG.md">Changelog</a> ·
 <a href="dist/README.md">Player guide</a> ·
@@ -94,14 +94,15 @@ watches until the next fight.
 ## Installation
 
 1. Download and unzip the mod ([Nexus Mods](https://www.nexusmods.com/darkestdungeon/mods/2282)).
-2. Copy `dbghelp.dll` and `ddcoop.ini` into the game's `_windows\win64` folder (Steam: right-click
+2. Copy `dbghelp.dll` into the game's `_windows\win64` folder (Steam: right-click
    Darkest Dungeon > Manage > Browse local files):
    ```
    steamapps\common\DarkestDungeon\_windows\win64\dbghelp.dll
-   steamapps\common\DarkestDungeon\_windows\win64\ddcoop.ini
    ```
 3. Start the game. The DD Co-op panel appears folded at the top left; click it to open it (F9 shows
-   or hides it).
+   or hides it). The mod keeps its settings in a `ddcoop.ini` that it makes next to `dbghelp.dll`.
+
+**Updating:** replace `dbghelp.dll` and leave `ddcoop.ini` where it is. Hosts know you by it.
 
 <p align="center"><img src="docs/images/panel.webp" alt="The DD Co-op panel" width="420"></p>
 
@@ -203,22 +204,20 @@ exactly the kind of report that gets fixed for everyone.
 
 ## Your Saves
 
-- Co-op campaigns live in their own folder, `Documents\Darkest\DDCoop`. The mod is made
-  to leave your own saves alone, but see the two known problems below.
+- Co-op campaigns live in their own folder, `Documents\Darkest\DDCoop`. While the
+  mod is on, it never opens or writes your normal campaigns.
 - Campaigns you join as a guest are kept apart from the ones you host and don't use your campaign slots.
-- While the mod is installed the game should show only co-op campaigns. To play your own campaigns, remove
+- While the mod is installed the game shows only co-op campaigns. To play your own campaigns, remove
   `dbghelp.dll`; put it back for co-op.
 - Save points (*Co-op saves > Save points*): name the moment you're in and come back to it whenever
   you like.
 
-**Two known problems with saves in 1.6.0 and earlier** (being fixed for 1.6.1):
+- After a game update the mod does not know yet, it switches itself off and says so. The list then shows your
+  **normal** campaigns, and what you play is saved in them. Your co-op campaigns are safe in the folder above.
 
-- **Your normal campaigns in the list.** When the game starts slowly, the campaign list can show your normal
-  Darkest Dungeon campaigns from Steam Cloud instead of your co-op ones. Do not open any of them: the game would
-  play and save your normal campaign. Close the game and start it again.
-- **Join while a campaign is open.** Go back to the main menu before you press *Join a game*. If one of your own
-  co-op campaigns is open when you press it, what you play after that is not saved in that campaign. If it has
-  happened, don't join anyone yet, and make a copy of `Documents\Darkest\DDCoop`.
+**Update if you have 1.6.0 or earlier.** There the list could show your normal campaigns from Steam Cloud after
+a slow start, and progress was saved in the wrong folder if you pressed *Join a game* while a campaign of your own
+was open. Both are fixed in 1.6.1.
 
 ## Uninstalling
 
@@ -265,6 +264,12 @@ When they reconnect, every game waits until they are back in, and they get their
 **Can we play with different languages?** Yes, since 1.1.3.
 
 ## Changelog
+
+**v1.6.1** — plays together with 1.6.0.
+- Updating keeps your `ddcoop.ini`, and with it your place: the download has none any more, the mod makes it.
+- A hero who breaks down right before a fight has the bonuses and penalties of it in every game.
+- The party stops walking when a player who comes back is loading in.
+- Everybody waits for the host's word on who is surprised, so a fight cannot come apart at its start.
 
 **v1.6.0** — every player must update; it does not play with 1.5.0, 1.5.1 or 1.5.2.
 - Everyone who comes back keeps their player number, team and heroes, also after the host's game restarted.
@@ -376,7 +381,7 @@ moment they are decided:
 python tools\setup_rig.py          # once: clones, developer build, seats, save points
 python tools\qt.py --list
 python tools\qt.py inv_host monster_pick
-python tools\qt.py --group regress
+python tools\all_tests.py release   # before a release; "quick" needs no game
 ```
 
 See [`docs/TESTING.md`](docs/TESTING.md).

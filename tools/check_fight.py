@@ -1,6 +1,8 @@
 """Verdict for one automated fight: reads both logs, prints a few lines.
 
-    python tools\\check_fight.py [HOSTLOG GUESTLOG]
+    python tools\\check_fight.py [HOSTLOG GUESTLOG] [--unfinished]
+
+--unfinished: the test stopped in the middle of the fight; what was played must still agree.
 
 FAIL names the problem and the time to look at; there is no need to read the
 logs themselves unless it does.
@@ -14,8 +16,10 @@ import rig  # noqa: E402  (where the game installs are)
 ROOT = rig.COMMON
 HOST = os.path.join(ROOT, r"DarkestDungeon2\_windows\win64\ddcoop-host.log")
 GUEST = os.path.join(ROOT, r"DarkestDungeon\_windows\win64\ddcoop-guest.log")
-if len(sys.argv) == 3:
-    HOST, GUEST = sys.argv[1], sys.argv[2]
+UNFINISHED = "--unfinished" in sys.argv
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+if len(ARGS) == 2:
+    HOST, GUEST = ARGS
 
 TS = re.compile(r"^\[(\d\d:\d\d:\d\d)\.\d+\] (.*)$")
 DECISION = re.compile(r"DECISION #(\d+) \[(\w+)\].*?(\w[\w ']*) \((?:monster|hero|HERO)\) uses "
@@ -71,6 +75,8 @@ if skipped and len(skipped) < len(hmap):
     notes.append("decisions the guest did not play itself (in a save it loaded): %s"
                  % ", ".join("#%d" % n for n in skipped))
 extra = sorted(set(gmap) - set(hmap))
+if UNFINISHED and extra == [max(gmap, default=0)]:
+    extra = []                                  # stopped between the two games' lines
 if extra:
     fails.append("the guest played decision(s) the host never did: %s"
                  % ", ".join("#%d" % n for n in extra))
@@ -95,6 +101,19 @@ for name, log in (("host", host), ("guest", guest)):
             fails.append("%s refused something at %s: %s" % (name, t, s[:110]))
             break
 
+# --- repaired while it was fought -------------------------------------------
+# A guest that loads the host's save in the middle of a fight carries on as if nothing had
+# happened, but the two fights had come apart. Joining before the fight is no repair.
+fighting = False
+for t, s in guest:
+    if "battle IGNITED" in s:
+        fighting = True
+    elif fighting and s.startswith("rejoin requested"):
+        fails.append("the guest had to load the host's save during the fight, at %s (%s)" % (t, s[18:80]))
+        break
+    elif s.startswith("battle over"):
+        fighting = False
+
 # --- a load that never finished ---------------------------------------------
 for name, log in (("host", host), ("guest", guest)):
     stuck = [(t, s) for t, s in log if "still in state" in s]
@@ -109,7 +128,7 @@ for name, log in (("host", host), ("guest", guest)):
 over = {n: [t for t, s in log if s.startswith("battle over")]
         for n, log in (("host", host), ("guest", guest))}
 notes.append("fights finished: host %d, guest %d" % (len(over["host"]), len(over["guest"])))
-if not over["host"] or not over["guest"]:
+if not UNFINISHED and (not over["host"] or not over["guest"]):
     fails.append("the fight did not end on both sides (host %d, guest %d)"
                  % (len(over["host"]), len(over["guest"])))
 

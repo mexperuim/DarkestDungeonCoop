@@ -33,7 +33,7 @@ Run from the repository root, e.g. `python tools\qt.py --list`.
 
 | Tool | |
 | --- | --- |
-| `check_release_files.py` | no developer setting can reach a release (shipped ini, its template, the release DLL) |
+| `check_release_files.py` | no developer setting can reach a release (the ini the mod writes, the release DLL) |
 | `check_hardening.py` | the built DLL has ASLR, DEP and stack cookies (Control Flow Guard reported) |
 
 ## Debugging

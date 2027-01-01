@@ -12,6 +12,7 @@
 #include "log.h"
 #include "net.h"
 #include "resolve.h"
+#include "resolve_sync.h"
 
 namespace ddc {
 using namespace off;   // dd_offsets.h
@@ -391,22 +392,33 @@ void ApplyParty() {
             const int32_t want[5] = {w.trait, w.affliction, w.virtue,
                                      w.pending_affliction, w.pending_virtue};
             // A VIRTUE OR AFFLICTION THIS GAME DID NOT ROLL. Out of a fight the host alone rolls it
-            // -- a curio, an obstacle dug through, a corridor step -- and the guest's stress
-            // arrives as a number, so its game never runs the reveal that puts the buffs on the
-            // hero. Copying the ids gives the id without the buffs, and the next fight's initiative
-            // splits. Handing it over as PENDING does not work either: the game never converts a
-            // pending it did not roll.
-            // So: copy the ids, so the two games agree at once, and ask the host for its save --
-            // loading it is the engine's own way of putting a hero together, buffs and all. Once
-            // per hero and state; a hero breaking out of a fight is rare.
-            const bool aff_new = w.affliction != 0 && mine[1] != w.affliction;
-            const bool vir_new = w.virtue != 0 && mine[2] != w.virtue;
-            if ((aff_new || vir_new) && !BattleIsLive() &&
-                MindNoteOnce(0, guid, aff_new ? w.affliction : w.virtue)) {
-                Logf("party: hero guid=%u became %s on the host, outside a fight -- this game "
-                     "will load the host's save so its hero gets the bonuses and penalties too",
-                     guid, aff_new ? "afflicted" : "virtuous");
-                g_mind_reload_owed = true;
+            // -- a curio, an obstacle dug through, a corridor step. It is put through this game's
+            // own check (BreakAsOnHost), which shows it and adds its buffs. Until this game has
+            // shown it the ids differ (current there, pending here): that is not a difference, and
+            // copying them would give the id without the buffs and split the next fight's initiative.
+            // Only if the engine did not take it: copy the ids and load the host's save.
+            const int32_t host_aff = w.affliction ? w.affliction : w.pending_affliction;
+            const int32_t host_vir = w.virtue ? w.virtue : w.pending_virtue;
+            const bool host_broke = host_aff != 0 || host_vir != 0;
+            const bool same_here = (mine[1] ? mine[1] : mine[3]) == host_aff &&
+                                   (mine[2] ? mine[2] : mine[4]) == host_vir;
+            const bool shown_here = mine[1] != 0 || mine[2] != 0;
+            bool own_reveal = host_broke && same_here && (shown_here || BreakIsQueued(heroes[i]));
+            if (!host_broke) {
+                MindNoteOnce(0, guid, 0);       // calm: a later break counts anew
+            } else if (!own_reveal && !shown_here && !BattleIsLive() && CurrentGameState() == 8 &&
+                       MindNoteOnce(0, guid, host_aff ? host_aff : host_vir)) {
+                own_reveal = BreakAsOnHost(heroes[i], host_aff, host_vir, w.trait);
+                if (own_reveal) {
+                    Logf("party: hero guid=%u broke down on the host, outside a fight -- the same "
+                         "%s here", guid, host_aff ? "affliction" : "virtue");
+                    st = 100.0f;
+                } else {
+                    Logf("party: hero guid=%u became %s on the host, outside a fight, and this game "
+                         "could not follow -- it will load the host's save", guid,
+                         host_aff ? "afflicted" : "virtuous");
+                    g_mind_reload_owed = true;
+                }
             }
             const ptrdiff_t at[5] = {kHero_Trait, kHero_Affliction, kHero_Virtue,
                                      kHero_PendingAffliction, kHero_PendingVirtue};
@@ -414,7 +426,7 @@ void ApplyParty() {
             __try {
                 if (hp != w.hp) *reinterpret_cast<volatile float*>(heroes[i] + off::kActor_CurrentHp) = w.hp;
                 if (st != w.stress) *reinterpret_cast<volatile float*>(heroes[i] + kHero_Stress) = w.stress;
-                for (int f = 0; f < 5; ++f) {
+                for (int f = 0; f < 5 && !own_reveal; ++f) {
                     if (mine[f] == want[f]) continue;
                     *reinterpret_cast<volatile int32_t*>(heroes[i] + at[f]) = want[f];
                     mind_changed = true;
@@ -489,6 +501,19 @@ void OnPeerPartyState(const PartyStateMsg& m) {
 }
 
 int RaidPartyActors(uintptr_t* out, int cap) { return PartyActorsImpl(out, cap); }
+
+void SendPartyNow() {
+    if (!g_enabled || CurrentRole() != Role::Host || !NetPeerConnected()) return;
+    PartyStateMsg p{};
+    BuildParty(&p);
+    if (p.count) SendPartyState(p);
+}
+
+void ApplyPartyBeforeFight() {
+    if (!g_enabled || !g_party_dirty || CurrentRole() != Role::Guest || BattleIsLive()) return;
+    g_party_dirty = false;
+    ApplyParty();
+}
 
 void PollTrinketSync() {
     if (!g_enabled || !NetPeerConnected()) return;
